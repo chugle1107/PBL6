@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, ArrowUpDown } from 'lucide-react';
 import { Notice } from '../components/ui/Notice';
@@ -22,6 +22,11 @@ export const CreateMatchPage: React.FC = () => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The message sits above the form: bring it into view, since the submit button is at the bottom.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
 
   const swapSides = () => {
     setUpperName(lowerName);
@@ -76,7 +81,9 @@ export const CreateMatchPage: React.FC = () => {
       </header>
 
       {error && (
-        <Notice tone="error" onClose={() => setError(null)}>{error}</Notice>
+        <div ref={errorRef}>
+          <Notice tone="error" onClose={() => setError(null)}>{error}</Notice>
+        </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] gap-6 items-start">
