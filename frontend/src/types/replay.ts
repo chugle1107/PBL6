@@ -73,6 +73,10 @@ export interface RallyData {
   afterMatch?: boolean;
   /** Picked up before the match started (warm-up, introductions): not a point. */
   beforeMatch?: boolean;
+  /** The AI named a winner but the scoreboard did not move: not counted as a point. */
+  winnerUncertain?: boolean;
+  /** The half the AI guessed when winnerUncertain. */
+  aiWinnerSide?: string | null;
   strokeSequence: string[];
   isComplete: boolean;
 }

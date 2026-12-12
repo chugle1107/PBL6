@@ -105,7 +105,26 @@ public final class HighlightSelector {
      * (warm-up, introductions): the first scoreboard reading showed fewer points than rallies counted so far.
      */
     public record GameContext(int game, int aBefore, int bBefore, int aAfter, int bAfter, boolean aWon, boolean bWon,
-                              boolean aOnUpper, boolean afterMatch, boolean beforeMatch) {
+                              boolean aOnUpper, boolean afterMatch, boolean beforeMatch, boolean winnerUncertain) {
+
+        public GameContext(int game, int aBefore, int bBefore, int aAfter, int bAfter, boolean aWon, boolean bWon,
+                           boolean aOnUpper, boolean afterMatch, boolean beforeMatch) {
+            this(game, aBefore, bBefore, aAfter, bAfter, aWon, bWon, aOnUpper, afterMatch, beforeMatch, false);
+        }
+
+        /**
+         * The AI named a winner but the score did not move: the rally is not counted as a point (no winner),
+         * and winnerUncertain tells the Replay to show it as "chưa chắc" instead of a won or lost point.
+         */
+        GameContext withoutPoint() {
+            return new GameContext(game, aBefore, bBefore, aBefore, bBefore, false, false, aOnUpper, afterMatch,
+                    beforeMatch, true);
+        }
+
+        GameContext startingFrom(int a, int b) {
+            return new GameContext(game, a, b, aAfter, bAfter, aWon, bWon, aOnUpper, afterMatch, beforeMatch,
+                    winnerUncertain);
+        }
 
         /** True when the rally is not part of the match score: picked up before or after the match. */
         public boolean outsideMatch() {
@@ -300,7 +319,44 @@ public final class HighlightSelector {
                 switchedAt11 = true;
             }
         }
+        dropPointsTheScoreDidNotShow(ordered, out);
         return out;
+    }
+
+    /**
+     * A rally with a winner should add one point to that player. When two rallies in a row name the same
+     * winner but the score went up only once (match 308: rally 2 "winner_net_shot" 1-2, rally 3
+     * "ocr_confirmed_lower" still 1-2), only one of them was a point. The scoreboard-confirmed rally keeps it;
+     * the other is kept in the list without a winner, so point counts and "điểm thua" insights are not doubled.
+     */
+    static void dropPointsTheScoreDidNotShow(List<RallyFacts> ordered, Map<Long, GameContext> out) {
+        RallyFacts prevFacts = null;
+        GameContext prev = null;
+        for (RallyFacts r : ordered) {
+            GameContext g = out.get(r.rallyId());
+            if (g == null || g.outsideMatch()) {
+                prevFacts = null;
+                prev = null;
+                continue;
+            }
+            boolean won = g.aWon() || g.bWon();
+            boolean scoreUnchanged = prev != null && prev.game() == g.game()
+                    && g.aAfter() == prev.aAfter() && g.bAfter() == prev.bAfter();
+            if (won && scoreUnchanged) {
+                boolean sameWinner = (g.aWon() && prev.aWon()) || (g.bWon() && prev.bWon());
+                if (sameWinner && r.scoreboardConfirmed() && !prevFacts.scoreboardConfirmed()) {
+                    // The earlier rally's point was a guess the scoreboard did not show: move it here.
+                    GameContext earlier = prev.withoutPoint();
+                    out.put(prevFacts.rallyId(), earlier);
+                    g = g.startingFrom(earlier.aAfter(), earlier.bAfter());
+                } else {
+                    g = g.startingFrom(prev.aAfter(), prev.bAfter()).withoutPoint();
+                }
+                out.put(r.rallyId(), g);
+            }
+            prevFacts = r;
+            prev = g;
+        }
     }
 
     /**
@@ -414,7 +470,10 @@ public final class HighlightSelector {
 
         double clipStart = Math.max(0, r.startTime() - PRE_ROLL_SECONDS);
         double clipEnd = r.endTime() + POST_ROLL_SECONDS;
-        if (videoDuration != null && videoDuration > 0) {
+        // Rally times are on the full video's clock. A segment analysis reports only the segment's length as
+        // its duration (e.g. 120 s for 9:30-11:30), which is shorter than the rally times: clamping to it would
+        // put the clip's end before its start. Clamp only to a duration that the rally actually fits in.
+        if (videoDuration != null && videoDuration > 0 && videoDuration >= r.endTime()) {
             clipEnd = Math.min(clipEnd, videoDuration);
         }
 

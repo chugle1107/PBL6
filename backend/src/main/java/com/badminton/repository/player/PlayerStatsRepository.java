@@ -66,8 +66,8 @@ public class PlayerStatsRepository {
               SELECT * FROM unnest(
                 string_to_array(:rsAnalysis, ',')::bigint[], string_to_array(:rsNumber, ',')::int[],
                 string_to_array(:rsStart, ',')::numeric[], string_to_array(:rsSwitched, ',')::boolean[],
-                string_to_array(:rsCounts, ',')::boolean[]
-              ) AS t(analysis_id, rally_number, start_time, switched, counts)
+                string_to_array(:rsCounts, ',')::boolean[], string_to_array(:rsScored, ',')::boolean[]
+              ) AS t(analysis_id, rally_number, start_time, switched, counts, scored)
             )
             """;
 
@@ -82,7 +82,9 @@ public class PlayerStatsRepository {
     private static final String PLAYER_PLAY = RALLY_SIDES + """
             , pr AS (
               SELECT pm.match_id, pm.match_date, pm.match_status, pm.opponent, r.analysis_id, r.rally_number,
-                     r.start_time, r.total_strokes, r.winner_side, r.end_event_id,
+                     r.start_time, r.total_strokes,
+                     -- A rally whose winner the score did not show is no point (HighlightSelector.trackGames).
+                     CASE WHEN rs.scored THEN r.winner_side END AS winner_side, r.end_event_id,
                      CASE WHEN rs.switched THEN %1$s ELSE pm.side END AS ps
               FROM pm
               JOIN rallies r ON r.analysis_id = pm.analysis_id
@@ -134,8 +136,8 @@ public class PlayerStatsRepository {
                   mode() WITHIN GROUP (ORDER BY p.playstyle_label) AS playstyle
                 FROM v
                 LEFT JOIN LATERAL (
-                  SELECT count(*) FILTER (WHERE r.winner_side = x.ps) AS won,
-                         count(*) FILTER (WHERE %s AND r.winner_side <> x.ps) AS lost
+                  SELECT count(*) FILTER (WHERE rs.scored AND r.winner_side = x.ps) AS won,
+                         count(*) FILTER (WHERE rs.scored AND %s AND r.winner_side <> x.ps) AS lost
                   FROM rallies r
                   JOIN rs ON rs.analysis_id = r.analysis_id AND rs.rally_number = r.rally_number AND rs.counts
                   CROSS JOIN LATERAL (SELECT CASE WHEN rs.switched
@@ -393,7 +395,7 @@ public class PlayerStatsRepository {
         });
 
         StringBuilder analyses = new StringBuilder(), numbers = new StringBuilder(), starts = new StringBuilder(),
-                switched = new StringBuilder(), counts = new StringBuilder();
+                switched = new StringBuilder(), counts = new StringBuilder(), scored = new StringBuilder();
         for (Map.Entry<Long, List<Object[]>> entry : byAnalysis.entrySet()) {
             Object[] match = matchOf.get(entry.getKey());
             boolean upperIsA = !"PLAYER_B".equalsIgnoreCase((String) match[0]);
@@ -411,13 +413,15 @@ public class PlayerStatsRepository {
                 separate(starts).append(((BigDecimal) r[2]).toPlainString());
                 separate(switched).append(g.aOnUpper() != upperIsA);
                 separate(counts).append(!g.outsideMatch());
+                separate(scored).append(!g.winnerUncertain());
             }
         }
         params.addValue("rsAnalysis", analyses.toString())
                 .addValue("rsNumber", numbers.toString())
                 .addValue("rsStart", starts.toString())
                 .addValue("rsSwitched", switched.toString())
-                .addValue("rsCounts", counts.toString());
+                .addValue("rsCounts", counts.toString())
+                .addValue("rsScored", scored.toString());
     }
 
     private static StringBuilder separate(StringBuilder list) {
