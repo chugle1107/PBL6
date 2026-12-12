@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { LogOut, User, Plus, ChevronDown, Lock, LayoutDashboard } from 'lucide-react';
+import { LogOut, User, Plus, ChevronDown, Lock, LayoutDashboard, Menu, X } from 'lucide-react';
 import apiClient from '../../api/client';
 import { BrandLogo } from '../brand/BrandLogo';
 import { GlobalSearch } from '../search/GlobalSearch';
@@ -21,6 +21,8 @@ export const Navbar: React.FC = () => {
   const user = getSessionUser();
   const isAdmin = user?.role === 'ROLE_ADMIN';
   const [accountOpen, setAccountOpen] = useState(false);
+  // Below md the section links do not fit in the strip: they move into a menu under a hamburger button.
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const renderingCount = useHighlightJobs().reels.filter(isRendering).length;
   const accountRef = useRef<HTMLDivElement>(null);
 
@@ -39,7 +41,10 @@ export const Navbar: React.FC = () => {
     };
   }, [accountOpen]);
 
-  useEffect(() => setAccountOpen(false), [location.pathname]);
+  useEffect(() => {
+    setAccountOpen(false);
+    setMobileNavOpen(false);
+  }, [location.pathname]);
 
   // Matches the AI is working on right now: a live mark on "Trận của tôi", refreshed per page.
   const [analyzingCount, setAnalyzingCount] = useState(0);
@@ -88,6 +93,16 @@ export const Navbar: React.FC = () => {
       {/* Same outer padding and inner width as the page body, so the logo lines up with the content */}
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto h-14 flex items-center gap-4 xl:gap-6">
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(open => !open)}
+          aria-label={mobileNavOpen ? 'Đóng menu' : 'Mở menu'}
+          aria-expanded={mobileNavOpen}
+          aria-controls="mobile-nav"
+          className="md:hidden -ml-1.5 flex items-center justify-center w-9 h-9 rounded-md text-white/80 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+        >
+          {mobileNavOpen ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
+        </button>
         <Link
           to="/"
           // Already on the landing page: the route does not change, so bring the reader back to the top.
@@ -156,6 +171,7 @@ export const Navbar: React.FC = () => {
             <>
               <Link
                 to="/matches/create"
+                aria-label="Thêm trận mới"
                 className="flex items-center gap-1.5 rounded-md bg-pitch hover:bg-pitch-deep px-3.5 h-9 text-sm font-semibold text-white whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
               >
                 <Plus className="h-4 w-4" aria-hidden />
@@ -167,6 +183,7 @@ export const Navbar: React.FC = () => {
                   onClick={() => setAccountOpen(open => !open)}
                   aria-haspopup="menu"
                   aria-expanded={accountOpen}
+                  aria-label={`Tài khoản: ${user?.fullName || 'của bạn'}`}
                   className="flex items-center gap-2 rounded-md px-1.5 h-9 text-sm text-white/80 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                 >
                   <span className="w-7 h-7 rounded-full overflow-hidden bg-white/15 flex items-center justify-center text-xs font-semibold text-white shrink-0">
@@ -223,6 +240,29 @@ export const Navbar: React.FC = () => {
           )}
         </div>
       </div>
+      {mobileNavOpen && (
+        <nav id="mobile-nav" aria-label="Điều hướng chính" className="md:hidden border-t border-white/10 pb-2">
+          {[
+            ...(token ? [{ to: '/my-matches', label: 'Trận của tôi', active: location.pathname === '/my-matches' || /^\/matches\/\d+/.test(location.pathname), locked: false }] : []),
+            { to: '/public-matches', label: 'Thư viện', active: location.pathname.startsWith('/public-matches'), locked: false },
+            { to: '/players', label: 'Vận động viên', active: location.pathname.startsWith('/players'), locked: false },
+            { to: '/scouting', label: 'Trinh sát', active: location.pathname.startsWith('/scouting'), locked: !token },
+            { to: '/highlights', label: 'Highlight', active: location.pathname.startsWith('/highlights'), locked: !token },
+          ].map(item => (
+            <Link
+              key={item.to}
+              to={item.to}
+              aria-current={item.active ? 'page' : undefined}
+              className={`flex items-center gap-2 px-3 h-11 rounded-md text-[15px] ${
+                item.active ? 'text-white font-semibold bg-white/10' : 'text-white/80 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              {item.label}
+              {item.locked && <Lock className="h-3.5 w-3.5 opacity-60" aria-label="cần đăng nhập" />}
+            </Link>
+          ))}
+        </nav>
+      )}
       </div>
     </header>
   );
