@@ -88,15 +88,21 @@ public class CoachService {
      * @param history earlier messages of the conversation, oldest first
      * @param matchId the match being watched, or null
      * @param pageContext title of the page the user is on when there is no match, or null
+     * @param onRestart the model failed part way: drop the text so far, another model answers from the start
      * @throws CoachUnavailableException when no model could answer
      */
     public void answer(String question, Long matchId, String pageContext, List<ChatMessage> history, CoachCaller caller,
-                       Consumer<String> onText) {
+                       Consumer<String> onText, Runnable onRestart) {
         if (!gemini.isConfigured()) {
             throw new CoachUnavailableException("GEMINI_API_KEY is not set", null);
         }
         RuntimeException last = null;
+        boolean restart = false;
         for (String model : gemini.chatModels()) {
+            if (restart) {
+                onRestart.run();
+                restart = false;
+            }
             boolean[] sentText = {false};
             try {
                 run(model, question, matchId, pageContext, history, caller, text -> {
@@ -108,7 +114,10 @@ public class CoachService {
                 last = e;
                 log.warn("Coach model {} failed: {}", model, e.getMessage());
                 if (sentText[0]) {
-                    break; // part of an answer is on screen already; another model would start over
+                    if (!(e instanceof GeminiClient.GeminiException)) {
+                        break; // not the model's fault (e.g. the browser closed the stream)
+                    }
+                    restart = true;
                 }
             }
         }

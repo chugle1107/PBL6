@@ -543,7 +543,8 @@ export const ChatWidget: React.FC = () => {
           if (trimmed.startsWith('data:')) {
             try {
               const data = JSON.parse(trimmed.slice(5));
-              if (data.text) {
+              if (data.reset) accumulatedText = '';
+              if (data.text || data.reset) {
                 accumulatedText += data.text;
                 setMessages(prev =>
                   prev.map(m =>

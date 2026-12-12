@@ -100,7 +100,7 @@ public class CoachChatService {
 
     /**
      * Opens the conversation (a new one when no session id is given) and streams the answer. Each event is
-     * {text, done}; the last one has done=true with session_id, video_citations and error.
+     * {text, done}; reset=true means the text so far is dropped and the answer starts over; the last one has done=true with session_id, video_citations and error.
      */
     public SseEmitter streamAnswer(ChatRequest req, CoachCaller caller) {
         String question = req.message().trim();
@@ -117,6 +117,12 @@ public class CoachChatService {
                 coachService.answer(question, matchId, req.pageContext(), history, caller, text -> {
                     answer.append(text);
                     if (!send(emitter, Map.of("text", text, "done", false))) {
+                        clientGone.set(true);
+                        throw new IllegalStateException("The browser closed the stream");
+                    }
+                }, () -> {
+                    answer.setLength(0);
+                    if (!send(emitter, Map.of("text", "", "reset", true, "done", false))) {
                         clientGone.set(true);
                         throw new IllegalStateException("The browser closed the stream");
                     }
