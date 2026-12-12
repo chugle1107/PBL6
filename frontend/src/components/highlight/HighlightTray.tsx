@@ -5,12 +5,13 @@ import { HighlightReel, isRendering } from '../../api/highlights';
 import { useHighlightJobs } from './useHighlightJobs';
 
 /**
- * Floating panel in the bottom-right corner, like the upload panel of Google Drive: follows highlight renders
+ * Floating panel at the bottom right, beside the AI Coach button, like the upload panel of Google Drive: follows highlight renders
  * on every page so the user can keep working, and offers the finished video when it is ready.
  */
 export const HighlightTray: React.FC = () => {
   const { trayReels, dismiss } = useHighlightJobs();
-  const [collapsed, setCollapsed] = useState(false);
+  // On a phone the open panel covers much of the page: start with the header only.
+  const [collapsed, setCollapsed] = useState(() => window.matchMedia('(max-width: 639px)').matches);
   const running = trayReels.filter(isRendering).length;
   const done = trayReels.filter(r => r.status === 'COMPLETED').length;
 
@@ -32,7 +33,7 @@ export const HighlightTray: React.FC = () => {
   return (
     <aside
       aria-label="Tiến độ dựng video highlight"
-      className="fixed bottom-4 right-4 z-40 w-[22rem] max-w-[calc(100vw-2rem)] rounded-lg bg-sheet shadow-[0_12px_40px_-12px_rgba(22,32,27,0.45)] border border-ink/10 font-vn print:hidden"
+      className="fixed bottom-6 right-24 z-40 w-[22rem] max-w-[calc(100vw-7rem)] rounded-lg bg-sheet shadow-[0_12px_40px_-12px_rgba(22,32,27,0.45)] border border-ink/10 font-vn print:hidden"
     >
       <header className="flex items-center gap-2 pl-4 pr-2 h-12 rounded-t-lg bg-ink text-white">
         {running > 0 ? <Loader2 className="w-4 h-4 animate-spin text-[#6FCF97]" /> : <Film className="w-4 h-4 text-[#6FCF97]" />}

@@ -64,7 +64,7 @@ public class CoachService {
                - Trình bày: (a) "Điểm yếu chính": mỗi điểm yếu một dòng kèm số điểm mất, % trên tổng điểm mất và xu hướng qua các trận (đang khắc phục / lộ rõ hơn, dẫn tỷ lệ các trận trước và trận gần nhất); (b) "Cách khai thác": với mỗi điểm yếu, đối thủ nên làm gì cụ thể (ép tay vợt phải đánh cú dễ hỏng, tạo cơ hội cho cú dứt điểm mà họ khó chống đỡ, chọn vùng và nhịp độ); (c) "Cần để ý": điểm yếu nào đang được khắc phục nên đừng trông chờ.
                - Dẫn chứng TỪNG điểm yếu bằng chính các pha trong example_rallies của nó: cuối dòng điểm yếu ghi 2-4 mốc [Trận #M - Pha cầu #X - mm:ss] (M = match_id, X = rally_number, mm:ss = start_clock, chép nguyên văn). Không dùng thẻ [Xem trận đấu #X] để thay cho các pha này.
                - Nếu chưa đủ dữ liệu, nói rõ, không suy đoán.
-               - Muốn bản đầy đủ để in hoặc chia sẻ thì gợi ý người dùng lập báo cáo trinh sát (nút ở trang hồ sơ tay vợt).
+               - Chỉ khi người dùng hỏi cách có bản đầy đủ để in hoặc chia sẻ thì mới gợi ý lập báo cáo trinh sát (nút ở trang hồ sơ tay vợt); không gợi ý khi họ đang xem chính báo cáo đó.
             8. Ghi nhớ mạch hội thoại: "trận đó", "pha vừa rồi"... là nói về trận/pha trong các lượt trước.
             9. Trận riêng tư của người khác: công cụ sẽ báo lỗi quyền riêng tư; hãy lịch sự từ chối, không đoán số liệu.
             10. Không nhắc tên công cụ nội bộ hay cơ sở dữ liệu với người dùng; nói bằng lời tự nhiên.

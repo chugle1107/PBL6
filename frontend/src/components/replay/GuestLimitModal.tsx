@@ -1,9 +1,13 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Clock, LogIn, UserPlus } from 'lucide-react';
 
 /** Guests may watch the first 5 minutes of a public match; then this asks them to sign in. */
-export const GuestLimitModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+export const GuestLimitModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  // After signing in, come back to this replay instead of "Trận của tôi".
+  const location = useLocation();
+  const from = { pathname: location.pathname, search: location.search };
+  return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 backdrop-blur-sm p-4 animate-in fade-in duration-200"
       role="dialog"
@@ -18,13 +22,14 @@ export const GuestLimitModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
         <div className="space-y-2">
           <h3 className="font-heading text-xl font-bold text-ink">Hết Thời Lượng Xem Thử</h3>
           <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-            Khách vãng lai được xem <strong>5 phút đầu trận</strong> (tính từ pha cầu đầu tiên) của trận đấu công khai. Vui lòng đăng nhập hoặc đăng ký tài khoản để tiếp tục xem toàn bộ video và trải nghiệm telemetry phân tích không giới hạn.
+            Khách vãng lai được xem <strong>5 phút đầu trận</strong> (tính từ pha cầu đầu tiên) của trận đấu công khai. Vui lòng đăng nhập hoặc đăng ký tài khoản để xem tiếp toàn bộ trận cùng mọi số liệu phân tích.
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
           <Link
             to="/login"
+            state={{ from }}
             className="w-full py-3 rounded-full bg-pitch hover:bg-pitch-deep text-white text-xs font-bold transition-all flex items-center justify-center gap-2"
           >
             <LogIn className="w-4 h-4" />
@@ -47,4 +52,5 @@ export const GuestLimitModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
         </button>
       </div>
     </div>
-);
+  );
+};

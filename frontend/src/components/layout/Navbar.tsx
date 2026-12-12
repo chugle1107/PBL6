@@ -232,7 +232,7 @@ export const Navbar: React.FC = () => {
               </Link>
               <Link
                 to="/register"
-                className="rounded-md bg-pitch hover:bg-pitch-deep px-3.5 h-9 flex items-center text-sm font-semibold text-white transition-colors"
+                className="rounded-md bg-pitch hover:bg-pitch-deep px-3.5 h-9 hidden sm:flex items-center text-sm font-semibold text-white transition-colors"
               >
                 Đăng ký
               </Link>

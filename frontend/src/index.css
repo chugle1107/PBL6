@@ -220,3 +220,10 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 @media (prefers-reduced-motion: reduce) {
   .rally-draw, .rally-pop, .rally-chip, .rally-fade, .rally-score-out, .rally-score-in, .rally-ring { animation: none; }
 }
+
+/* Phones: the AI Coach button steps aside while the video controls are behind it (VideoControlBar). */
+@media (max-width: 639px) {
+  body.controls-under-coach .coach-button {
+    visibility: hidden;
+  }
+}
