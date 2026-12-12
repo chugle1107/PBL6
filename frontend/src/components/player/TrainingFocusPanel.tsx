@@ -4,6 +4,7 @@ import { Crosshair, Minus, PlayCircle, Swords, TrendingDown, TrendingUp } from '
 import { fetchTrainingFocus, replayPath, type TrainingFocus, type TrainingFocusData, type TrainingTrend } from '../../api/players';
 import { isSignedIn } from '../../auth/session';
 import { askCoach, exploitWeaknessPrompt } from '../../utils/coachEvents';
+import { Evidence } from '../ui/Evidence';
 import { Notice } from '../ui/Notice';
 import { formatDate } from '../../utils/playerProfile';
 import { strokeLabelLower } from '../../utils/strokeLabels';
@@ -123,7 +124,7 @@ export const TrainingFocusPanel: React.FC<{ name: string }> = ({ name }) => {
               className="h-9 px-4 rounded-lg border border-ink/15 text-ink text-xs font-semibold hover:border-pitch hover:text-pitch-deep flex items-center gap-1.5 transition-colors"
             >
               <Crosshair className="w-4 h-4" />
-              Lập báo cáo trinh sát
+              Lập kế hoạch đấu
             </Link>
           </div>
         ) : (
@@ -146,7 +147,10 @@ export const TrainingFocusPanel: React.FC<{ name: string }> = ({ name }) => {
                   <h3 className="text-sm font-bold text-ink leading-snug">{focusTitle(f)}</h3>
                 </div>
               </header>
-              <p className="text-xs text-ink/65 leading-relaxed">{focusHint(f)}. {f.count} điểm mất.</p>
+              <p className="text-xs text-ink/65 leading-relaxed">{focusHint(f)}.</p>
+              <Evidence>
+                {f.count}/{data.pointsLost} điểm mất, gặp ở {f.matches.filter(m => m.count > 0).length}/{data.matchesAnalyzed} trận
+              </Evidence>
 
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${trend.className}`}>

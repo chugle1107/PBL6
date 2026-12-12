@@ -4,6 +4,7 @@ import {
   Sparkles, Award, Lightbulb, Activity,
   PieChart as PieIcon, Users, Target
 } from 'lucide-react';
+import { Evidence } from '../ui/Evidence';
 import { TacticsBreakdown } from './TacticsBreakdown';
 import { StructuredTacticsData } from '../../utils/tactics';
 
@@ -637,6 +638,7 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
                   <p className="text-[11px] text-ink/75 leading-relaxed break-words">
                     {item.insight}
                   </p>
+                  <Evidence className="mt-1.5">1 trận, {stats.totalRallies} pha, {stats.totalStrokes} cú đánh</Evidence>
                 </div>
               </div>
             ))}

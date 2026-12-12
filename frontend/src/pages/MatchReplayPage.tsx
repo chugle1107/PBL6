@@ -13,6 +13,8 @@ import { PlaylistClip } from '../utils/pointLoss';
 import { PLAY_RALLIES_EVENT, PlayRalliesDetail, parsePlaylistParam, playRallies } from '../utils/coachEvents';
 import { MatchHighlights } from '../components/replay/MatchHighlights';
 import { HighlightReelDialog } from '../components/replay/HighlightReelDialog';
+import { AnalysisFlow } from '../components/flow/AnalysisFlow';
+import { playerPath } from '../api/players';
 import { ReplayScoreboard } from '../components/replay/ReplayScoreboard';
 import { ReplaySideTab, ReplaySideTabs } from '../components/replay/ReplaySideTabs';
 import { StrokeList } from '../components/replay/StrokeList';
@@ -94,7 +96,9 @@ export const MatchReplayPage: React.FC = () => {
     }
   }, [isPublic, loading, error, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [activeTab, setActiveTab] = useState<ReplaySideTab>('RALLIES');
+  const [activeTab, setActiveTab] = useState<ReplaySideTab>(() =>
+    // ?tab=points opens on the lost points (from a player's profile).
+    new URLSearchParams(window.location.search).get('tab') === 'points' ? 'POINTS' : 'RALLIES');
   // Danh sách phát: xem liền các pha cầu của một nhóm "Vì sao mất điểm"
   const [playlist, setPlaylist] = useState<{ title: string; clips: PlaylistClip[]; index: number } | null>(null);
   const [highlightOpen, setHighlightOpen] = useState(false);
@@ -832,6 +836,13 @@ export const MatchReplayPage: React.FC = () => {
           youtubeVideoId={isYouTube ? video?.youtubeVideoId ?? undefined : undefined}
         />
       )}
+
+      <AnalysisFlow
+        current={activeTab === 'POINTS' ? 2 : 1}
+        next={activeTab === 'POINTS'
+          ? [match.playerAName, match.playerBName].map(name => ({ label: `Hồ sơ ${name}`, to: `${playerPath(name)}?tab=weakness` }))
+          : [{ label: 'Tìm điểm yếu', onClick: () => setActiveTab('POINTS') }]}
+      />
 
       {/* Tầng 1: câu trả lời trước — các nhận định chính, bấm là xem đúng các pha chứng minh */}
       <MatchHighlights

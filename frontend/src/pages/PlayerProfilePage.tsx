@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
   ArrowLeft, ArrowUpRight, Crosshair, Flame, History, Lightbulb, Map as MapIcon,
   PlayCircle, Radar as RadarIcon, ShieldAlert, Swords, Target, Timer, TrendingUp, Users, Zap,
 } from 'lucide-react';
 import { fetchPlayerProfile, playerPath, replayPath, type PlayerProfile } from '../api/players';
+import { AnalysisFlow } from '../components/flow/AnalysisFlow';
+import { Evidence } from '../components/ui/Evidence';
 import { PlayerMonogram } from '../components/player/PlayerMonogram';
 import { PlayerRadarChart } from '../components/player/PlayerRadarChart';
 import { PlayerZoneCourt } from '../components/player/PlayerZoneCourt';
@@ -16,7 +18,6 @@ import {
   type Insight,
 } from '../utils/playerProfile';
 import { strokeLabel } from '../utils/strokeLabels';
-import { isSignedIn } from '../auth/session';
 
 const PITCH = '#2E7D5B';
 const COMPARE = '#C9701F';
@@ -127,17 +128,20 @@ const keyInsights = (all: Insight[]) => {
 
 export const PlayerProfilePage: React.FC = () => {
   const { name = '' } = useParams();
+  // ?tab=weakness: the Replay's lost points lead straight to the weaknesses across matches.
+  const [searchParams] = useSearchParams();
+  const firstTab: Tab = searchParams.get('tab') === 'weakness' ? 'TRAINING' : 'OVERVIEW';
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [error, setError] = useState<'NOT_FOUND' | 'FAILED' | null>(null);
   const [compareId, setCompareId] = useState<number | null>(null);
-  const [tab, setTab] = useState<Tab>('OVERVIEW');
+  const [tab, setTab] = useState<Tab>(firstTab);
 
   useEffect(() => {
     let cancelled = false;
     setProfile(null);
     setError(null);
     setCompareId(null);
-    setTab('OVERVIEW');
+    setTab(firstTab);
     fetchPlayerProfile(name)
       .then(data => {
         if (!cancelled) setProfile(data);
@@ -149,10 +153,10 @@ export const PlayerProfilePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [name]);
+  }, [name, firstTab]);
 
   useEffect(() => {
-    if (profile) document.title = `${profile.name} · Hồ sơ vận động viên`;
+    if (profile) document.title = `${profile.name} · Hồ sơ vận động viên · BadmintonAI`;
   }, [profile]);
 
   const insights = useMemo(() => (profile ? keyInsights(buildInsights(profile)) : []), [profile]);
@@ -198,13 +202,22 @@ export const PlayerProfilePage: React.FC = () => {
   const handTotal = handParts.reduce((sum, p) => sum + p.value, 0);
   const concededTotal = profile.concededBy.reduce((sum, c) => sum + c.count, 0);
   const noAnalysis = profile.analyzedMatchCount === 0;
-  const isLoggedIn = isSignedIn();
+  const latestReplay = analyzed[0] ? replayPath(analyzed[0]) : undefined;
 
   return (
     <div className="max-w-6xl mx-auto space-y-5 pb-16 font-vn">
       <Link to="/players" className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink">
         <ArrowLeft className="w-4 h-4" /> Vận động viên
       </Link>
+
+      <AnalysisFlow
+        current={3}
+        links={latestReplay ? { 1: latestReplay, 2: `${latestReplay}?tab=points` } : undefined}
+        next={noAnalysis ? [] : [{
+          label: `Lập kế hoạch đấu với ${profile.name}`,
+          to: `/scouting?opponent=${encodeURIComponent(profile.name)}`,
+        }]}
+      />
 
       {/* ---------------- HERO: a broadcast scoreboard for one player ---------------- */}
       <section className="relative overflow-hidden rounded-2xl bg-ink text-white">
@@ -273,14 +286,6 @@ export const PlayerProfilePage: React.FC = () => {
           </div>
           <div className="flex flex-col items-center gap-3">
             <WinGauge rate={rate} />
-            {isLoggedIn && (
-              <Link
-                to={`/scouting?opponent=${encodeURIComponent(profile.name)}`}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-white text-ink text-sm font-semibold hover:bg-pitch-soft transition-colors"
-              >
-                <Crosshair className="w-4 h-4" /> Lập báo cáo trinh sát
-              </Link>
-            )}
           </div>
         </div>
 
@@ -418,6 +423,7 @@ export const PlayerProfilePage: React.FC = () => {
                         </span>
                         <p className="text-sm font-semibold text-ink mt-2 leading-snug">{insight.title}</p>
                         <p className="text-xs text-ink/70 mt-1 leading-relaxed">{insight.detail}</p>
+                        <Evidence className="mt-2">{insight.basis}</Evidence>
                       </li>
                     );
                   })}
@@ -434,7 +440,7 @@ export const PlayerProfilePage: React.FC = () => {
             <Section
               icon={Swords}
               title="Kho vũ khí"
-              subtitle={`${strokeTotal.toLocaleString('vi-VN')} cú đánh, theo loại cú`}
+              subtitle={`${strokeTotal.toLocaleString('vi-VN')} cú đánh trong ${profile.analyzedMatchCount} trận, theo loại cú`}
               className="lg:col-span-8"
             >
               <div className="grid grid-cols-[minmax(84px,120px)_1fr_auto_auto] items-center gap-x-3 gap-y-2.5 text-sm">
@@ -501,7 +507,7 @@ export const PlayerProfilePage: React.FC = () => {
                 )}
               </Section>
 
-              <Section icon={ShieldAlert} title="Bị ghi điểm bằng" subtitle="Cú kết thúc của đối thủ khi VĐV mất điểm">
+              <Section icon={ShieldAlert} title="Bị ghi điểm bằng" subtitle={`Cú kết thúc của đối thủ, trên ${totals.ralliesLost} điểm mất trong ${profile.analyzedMatchCount} trận`}>
                 {profile.concededBy.length === 0 ? (
                   <p className="text-sm text-ink/70">Chưa có dữ liệu.</p>
                 ) : (
