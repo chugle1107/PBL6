@@ -49,7 +49,7 @@ test.describe('Khách chưa đăng nhập', () => {
   test('WT-S01 Trang chủ: menu, CTA, logo cuộn lên đầu', async ({ page }) => {
     const done = watchErrors(page);
     await page.goto('/');
-    await expect(page.getByRole('link', { name: /Phân tích trận của bạn/ }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Phân tích một trận/ }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Xem thư viện trận/ }).first()).toBeVisible();
     await expect(nav(page)).toContainText('Thư viện');
     await expect(nav(page)).toContainText('Vận động viên');
