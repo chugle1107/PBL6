@@ -72,7 +72,7 @@ class CoachServiceTest {
         when(tools.call(eq("get_match_rallies"), any(), eq(GUEST))).thenReturn(Map.of("rallies", List.of()));
 
         List<String> streamed = new ArrayList<>();
-        coach.answer("Pha dài nhất?", 13L, List.of(), GUEST, streamed::add);
+        coach.answer("Pha dài nhất?", 13L, null, List.of(), GUEST, streamed::add);
 
         assertThat(String.join("", streamed)).isEqualTo("Pha dài nhất là [Pha cầu #3 - 01:56]");
         ArgumentCaptor<JsonNode> body = ArgumentCaptor.forClass(JsonNode.class);
@@ -91,7 +91,7 @@ class CoachServiceTest {
                 ChatMessage.builder().senderRole(ChatMessage.ROLE_USER).content("Trận #13 ai thắng?").build(),
                 ChatMessage.builder().senderRole(ChatMessage.ROLE_ASSISTANT).content("Axelsen dẫn 20-16").build());
 
-        coach.answer("Còn pha dài nhất?", null, history, GUEST, t -> { });
+        coach.answer("Còn pha dài nhất?", null, null, history, GUEST, t -> { });
 
         ArgumentCaptor<JsonNode> body = ArgumentCaptor.forClass(JsonNode.class);
         verify(gemini).streamGenerate(eq("primary"), body.capture(), any());
@@ -109,7 +109,7 @@ class CoachServiceTest {
         geminiAnswers("backup", List.of(List.of(textChunk("trả lời"))));
 
         List<String> streamed = new ArrayList<>();
-        coach.answer("Hỏi", null, List.of(), GUEST, streamed::add);
+        coach.answer("Hỏi", null, null, List.of(), GUEST, streamed::add);
 
         assertThat(streamed).containsExactly("trả lời");
     }
@@ -122,7 +122,7 @@ class CoachServiceTest {
             throw new GeminiClient.GeminiException("connection reset");
         }).when(gemini).streamGenerate(eq("primary"), any(), any());
 
-        assertThatThrownBy(() -> coach.answer("Hỏi", null, List.of(), GUEST, t -> { }))
+        assertThatThrownBy(() -> coach.answer("Hỏi", null, null, List.of(), GUEST, t -> { }))
                 .isInstanceOf(CoachService.CoachUnavailableException.class);
         verify(gemini, never()).streamGenerate(eq("backup"), any(), any());
     }
@@ -131,7 +131,7 @@ class CoachServiceTest {
     void withoutAKeyTheCoachIsUnavailable() {
         when(gemini.isConfigured()).thenReturn(false);
 
-        assertThatThrownBy(() -> coach.answer("Hỏi", null, List.of(), GUEST, t -> { }))
+        assertThatThrownBy(() -> coach.answer("Hỏi", null, null, List.of(), GUEST, t -> { }))
                 .isInstanceOf(CoachService.CoachUnavailableException.class);
     }
 

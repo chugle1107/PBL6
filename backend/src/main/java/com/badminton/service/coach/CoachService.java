@@ -87,9 +87,10 @@ public class CoachService {
      *
      * @param history earlier messages of the conversation, oldest first
      * @param matchId the match being watched, or null
+     * @param pageContext title of the page the user is on when there is no match, or null
      * @throws CoachUnavailableException when no model could answer
      */
-    public void answer(String question, Long matchId, List<ChatMessage> history, CoachCaller caller,
+    public void answer(String question, Long matchId, String pageContext, List<ChatMessage> history, CoachCaller caller,
                        Consumer<String> onText) {
         if (!gemini.isConfigured()) {
             throw new CoachUnavailableException("GEMINI_API_KEY is not set", null);
@@ -98,7 +99,7 @@ public class CoachService {
         for (String model : gemini.chatModels()) {
             boolean[] sentText = {false};
             try {
-                run(model, question, matchId, history, caller, text -> {
+                run(model, question, matchId, pageContext, history, caller, text -> {
                     sentText[0] = true;
                     onText.accept(text);
                 });
@@ -114,7 +115,7 @@ public class CoachService {
         throw new CoachUnavailableException(last != null ? last.getMessage() : "no model configured", last);
     }
 
-    private void run(String model, String question, Long matchId, List<ChatMessage> history, CoachCaller caller,
+    private void run(String model, String question, Long matchId, String pageContext, List<ChatMessage> history, CoachCaller caller,
                      Consumer<String> onText) {
         ArrayNode contents = objectMapper.createArrayNode();
         for (ChatMessage m : history) {
@@ -123,7 +124,7 @@ public class CoachService {
         addText(contents, "user", question);
 
         ObjectNode body = objectMapper.createObjectNode();
-        body.putObject("systemInstruction").putArray("parts").addObject().put("text", systemPrompt(matchId));
+        body.putObject("systemInstruction").putArray("parts").addObject().put("text", systemPrompt(matchId, pageContext));
         body.set("contents", contents);
         body.putArray("tools").addObject().set("functionDeclarations", tools.declarations());
         body.putObject("generationConfig").put("temperature", 0.3);
@@ -179,9 +180,20 @@ public class CoachService {
         }
     }
 
-    private static String systemPrompt(Long matchId) {
-        return matchId == null ? SYSTEM_PROMPT : SYSTEM_PROMPT
-                + "\nNGỮ CẢNH: Người dùng đang xem trận đấu match_id=" + matchId + ". \"Trận này\" là trận #" + matchId + ".\n";
+    private static String systemPrompt(Long matchId, String pageContext) {
+        if (matchId != null) {
+            return SYSTEM_PROMPT
+                    + "\nNGỮ CẢNH: Người dùng đang xem trận đấu match_id=" + matchId + ". \"Trận này\" là trận #" + matchId + ".\n";
+        }
+        String page = pageContext == null ? "" : pageContext.replaceAll("[\\r\\n]+", " ").strip();
+        if (page.isEmpty()) {
+            return SYSTEM_PROMPT;
+        }
+        // The page is only a hint about what "này/đó/cô ấy/anh ấy" refers to; data still comes from the tools.
+        return SYSTEM_PROMPT
+                + "\nNGỮ CẢNH: Người dùng đang ở trang \"" + page + "\". Khi câu hỏi nhắc tới người/báo cáo trên trang này,"
+                + " hãy dùng công cụ để lấy đúng số liệu của họ (ví dụ get_scouting_report, get_training_focus) thay vì trả lời chung chung,"
+                + " và đừng khuyên người dùng tạo lại thứ họ đang xem.\n";
     }
 
     private static void addText(ArrayNode contents, String role, String text) {

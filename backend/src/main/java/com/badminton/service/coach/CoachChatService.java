@@ -114,7 +114,7 @@ public class CoachChatService {
             AtomicBoolean clientGone = new AtomicBoolean(false);
             boolean failed = false;
             try {
-                coachService.answer(question, matchId, history, caller, text -> {
+                coachService.answer(question, matchId, req.pageContext(), history, caller, text -> {
                     answer.append(text);
                     if (!send(emitter, Map.of("text", text, "done", false))) {
                         clientGone.set(true);

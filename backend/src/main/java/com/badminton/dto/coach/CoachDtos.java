@@ -22,7 +22,9 @@ public final class CoachDtos {
             String message,
             @JsonProperty("match_id") Long matchId,
             @JsonProperty("session_id") String sessionId,
-            @JsonProperty("browser_key") @Size(max = 100) String browserKey) {
+            @JsonProperty("browser_key") @Size(max = 100) String browserKey,
+            /** What the user is looking at when there is no match id, e.g. "Báo cáo trinh sát: Han Yue". */
+            @JsonProperty("page_context") @Size(max = 300) String pageContext) {
     }
 
     /** A clickable rally link in an answer: "[Pha cầu #3 - 01:56]". */
