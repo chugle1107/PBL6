@@ -128,6 +128,44 @@ export const fetchTrainingFocus = async (name: string): Promise<TrainingFocusDat
   return res.data;
 };
 
+export type ProgressMetricKey = 'WIN_RATE' | 'OWN_ERRORS' | 'WINNERS' | 'SHORT_RALLIES' | 'LONG_RALLIES' | 'STROKE';
+
+export interface ProgressShare {
+  count: number;
+  total: number;
+  /** 0..100 */
+  rate: number;
+}
+
+export interface ProgressMetric {
+  key: ProgressMetricKey;
+  /** Set when key is STROKE. */
+  stroke: string | null;
+  higherIsBetter: boolean;
+  /** STABLE also covers a change small enough to be chance. */
+  trend: TrainingTrend;
+  /** The earlier matches pooled. */
+  baseline: ProgressShare | null;
+  latest: ProgressShare | null;
+  /** Same order as the matches; rate is null when that match has too few of these rallies. */
+  points: Array<{ matchId: number; count: number; total: number; rate: number | null }>;
+}
+
+export interface PlayerProgress {
+  player: string;
+  opponent: string | null;
+  rivals: Array<{ name: string; matches: number }>;
+  /** Oldest first. */
+  matches: Array<{ matchId: number; title: string | null; matchDate: string | null; opponent: string; owned: boolean }>;
+  skippedMatches: number;
+  metrics: ProgressMetric[];
+}
+
+export const fetchPlayerProgress = async (name: string, opponent?: string): Promise<PlayerProgress> => {
+  const res = await apiClient.get<PlayerProgress>('/players/progress', { params: opponent ? { name, opponent } : { name } });
+  return res.data;
+};
+
 /** Route of a player's profile page. */
 export const playerPath = (name: string) => `/players/${encodeURIComponent(name.trim())}`;
 

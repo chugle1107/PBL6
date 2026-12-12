@@ -21,10 +21,13 @@ import { StrokeList } from '../components/replay/StrokeList';
 import { VideoControlBar } from '../components/replay/VideoControlBar';
 import { PLAYBACK_RATES } from '../components/replay/playback';
 import { MatchAnalysisSection } from '../components/replay/MatchAnalysisSection';
+import { NoteComposer } from '../components/replay/NoteComposer';
+import { NotesPanel } from '../components/replay/NotesPanel';
 import { ShortcutsModal } from '../components/replay/ShortcutsModal';
 import { GuestLimitModal } from '../components/replay/GuestLimitModal';
 import { isShownRally } from '../utils/rallies';
 import { useReplayData } from '../hooks/useReplayData';
+import { useMatchNotes } from '../hooks/useMatchNotes';
 import { usePlayerSides } from '../hooks/usePlayerSides';
 import type { AiEventData, RallyData } from '../types/replay';
 import { strokeLabel, LOW_CONFIDENCE } from '../utils/strokeLabels';
@@ -42,6 +45,8 @@ const GUEST_PREVIEW_SECONDS = 300;
 // Danh sách phát: mỗi pha bắt đầu sớm hơn 1.5 s và kết thúc sau cú cuối 1.5 s, rồi tự sang pha kế
 const PLAYLIST_LEAD_S = 1.5;
 const PLAYLIST_TAIL_S = 1.5;
+/** A note plays from a little before it, to show what led to it. */
+const NOTE_LEAD_S = 3;
 /** The control bar hides itself this long after the mouse stops moving, while playing. */
 const CONTROLS_HIDE_MS = 2500;
 
@@ -99,6 +104,9 @@ export const MatchReplayPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ReplaySideTab>(() =>
     // ?tab=points opens on the lost points (from a player's profile).
     new URLSearchParams(window.location.search).get('tab') === 'points' ? 'POINTS' : 'RALLIES');
+  const signedIn = isSignedIn();
+  const myNotes = useMatchNotes(id, signedIn && !loading && match != null);
+  const [noteDraftTime, setNoteDraftTime] = useState<number | null>(null);
   // Danh sách phát: xem liền các pha cầu của một nhóm "Vì sao mất điểm"
   const [playlist, setPlaylist] = useState<{ title: string; clips: PlaylistClip[]; index: number } | null>(null);
   const [highlightOpen, setHighlightOpen] = useState(false);
@@ -121,6 +129,9 @@ export const MatchReplayPage: React.FC = () => {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  // For the keyboard handler, which is not re-created on every tick.
+  const currentTimeRef = useRef(0);
+  currentTimeRef.current = currentTime;
   const [duration, setDuration] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState<number>(1.0);
@@ -276,6 +287,8 @@ export const MatchReplayPage: React.FC = () => {
             try { event.target.unloadModule?.('captions'); } catch { /* module not loaded */ }
             const dur = event.target.getDuration();
             if (dur) setDuration(dur);
+            // The player opens at the analysed part, so the page clock (and a note taken before playing) starts there too.
+            if (segment && segment.start > 0) setCurrentTime(t => t || Math.floor(segment.start));
             event.target.setVolume(volume * 100);
             if (isMuted) event.target.mute();
           },
@@ -706,6 +719,37 @@ export const MatchReplayPage: React.FC = () => {
     };
   }, [isYouTube, video]);
 
+  // ------------------------------------------------------------------ coach's notes
+  const resumeAfterNote = useRef(false);
+  const openNote = () => {
+    if (!signedIn) {
+      showOsd('Đăng nhập để ghi chú');
+      return;
+    }
+    if (noteDraftTime != null) return;
+    resumeAfterNote.current = isPlaying;
+    if (isPlaying) {
+      pausePlayer();
+      setIsPlaying(false);
+    }
+    // The text field is under the player, out of sight in full screen.
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    // The time the button shows, not the player's own: YouTube reports 0 until a seek has settled.
+    setNoteDraftTime(Math.round(currentTimeRef.current * 100) / 100);
+  };
+  const closeNote = () => {
+    setNoteDraftTime(null);
+    if (resumeAfterNote.current) ensurePlaying();
+  };
+  const saveNote = async (seconds: number, body: string) => {
+    await myNotes.add(seconds, body);
+    setActiveTab('NOTES');
+    showOsd('Đã lưu ghi chú');
+    closeNote();
+  };
+  const playNote = (note: { timeSeconds: number }) =>
+    handleSeekToTime(Math.max(0, note.timeSeconds - NOTE_LEAD_S), `Ghi chú ${formatClock(note.timeSeconds)}`);
+
   // Phát lại chậm 0.5x cho cú đánh được chọn
   const handlePlaySlow = (timeSeconds: number) => {
     if (stopAtGuestLimit(timeSeconds)) return;
@@ -748,6 +792,7 @@ export const MatchReplayPage: React.FC = () => {
         m: toggleMute, M: toggleMute,
         '[': () => handleJumpStroke('prev'),
         ']': () => handleJumpStroke('next'),
+        n: openNote, N: openNote,
         f: handleToggleFullscreen, F: handleToggleFullscreen,
         '<': () => adjustPlaybackRate(-0.25), ',': () => adjustPlaybackRate(-0.25),
         '>': () => adjustPlaybackRate(0.25), '.': () => adjustPlaybackRate(0.25),
@@ -757,6 +802,8 @@ export const MatchReplayPage: React.FC = () => {
         if (showShortcutsModal) setShowShortcutsModal(false);
         return;
       }
+      // Ctrl+F, Ctrl+N and the like belong to the browser.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const action = actions[e.key];
       if (action) {
         e.preventDefault();
@@ -769,7 +816,7 @@ export const MatchReplayPage: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlaying, duration, selectedEvent, events, volume, isMuted, playbackRate, showShortcutsModal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isPlaying, duration, selectedEvent, events, volume, isMuted, playbackRate, showShortcutsModal, noteDraftTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------------ derived data
   const filteredEvents = filterStroke === 'ALL'
@@ -1022,6 +1069,15 @@ export const MatchReplayPage: React.FC = () => {
             />
           </div>
 
+          <NoteComposer
+            signedIn={signedIn}
+            currentTime={currentTime}
+            draftTime={noteDraftTime}
+            onOpen={openNote}
+            onClose={closeNote}
+            onSave={saveNote}
+          />
+
           {/* Diễn biến trận: mỗi pha cầu tô theo người thắng điểm, chấm trắng là cú đánh */}
           <section className="rounded-xl bg-sheet border border-ink/10 p-5 space-y-3" aria-labelledby="match-flow-title">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -1073,6 +1129,8 @@ export const MatchReplayPage: React.FC = () => {
               lowerName={lowerName}
               onSelectRally={handlePlayRally}
               analyzedRanges={liveRanges}
+              notes={myNotes.notes}
+              onSelectNote={playNote}
             />
 
             {isAnalysisLive && (
@@ -1096,6 +1154,7 @@ export const MatchReplayPage: React.FC = () => {
               setActiveTab={setActiveTab}
               ralliesCount={rallies.filter(isShownRally).length}
               strokesCount={filteredEvents.length}
+              notesCount={myNotes.notes.length}
             />
 
             {activeTab === 'STROKES' && (
@@ -1185,6 +1244,10 @@ export const MatchReplayPage: React.FC = () => {
               </div>
             )}
 
+            {activeTab === 'NOTES' && (
+              <NotesPanel data={myNotes} signedIn={signedIn} currentTime={currentTime} onPlay={playNote} onAdd={openNote} />
+            )}
+
             {/* Footer tóm tắt */}
             <div className="border-t border-ink/10 pt-3 mt-3 flex items-center justify-between text-[11px] text-ink/70">
               <span className="flex items-center gap-1">
@@ -1196,6 +1259,8 @@ export const MatchReplayPage: React.FC = () => {
                     ? 'Nhấp chọn để phát trọn vẹn pha cầu'
                     : activeTab === 'COURT'
                     ? 'Sơ đồ đi theo cú đang phát trên video'
+                    : activeTab === 'NOTES'
+                    ? 'Nhấp ghi chú để xem lại đoạn đó'
                     : 'Nhấp ▶ để xem lại đoạn chiến thuật'}
                 </span>
               </span>

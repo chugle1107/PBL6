@@ -354,6 +354,26 @@ public class PlayerStatsRepository {
         ));
     }
 
+    /** A decided rally: its length, who won, and the last shot (byPlayer false, stroke null when it was not found). */
+    public record RallyResult(Long matchId, int strokes, boolean won, boolean byPlayer, String stroke) {
+    }
+
+    public List<RallyResult> findRallyResults(long viewerId, String key) {
+        String sql = PLAYER_MATCHES + PLAYER_PLAY + """
+                SELECT r.match_id, r.total_strokes, (r.winner_side = r.ps) AS won,
+                  coalesce(e.player_side = r.ps, false) AS by_player, e.stroke
+                FROM pr r
+                LEFT JOIN ai_events e ON e.id = r.end_event_id
+                WHERE %s
+                """.formatted(SCORED);
+        return jdbc.query(sql, playParams(viewerId, key), (rs, i) -> new RallyResult(
+                rs.getLong("match_id"),
+                rs.getInt("total_strokes"),
+                rs.getBoolean("won"),
+                rs.getBoolean("by_player"),
+                rs.getString("stroke")));
+    }
+
     private static MapSqlParameterSource params(long viewerId, String key) {
         // Callers pass the lower-cased name; the queries compare spelling-free keys (PlayerKey).
         return new MapSqlParameterSource().addValue("viewerId", viewerId).addValue("key", key == null ? null : PlayerKey.of(key));

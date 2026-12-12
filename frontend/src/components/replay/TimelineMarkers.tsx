@@ -1,4 +1,6 @@
 import React from 'react';
+import { MessageSquare } from 'lucide-react';
+import type { MatchNote } from '../../api/notes';
 import { AiEventData, RallyData } from '../../types/replay';
 import { strokeLabel } from '../../utils/strokeLabels';
 import { isShownRally } from '../../utils/rallies';
@@ -21,6 +23,9 @@ interface TimelineMarkersProps {
   analyzedRanges?: [number, number][] | null;
   /** Part of the video the strip spans, in seconds; [0, durationSeconds] when left out. */
   view?: { start: number; end: number };
+  /** The viewer's notes, as pins above the strip. */
+  notes?: MatchNote[];
+  onSelectNote?: (note: MatchNote) => void;
 }
 
 const clock = (seconds: number) => {
@@ -47,6 +52,8 @@ export const TimelineMarkers: React.FC<TimelineMarkersProps> = ({
   onSelectRally,
   analyzedRanges = null,
   view,
+  notes = [],
+  onSelectNote,
 }) => {
   if (!durationSeconds || durationSeconds <= 0) return null;
 
@@ -68,6 +75,23 @@ export const TimelineMarkers: React.FC<TimelineMarkersProps> = ({
 
   return (
     <div className="space-y-1.5">
+      {notes.length > 0 && (
+        <div className="relative h-5">
+          {notes.filter(note => inView(note.timeSeconds)).map(note => (
+            <button
+              key={note.id}
+              type="button"
+              onClick={() => onSelectNote?.(note)}
+              title={`${clock(note.timeSeconds)}: ${note.body}`}
+              aria-label={`Ghi chú lúc ${clock(note.timeSeconds)}: ${note.body}`}
+              className="absolute top-0 -translate-x-1/2 text-ink hover:scale-125 hover:z-10 transition-transform"
+              style={{ left: `${pct(note.timeSeconds)}%` }}
+            >
+              <MessageSquare className="w-5 h-5 fill-current" />
+            </button>
+          ))}
+        </div>
+      )}
       <div className="relative h-9">
         {/* The court mat */}
         <div className="absolute inset-x-0 top-1.5 h-6 rounded-md bg-pitch overflow-hidden">

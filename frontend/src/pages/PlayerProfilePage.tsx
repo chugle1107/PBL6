@@ -12,6 +12,7 @@ import { PlayerMonogram } from '../components/player/PlayerMonogram';
 import { PlayerRadarChart } from '../components/player/PlayerRadarChart';
 import { PlayerZoneCourt } from '../components/player/PlayerZoneCourt';
 import { PlayerFormChart } from '../components/player/PlayerFormChart';
+import { PlayerProgressPanel } from '../components/player/PlayerProgressPanel';
 import { TrainingFocusPanel } from '../components/player/TrainingFocusPanel';
 import {
   RALLY_BUCKETS, buildInsights, formatDate, hasRadar, playstyleLabel, playstyleTone, winRate,
@@ -107,10 +108,11 @@ const SplitBar: React.FC<{ won: number; lost: number; height?: string }> = ({ wo
   );
 };
 
-type Tab = 'OVERVIEW' | 'STROKES' | 'COURT' | 'MATCHES' | 'TRAINING';
+type Tab = 'OVERVIEW' | 'PROGRESS' | 'STROKES' | 'COURT' | 'MATCHES' | 'TRAINING';
 
 const TABS: Array<{ key: Tab; label: string; hint: string; icon: React.FC<{ className?: string }> }> = [
   { key: 'OVERVIEW', label: 'Tổng quan', hint: 'Lối chơi và nhận định chính', icon: Lightbulb },
+  { key: 'PROGRESS', label: 'Tiến bộ', hint: 'Tốt lên hay kém đi', icon: TrendingUp },
   { key: 'STROKES', label: 'Cú đánh', hint: 'Dùng cú gì, ghi điểm bằng gì', icon: Swords },
   { key: 'COURT', label: 'Vị trí trên sân', hint: 'Đứng đâu, đánh vào đâu', icon: MapIcon },
   { key: 'MATCHES', label: 'Trận đấu', hint: 'Phong độ, đối thủ, lịch sử', icon: History },
@@ -128,9 +130,10 @@ const keyInsights = (all: Insight[]) => {
 
 export const PlayerProfilePage: React.FC = () => {
   const { name = '' } = useParams();
-  // ?tab=weakness: the Replay's lost points lead straight to the weaknesses across matches.
+  // ?tab=weakness: the Replay's lost points lead straight to the weaknesses across matches; ?tab=progress links the progress view.
   const [searchParams] = useSearchParams();
-  const firstTab: Tab = searchParams.get('tab') === 'weakness' ? 'TRAINING' : 'OVERVIEW';
+  const tabParam = searchParams.get('tab');
+  const firstTab: Tab = tabParam === 'weakness' ? 'TRAINING' : tabParam === 'progress' ? 'PROGRESS' : 'OVERVIEW';
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [error, setError] = useState<'NOT_FOUND' | 'FAILED' | null>(null);
   const [compareId, setCompareId] = useState<number | null>(null);
@@ -317,7 +320,7 @@ export const PlayerProfilePage: React.FC = () => {
 
       {!noAnalysis && (
         <nav className="sticky top-12 z-30 -mx-1 px-1 py-2 bg-ground/95 backdrop-blur" aria-label="Các phần của hồ sơ">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 rounded-xl bg-sheet border border-ink/10" role="tablist">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 p-1.5 rounded-xl bg-sheet border border-ink/10" role="tablist">
             {TABS.map(t => {
               const Icon = t.icon;
               const active = tab === t.key;
@@ -433,6 +436,9 @@ export const PlayerProfilePage: React.FC = () => {
           </div>
 
           )}
+
+          {/* ---------------- PROGRESS ---------------- */}
+          {tab === 'PROGRESS' && <PlayerProgressPanel name={profile.name} onShowWeaknesses={() => setTab('TRAINING')} />}
 
           {/* ---------------- STROKES ---------------- */}
           {tab === 'STROKES' && (

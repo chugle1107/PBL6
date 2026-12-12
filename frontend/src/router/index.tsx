@@ -23,6 +23,7 @@ import { PlayerProfilePage } from '../pages/PlayerProfilePage';
 import { ScoutingListPage } from '../pages/ScoutingListPage';
 import { ScoutingReportPage } from '../pages/ScoutingReportPage';
 import { HighlightsPage } from '../pages/HighlightsPage';
+import { SharedNotesPage } from '../pages/SharedNotesPage';
 import { RouteTitle } from './RouteTitle';
 
 /**
@@ -63,6 +64,7 @@ export const AppRouter: React.FC = () => {
         <Route path="public-matches/:id/replay" element={<ReplayRoute />} />
         <Route path="players" element={<PlayersPage />} />
         <Route path="players/:name" element={<PlayerProfilePage />} />
+        <Route path="notes/shared/:token" element={<SharedNotesPage />} />
         <Route path="scouting/shared/:token" element={<ScoutingReportPage />} />
         <Route
           path="scouting"

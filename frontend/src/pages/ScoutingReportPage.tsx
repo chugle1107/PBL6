@@ -95,7 +95,7 @@ export const ScoutingReportPage: React.FC = () => {
   }, [id, token]);
 
   useEffect(() => {
-    if (report) document.title = `${report.title} · Trinh sát · BadmintonAI`;
+    if (report) document.title = `${report.title} · BadmintonAI`;
   }, [report]);
 
   if (error) {
