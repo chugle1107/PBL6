@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
@@ -7,6 +7,7 @@ import { HighlightTray } from '../highlight/HighlightTray';
 import { ChatWidget } from '../chat/ChatWidget';
 import { GuestCoachTeaser } from '../chat/GuestCoachTeaser';
 import { Toaster } from '../ui/Toast';
+import { toast } from '../ui/toastBus';
 import { getAccessToken } from '../../auth/session';
 
 // Pages in the light "court" identity: every client page (landing, library, players, scouting,
@@ -26,6 +27,15 @@ const COURT_ROUTES = [
 export const MainLayout: React.FC = () => {
   const location = useLocation();
   const isCourtPage = COURT_ROUTES.some(route => route.test(location.pathname));
+
+  // A guard that redirected here may leave a reason (e.g. no permission): show it once as a toast.
+  const notice = (location.state as { notice?: string } | null)?.notice;
+  const shownNoticeKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!notice || shownNoticeKey.current === location.key) return;
+    shownNoticeKey.current = location.key;
+    toast.error(notice);
+  }, [location.key, notice]);
 
   useEffect(() => {
     document.body.classList.toggle('theme-court', isCourtPage);

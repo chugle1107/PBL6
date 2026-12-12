@@ -12,6 +12,19 @@ export const errorMessage = (err: unknown, fallback: string): string => {
   return fallback;
 };
 
+/**
+ * The server's per-field validation messages (ErrorResponse.details), keyed by field name, so a form can show
+ * each one under its own input. Empty when the error carries none.
+ */
+export const fieldErrors = (err: unknown): Record<string, string> => {
+  if (!axios.isAxiosError<ErrorResponse>(err)) return {};
+  const result: Record<string, string> = {};
+  for (const detail of err.response?.data?.details ?? []) {
+    if (detail.field && detail.issue && !result[detail.field]) result[detail.field] = detail.issue;
+  }
+  return result;
+};
+
 /** True when the request never reached the server (offline, server down, CORS). */
 export const isNetworkError = (err: unknown) =>
   axios.isAxiosError(err) && (err.code === 'ERR_NETWORK' || !err.response);

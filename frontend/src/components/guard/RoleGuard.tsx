@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { getSessionUser, isSignedIn } from '../../auth/session';
 
 interface RoleGuardProps {
@@ -9,14 +9,17 @@ interface RoleGuardProps {
 
 export const RoleGuard: React.FC<RoleGuardProps> = ({ children, allowedRoles }) => {
   const user = getSessionUser();
+  const location = useLocation();
+  const signedIn = isSignedIn();
+  const allowed = signedIn && !!user && allowedRoles.includes(user.role);
 
-  if (!isSignedIn()) {
-    return <Navigate to="/login" replace />;
+  if (!signedIn) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (!user || !allowedRoles.includes(user.role)) {
-    // Không đủ quyền -> chuyển về trang chủ
-    return <Navigate to="/" replace />;
+  if (!allowed) {
+    // Sent home with a reason: MainLayout shows it, instead of the page switching silently.
+    return <Navigate to="/" replace state={{ notice: 'Bạn không có quyền truy cập trang quản trị.' }} />;
   }
 
   return <>{children}</>;
