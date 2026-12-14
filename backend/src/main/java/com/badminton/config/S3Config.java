@@ -33,8 +33,13 @@ public class S3Config {
 
     @Bean
     public S3Presigner s3Presigner() {
+        // Signed links must go through the S3 API. publicUrl is not one: on Supabase it is the
+        // /object/public path, which answers "Bucket not found" for a private bucket.
+        String presignerEndpoint = (properties.presignEndpoint() != null && !properties.presignEndpoint().isBlank())
+                ? properties.presignEndpoint()
+                : properties.endpoint();
         return S3Presigner.builder()
-                .endpointOverride(URI.create(properties.endpoint()))
+                .endpointOverride(URI.create(presignerEndpoint))
                 .region(Region.of(properties.region()))
                 .credentialsProvider(StaticCredentialsProvider.create(credentials()))
                 .serviceConfiguration(serviceConfiguration())
@@ -46,8 +51,11 @@ public class S3Config {
     }
 
     private S3Configuration serviceConfiguration() {
+        // Supabase Storage answers larger PUTs with a multipart-style ETag ("<hash>-<parts>"),
+        // which the SDK cannot read as an MD5 and rejects after the object is already stored.
         return S3Configuration.builder()
                 .pathStyleAccessEnabled(properties.pathStyleAccess())
+                .checksumValidationEnabled(false)
                 .build();
     }
 }

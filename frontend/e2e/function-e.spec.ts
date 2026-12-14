@@ -1,0 +1,108 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import { apiContext, loginAs, readState, SAMPLE_VIDEO, writeState } from './helpers';
+
+// Function E — Tạo trận đấu, tải video và kích hoạt phân tích AI (WT-01..WT-05).
+// Runs in file order on one worker: WT-01 creates the match that WT-03 and WT-05
+// upload to and analyse; a failing case does not stop the ones after it.
+
+const PLAYER_A = 'Nguyễn Tiến Minh';
+const PLAYER_B = 'Lee Chong Wei';
+
+test.beforeEach(async ({ page }) => {
+  await loginAs(page, readState());
+});
+
+function matchUrl(): string {
+  return `/matches/${readState().matchId}`;
+}
+
+test('WT-01 Tạo trận đấu mới với thông tin hợp lệ', async ({ page }) => {
+  await page.goto('/matches/create');
+  await page.getByPlaceholder('VD: Nguyễn Tiến Minh').fill(PLAYER_A);
+  await page.getByPlaceholder('VD: Lee Chong Wei').fill(PLAYER_B);
+  await page.locator('input[type="date"]').fill('2026-11-01');
+  await page.getByRole('button', { name: 'Tiếp tục: tải video' }).click();
+
+  await expect(page).toHaveURL(/\/matches\/\d+$/);
+  writeState({ matchId: Number(page.url().split('/').pop()) });
+  await expect(page.getByText('MP4, tối đa 500 MB').first()).toBeVisible();
+  await expect(page.getByText(PLAYER_A).first()).toBeVisible();
+  await expect(page.getByText(PLAYER_B).first()).toBeVisible();
+});
+
+test('WT-02 Không cho tạo trận khi thiếu tên vận động viên', async ({ page }) => {
+  const api = await apiContext(readState().accessToken);
+  const before = (await (await api.get('/api/matches', { params: { page: 0, size: 100 } })).json()).data.length;
+
+  await page.goto('/matches/create');
+  const playerA = page.getByPlaceholder('VD: Nguyễn Tiến Minh');
+  await page.getByPlaceholder('VD: Lee Chong Wei').fill(PLAYER_B);
+  await page.getByRole('button', { name: 'Tiếp tục: tải video' }).click();
+  expect(await playerA.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
+  await expect(page).toHaveURL(/\/matches\/create$/);
+
+  await playerA.fill('   ');
+  await page.getByRole('button', { name: 'Tiếp tục: tải video' }).click();
+  await expect(page.getByText('Hãy nhập tên cả hai vận động viên.')).toBeVisible();
+
+  const after = (await (await api.get('/api/matches', { params: { page: 0, size: 100 } })).json()).data.length;
+  expect(after).toBe(before);
+});
+
+test('WT-03 Tải video hợp lệ lên trận đấu', async ({ page }) => {
+  test.skip(!fs.existsSync(SAMPLE_VIDEO), `sample video missing: ${SAMPLE_VIDEO}`);
+  test.setTimeout(10 * 60_000);
+  await page.goto(matchUrl());
+  await page.locator('input[type="file"]').setInputFiles(SAMPLE_VIDEO);
+  await page.getByRole('button', { name: 'Đúng rồi, tải video lên' }).click();
+
+  await expect(page.getByText(/\d{1,3}%/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Video đã sẵn sàng' })).toBeVisible({ timeout: 9 * 60_000 });
+  await expect(page.getByRole('button', { name: 'Phân tích trận đấu' })).toBeVisible();
+});
+
+test('WT-04 Báo lỗi khi tải video sai định dạng hoặc quá dung lượng', async ({ page }) => {
+  const api = await apiContext(readState().accessToken);
+  const draft = await api.post('/api/matches', {
+    data: { playerAName: PLAYER_A, playerBName: PLAYER_B, upperPlayer: 'PLAYER_A', lowerPlayer: 'PLAYER_B', matchDate: '2026-11-01', title: 'WT-04 draft' },
+  });
+  const draftId = (await draft.json()).id;
+  const big = path.join(os.tmpdir(), 'e2e_520mb.mp4');
+  fs.writeFileSync(big, '');
+  fs.truncateSync(big, 520 * 1024 * 1024); // sparse file: only the size matters
+
+  await page.goto(`/matches/${draftId}`);
+  const fileInput = page.locator('input[type="file"]');
+  await fileInput.setInputFiles(big);
+  await expect(page.getByText('Video lớn hơn 500 MB. Hãy cắt ngắn hoặc giảm độ phân giải rồi chọn lại.')).toBeVisible();
+
+  await fileInput.setInputFiles({ name: 'sample.avi', mimeType: 'video/x-msvideo', buffer: Buffer.alloc(1024 * 1024) });
+  await expect(page.getByText('Chỉ nhận video MP4. Hãy chuyển định dạng rồi chọn lại.')).toBeVisible();
+  await expect(page.getByText('MP4, tối đa 500 MB').first()).toBeVisible();
+  fs.unlinkSync(big);
+});
+
+test('WT-05 Kích hoạt phân tích AI và theo dõi đến khi hoàn tất', async ({ page }) => {
+  test.skip(!fs.existsSync(SAMPLE_VIDEO), 'needs the match uploaded in WT-03');
+  test.setTimeout(40 * 60_000);
+  await page.goto(matchUrl());
+  const statusPolls: number[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/analysis/status')) statusPolls.push(Date.now());
+  });
+
+  const started = page.waitForResponse((r) => r.url().includes('/analysis') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Phân tích trận đấu' }).click();
+  expect((await started).status()).toBe(202); // NFR-AI-01: accepted, not processed on the HTTP thread
+  await expect(page.getByRole('heading', { name: 'AI đang phân tích' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Dừng phân tích' })).toBeVisible();
+
+  await page.waitForTimeout(7_000);
+  const recent = statusPolls.filter((t) => t > Date.now() - 7_000);
+  expect(recent.length).toBeGreaterThanOrEqual(3); // polled roughly every 2 s without reload
+
+  await expect(page.getByRole('link', { name: /Xem lại trận đấu/ })).toBeVisible({ timeout: 38 * 60_000 });
+});

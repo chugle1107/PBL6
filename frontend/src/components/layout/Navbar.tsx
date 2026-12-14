@@ -1,167 +1,228 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Activity, LogOut, Video, Shield, User, PlusCircle, Globe } from 'lucide-react';
+import { LogOut, User, Plus, ChevronDown, Lock, LayoutDashboard } from 'lucide-react';
 import apiClient from '../../api/client';
+import { BrandLogo } from '../brand/BrandLogo';
+import { GlobalSearch } from '../search/GlobalSearch';
+import { useHighlightJobs } from '../highlight/useHighlightJobs';
+import { isRendering } from '../../api/highlights';
+import { logout } from '../../api/auth';
+import { getAccessToken, getSessionUser } from '../../auth/session';
 
+/**
+ * An ink strip in the language of a broadcast scoreboard: links follow the logo, the current
+ * section carries a court-green line, account actions sit in one menu. Its bottom edge is a
+ * thin white line, like a court line under the scoreboard.
+ */
 export const Navbar: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const token = localStorage.getItem('access_token');
-  const userJson = localStorage.getItem('user_info');
-  const user = userJson ? JSON.parse(userJson) : null;
+  const token = getAccessToken();
+  const user = getSessionUser();
   const isAdmin = user?.role === 'ROLE_ADMIN';
+  const [accountOpen, setAccountOpen] = useState(false);
+  const renderingCount = useHighlightJobs().reels.filter(isRendering).length;
+  const accountRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !accountRef.current?.contains(event.target as Node)) {
+        setAccountOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [accountOpen]);
+
+  useEffect(() => setAccountOpen(false), [location.pathname]);
+
+  // Matches the AI is working on right now: a live mark on "Trận của tôi", refreshed per page.
+  const [analyzingCount, setAnalyzingCount] = useState(0);
+  useEffect(() => {
+    if (!token) {
+      setAnalyzingCount(0);
+      return;
+    }
+    let cancelled = false;
+    apiClient
+      .get('/matches', { params: { status: 'ANALYZING', page: 0, size: 1 } })
+      .then(res => !cancelled && setAnalyzingCount(res.data.pagination?.totalElements ?? 0))
+      .catch(() => !cancelled && setAnalyzingCount(0));
+    return () => {
+      cancelled = true;
+    };
+  }, [token, location.pathname]);
 
   const handleLogout = async () => {
-    const refreshToken = localStorage.getItem('refresh_token');
     try {
-      if (refreshToken) {
-        await apiClient.post('/auth/logout', { refreshToken });
-      }
-    } catch (err) {
-      // Ignored: Still cleanup client session
+      await logout();
+    } catch {
+      // Ignored: the local session is cleared in any case
     } finally {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('user_info');
+      // Chat sessions are kept per account in localStorage; drop them so the next account cannot see them.
+      Object.keys(localStorage).forEach(key => {
+        if (key.startsWith('badminton_chat_session_')) {
+          localStorage.removeItem(key);
+        }
+      });
       navigate('/login');
     }
   };
 
+  const navLink = (active: boolean) =>
+    `relative flex items-center gap-1.5 h-14 px-2.5 xl:px-3 text-[15px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/40 ${
+      active
+        ? 'text-white font-semibold after:absolute after:inset-x-2.5 xl:after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-t after:bg-[#6FCF97]'
+        : 'text-white/75 hover:text-white'
+    }`;
+
+  const initial = user?.fullName ? user.fullName.charAt(0).toUpperCase() : null;
+
   return (
-    <header className="sticky top-0 z-50 w-full bg-[#0b1322]/90 backdrop-blur-xl border-b border-white/10 shadow-lg transition-all">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Brand Logo - BadPro+ Style */}
-        <Link to="/" className="flex items-center space-x-2.5 group">
-          <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-white shadow-glow-blue">
-            <Activity className="h-5 w-5" />
-          </div>
-          <span className="font-heading font-extrabold text-lg tracking-tight text-white flex items-center">
-            Badminton<span className="text-brand">AI</span>
-            <span className="ml-1 text-[11px] font-bold text-brand-hover tracking-wider bg-brand/10 border border-brand/30 px-1.5 py-0.2 rounded-md">
-              PRO+
-            </span>
-          </span>
+    <header className="sticky top-0 z-50 w-full bg-ink font-vn print:hidden shadow-[inset_0_-1px_0_rgba(255,255,255,0.12)]">
+      {/* Same outer padding and inner width as the page body, so the logo lines up with the content */}
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto h-14 flex items-center gap-4 xl:gap-6">
+        <Link
+          to="/"
+          // Already on the landing page: the route does not change, so bring the reader back to the top.
+          onClick={() => location.pathname === '/' && window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40" aria-label="BadmintonAI, trang chủ">
+          <BrandLogo />
         </Link>
 
-        {/* Center Navigation Links */}
-        <nav className="hidden md:flex items-center space-x-1.5">
-          <Link
-            to="/"
-            className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-              location.pathname === '/'
-                ? 'text-white bg-white/10'
-                : 'text-white/70 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            Trang chủ
-          </Link>
-
-          <a
-            href="#features"
-            className="px-4 py-2 rounded-full text-sm font-medium text-white/70 hover:text-white hover:bg-white/5 transition-colors"
-          >
-            Tính năng
-          </a>
-
-          <Link
-            to="/public-matches"
-            className={`flex items-center space-x-1.5 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-              location.pathname.startsWith('/public-matches')
-                ? 'text-white bg-white/10 border border-white/15'
-                : 'text-white/70 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <Globe className="h-4 w-4 text-sky-400" />
-            <span>Thư viện công khai</span>
-          </Link>
-
+        <nav className="hidden md:flex items-center" aria-label="Điều hướng chính">
           {token && (
-            <>
-              <Link
-                to="/my-matches"
-                className={`flex items-center space-x-1.5 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                  location.pathname === '/my-matches'
-                    ? 'text-white bg-white/10'
-                    : 'text-white/70 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Video className="h-4 w-4 text-brand" />
-                <span>Trận đấu của tôi</span>
-              </Link>
-              <Link
-                to="/matches/create"
-                className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                  location.pathname === '/matches/create'
-                    ? 'bg-brand text-white shadow-glow-blue'
-                    : 'bg-brand/10 border border-brand/30 text-brand hover:bg-brand hover:text-white'
-                }`}
-              >
-                <PlusCircle className="h-3.5 w-3.5" />
-                <span>Tạo trận mới</span>
-              </Link>
-            </>
-          )}
-
-          {isAdmin && (
             <Link
-              to="/admin"
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                location.pathname.startsWith('/admin')
-                  ? 'text-white bg-purple-600 shadow-lg'
-                  : 'text-purple-400 bg-purple-950/40 border border-purple-800/40 hover:bg-purple-900/30'
-              }`}
+              to="/my-matches"
+              className={navLink(location.pathname === '/my-matches' || /^\/matches\/\d+/.test(location.pathname))}
             >
-              <Shield className="h-3.5 w-3.5" />
-              <span>Quản trị hệ thống</span>
+              Trận của tôi
+              {analyzingCount > 0 && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-pb px-1.5 h-5 text-xs font-semibold text-white tabular-nums"
+                  title={`${analyzingCount} trận AI đang phân tích`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" aria-hidden />
+                  {analyzingCount}
+                  <span className="sr-only"> trận đang phân tích</span>
+                </span>
+              )}
             </Link>
           )}
+          <Link to="/public-matches" className={navLink(location.pathname.startsWith('/public-matches'))}>
+            Thư viện
+          </Link>
+          <Link to="/players" className={navLink(location.pathname.startsWith('/players'))}>
+            Vận động viên
+          </Link>
+          {/* Guests see the signed-in tools too, marked with a lock; the route guard sends them to sign in. */}
+          <Link
+            to="/scouting"
+            className={navLink(location.pathname.startsWith('/scouting'))}
+            title={token ? undefined : 'Đăng nhập để dùng'}
+          >
+            Trinh sát
+            {!token && <Lock className="h-3.5 w-3.5 opacity-60" aria-label="cần đăng nhập" />}
+          </Link>
+          <Link
+            to="/highlights"
+            className={navLink(location.pathname.startsWith('/highlights'))}
+            title={token ? undefined : 'Đăng nhập để dùng'}
+          >
+              Highlight
+              {!token && <Lock className="h-3.5 w-3.5 opacity-60" aria-label="cần đăng nhập" />}
+              {token && renderingCount > 0 && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-pb px-1.5 h-5 text-xs font-semibold text-white tabular-nums"
+                  title={`${renderingCount} video đang dựng`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" aria-hidden />
+                  {renderingCount}
+                  <span className="sr-only"> video đang dựng</span>
+                </span>
+              )}
+          </Link>
         </nav>
 
-        {/* Right CTA Actions */}
-        <div className="flex items-center space-x-3">
+        <div className="ml-auto flex items-center gap-2 shrink-0">
+          <div className="mr-1"><GlobalSearch /></div>
           {token ? (
-            <div className="flex items-center space-x-3">
+            <>
               <Link
-                to="/profile"
-                className="flex items-center space-x-2 text-sm bg-white/5 hover:bg-white/10 px-3.5 py-1.5 rounded-full border border-white/10 hover:border-brand/40 text-white/90 transition-colors"
-                title="Hồ sơ cá nhân"
+                to="/matches/create"
+                className="flex items-center gap-1.5 rounded-md bg-pitch hover:bg-pitch-deep px-3.5 h-9 text-sm font-semibold text-white whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
               >
-                <div className="w-6 h-6 rounded-full overflow-hidden bg-brand/20 text-brand flex items-center justify-center font-bold text-xs shrink-0">
-                  {user?.avatarUrl ? (
-                    <img src={user.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-                  ) : user?.fullName ? (
-                    user.fullName.charAt(0).toUpperCase()
-                  ) : (
-                    <User className="h-3.5 w-3.5" />
-                  )}
-                </div>
-                <span className="font-medium text-xs hidden sm:inline">{user?.fullName || 'Vận động viên'}</span>
+                <Plus className="h-4 w-4" aria-hidden />
+                <span className="hidden sm:inline">Trận mới</span>
               </Link>
-              <button
-                onClick={handleLogout}
-                className="p-2 text-white/50 hover:text-red-400 hover:bg-white/5 rounded-full transition-colors"
-                title="Đăng xuất"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
+              <div className="relative" ref={accountRef}>
+                <button
+                  type="button"
+                  onClick={() => setAccountOpen(open => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={accountOpen}
+                  className="flex items-center gap-2 rounded-md px-1.5 h-9 text-sm text-white/80 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                >
+                  <span className="w-7 h-7 rounded-full overflow-hidden bg-white/15 flex items-center justify-center text-xs font-semibold text-white shrink-0">
+                    {user?.avatarUrl ? (
+                      <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+                    ) : initial ?? (
+                      <User className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <span className="hidden xl:inline max-w-[10rem] truncate">{user?.fullName || 'Tài khoản'}</span>
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${accountOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {accountOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-52 rounded-md bg-sheet border border-ink/10 shadow-lg py-1 text-sm text-ink"
+                  >
+                    {/* Admins reach the console from here: one item fewer in a header that is already full. */}
+                    {isAdmin && (
+                      <Link to="/admin" role="menuitem" className="flex items-center gap-2 px-3 py-2 font-semibold hover:bg-ink/5 border-b border-ink/10">
+                        <LayoutDashboard className="h-4 w-4 text-pitch" />
+                        Trang quản trị
+                      </Link>
+                    )}
+                    <Link to="/profile" role="menuitem" className="flex items-center gap-2 px-3 py-2 hover:bg-ink/5">
+                      <User className="h-4 w-4 text-ink/70" />
+                      Hồ sơ cá nhân
+                    </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-ink/5 text-loss"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Đăng xuất
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
           ) : (
-            <div className="flex items-center space-x-2">
-              <Link
-                to="/login"
-                className="text-sm font-semibold text-white/75 hover:text-white px-3.5 py-1.5 transition-colors"
-              >
+            <>
+              <Link to="/login" className="text-[15px] text-white/80 hover:text-white px-3 h-9 flex items-center transition-colors">
                 Đăng nhập
               </Link>
               <Link
                 to="/register"
-                className="rounded-full bg-brand hover:bg-brand-hover px-4 py-2 text-sm font-semibold text-white shadow-glow-blue transition-all duration-200"
+                className="rounded-md bg-pitch hover:bg-pitch-deep px-3.5 h-9 flex items-center text-sm font-semibold text-white transition-colors"
               >
-                Đăng ký ngay
+                Đăng ký
               </Link>
-            </div>
+            </>
           )}
         </div>
+      </div>
       </div>
     </header>
   );

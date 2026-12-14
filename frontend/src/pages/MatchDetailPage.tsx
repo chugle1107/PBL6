@@ -1,61 +1,55 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import axios from 'axios';
 import { 
-  Trophy, Calendar, ArrowLeft, CheckCircle2, Clock, 
-  UploadCloud, AlertCircle, RefreshCw, FileVideo, 
-  HardDrive, Sparkles, Check, ExternalLink,
-  AlertTriangle, Ban, RotateCcw
+  ArrowLeft, CheckCircle2, UploadCloud, AlertCircle, RefreshCw,
+  Sparkles, Check, AlertTriangle, Ban, Play, Youtube, Link2, ArrowUpDown, Film
 } from 'lucide-react';
-import apiClient from '../api/client';
+import { CameraCourt } from '../components/court/CameraCourt';
+import { StartScoreForm } from '../components/match/StartScoreForm';
+import { StepIndicator } from '../components/match/StepIndicator';
+import { attachYoutubeVideo, getMatch, getMatchVideo, updateMatch, uploadMatchVideo } from '../api/matches';
+import { cancelAnalysis, dispatchAnalysis, getAnalysisStatus, retryAnalysis } from '../api/analysis';
+import { errorMessage, isNetworkError } from '../api/errors';
+import type { Match, MatchVideo } from '../types/match';
+import type { AnalysisStatus } from '../types/replay';
+import { finishClockInput, formatClockInput, formatLongClock, parseClock, segmentLabel } from '../utils/clock';
+import { ANALYSIS_PHASES, analysisPhase, stageText } from '../utils/analysisStage';
 
-interface MatchData {
-  id: number;
-  ownerId: number;
-  playerAName: string;
-  playerBName: string;
-  upperPlayer: string;
-  lowerPlayer: string;
-  matchDate: string;
-  title: string | null;
-  description: string | null;
-  source: string;
-  status: string;
-  createdAt: string;
-}
+/** Same patterns the backend accepts: watch?v=, youtu.be/, /shorts/, /live/ and /embed/ links. */
+const YOUTUBE_ID = /^(?:https?:\/\/)?(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$/;
+const parseYoutubeId = (url: string) => url.trim().match(YOUTUBE_ID)?.[1] ?? null;
+// Same floor as the backend (VideoService.MIN_SEGMENT_SECONDS): a few rallies
+const MIN_SEGMENT_SECONDS = 30;
 
-interface VideoData {
-  id: number;
-  matchId: number;
-  fileName: string;
-  storagePath: string;
-  videoUrl: string;
-  mimeType: string;
-  fileSize: number;
-  status: string;
-}
+/** "Đã chạy 1:23", ticking every second, so the set-up steps visibly move between status polls. */
+const ElapsedSince: React.FC<{ startedAt?: string | null }> = ({ startedAt }) => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const started = startedAt ? new Date(startedAt).getTime() : NaN;
+  if (!Number.isFinite(started)) return null;
+  return <li className="ml-auto text-ink/55 tabular-nums">Đã chạy {formatLongClock((now - started) / 1000)}</li>;
+};
 
-interface AnalysisStatusData {
-  analysisId: number | null;
-  matchId: number;
-  status: string; // NONE, QUEUED, PROCESSING, COMPLETED, FAILED, UNSUPPORTED, CANCELLED
-  progressPercent: number;
-  currentStage: string;
-  modelName?: string;
-  modelVersion?: string;
-  errorCode?: string | null;
-  errorMessage?: string | null;
-}
+/** Name plates laid over the video frame: upper (far) player at the top, lower (near) at the bottom. */
+const SidePlates: React.FC<{ upper: string; lower: string }> = ({ upper, lower }) => (
+  <div className="pointer-events-none absolute inset-0 flex flex-col justify-between items-start p-3 pb-14">
+    <span className="rounded-md bg-pa/90 px-2.5 py-1 text-sm font-semibold text-white shadow">Sân trên · {upper}</span>
+    <span className="rounded-md bg-pb/90 px-2.5 py-1 text-sm font-semibold text-white shadow">Sân dưới · {lower}</span>
+  </div>
+);
 
 export const MatchDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const [match, setMatch] = useState<MatchData | null>(null);
-  const [video, setVideo] = useState<VideoData | null>(null);
+  const [match, setMatch] = useState<Match | null>(null);
+  const [video, setVideo] = useState<MatchVideo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Analysis State
-  const [analysisStatus, setAnalysisStatus] = useState<AnalysisStatusData | null>(null);
+  const [analysisStatus, setAnalysisStatus] = useState<AnalysisStatus | null>(null);
   const [dispatchingAnalysis, setDispatchingAnalysis] = useState(false);
   const [cancellingAnalysis, setCancellingAnalysis] = useState(false);
   const [retryingAnalysis, setRetryingAnalysis] = useState(false);
@@ -70,55 +64,79 @@ export const MatchDetailPage: React.FC = () => {
   const [uploadSpeed, setUploadSpeed] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchAnalysisStatus = async () => {
+  // A YouTube link instead of a file
+  const [videoSource, setVideoSource] = useState<'file' | 'youtube'>('file');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [youtubeSaving, setYoutubeSaving] = useState(false);
+  const [youtubeError, setYoutubeError] = useState<string | null>(null);
+  const youtubeId = parseYoutubeId(youtubeUrl);
+  // Optional part of the YouTube video to analyse, typed as "30:00" or "30" (minutes)
+  const [segmentStart, setSegmentStart] = useState('');
+  const [segmentEnd, setSegmentEnd] = useState('');
+
+  // Local preview of the chosen file, before anything is uploaded
+  const [dragOver, setDragOver] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [swappingSides, setSwappingSides] = useState(false);
+  const [swapError, setSwapError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selectedFile) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(selectedFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
+  const uploadBusy = uploadStatus === 'presigning' || uploadStatus === 'uploading' || uploadStatus === 'verifying';
+
+  const fetchAnalysisStatus = useCallback(async () => {
     try {
-      const res = await apiClient.get(`/matches/${id}/analysis/status`);
-      setAnalysisStatus(res.data);
-      return res.data;
+      const status = await getAnalysisStatus(id!);
+      setAnalysisStatus(status);
+      return status;
     } catch (err) {
       console.error('Không thể lấy trạng thái phân tích AI:', err);
       return null;
     }
-  };
+  }, [id]);
 
-  const fetchMatchDetails = async () => {
+  const fetchMatchDetails = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await apiClient.get(`/matches/${id}`);
-      setMatch(res.data);
+      const loaded = await getMatch(id!);
+      setMatch(loaded);
 
       // Nếu match đã READY, ANALYZING hoặc COMPLETED, thử lấy metadata video
-      if (res.data.status !== 'DRAFT') {
+      if (loaded.status !== 'DRAFT') {
         try {
-          const videoRes = await apiClient.get(`/matches/${id}/video`);
-          setVideo(videoRes.data);
-        } catch (vErr) {
+          setVideo(await getMatchVideo(id!));
+        } catch {
           // Bỏ qua nếu chưa có video
         }
 
         // Lấy thông tin phân tích AI
         await fetchAnalysisStatus();
       }
-    } catch (err: any) {
-      const serverMsg = err.response?.data?.message;
-      setError(serverMsg || 'Không thể tải thông tin trận đấu.');
+    } catch (err) {
+      setError(errorMessage(err, 'Không thể tải thông tin trận đấu.'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [id, fetchAnalysisStatus]);
 
   // Polling tiến trình phân tích khi status đang là QUEUED hoặc PROCESSING
+  const matchStatus = match?.status;
   useEffect(() => {
-    let intervalId: any;
-    if (match && (match.status === 'ANALYZING' || analysisStatus?.status === 'QUEUED' || analysisStatus?.status === 'PROCESSING')) {
+    let intervalId: ReturnType<typeof setInterval> | undefined;
+    if (matchStatus && (matchStatus === 'ANALYZING' || analysisStatus?.status === 'QUEUED' || analysisStatus?.status === 'PROCESSING')) {
       intervalId = setInterval(async () => {
         const latest = await fetchAnalysisStatus();
         if (latest && (latest.status === 'COMPLETED' || latest.status === 'FAILED' || latest.status === 'CANCELLED')) {
           clearInterval(intervalId);
           // Cập nhật lại trạng thái match
-          const matchRes = await apiClient.get(`/matches/${id}`);
-          setMatch(matchRes.data);
+          setMatch(await getMatch(id!));
         }
       }, 2000);
     }
@@ -126,7 +144,7 @@ export const MatchDetailPage: React.FC = () => {
     return () => {
       if (intervalId) clearInterval(intervalId);
     };
-  }, [id, match?.status, analysisStatus?.status]);
+  }, [id, matchStatus, analysisStatus?.status, fetchAnalysisStatus]);
 
   const handleStartAnalysis = async () => {
     if (!id) return;
@@ -135,15 +153,14 @@ export const MatchDetailPage: React.FC = () => {
     setCancelSuccessMsg(null);
 
     try {
-      await apiClient.post(`/matches/${id}/analysis/dispatch`);
+      await dispatchAnalysis(id);
       // Lập tức chuyển match sang trạng thái ANALYZING
       if (match) {
         setMatch({ ...match, status: 'ANALYZING' });
       }
       await fetchAnalysisStatus();
-    } catch (err: any) {
-      const serverMsg = err.response?.data?.message;
-      setAnalysisError(serverMsg || 'Không thể khởi động phân tích AI. Vui lòng thử lại.');
+    } catch (err) {
+      setAnalysisError(errorMessage(err, 'Không thể khởi động phân tích AI. Vui lòng thử lại.'));
     } finally {
       setDispatchingAnalysis(false);
     }
@@ -157,16 +174,14 @@ export const MatchDetailPage: React.FC = () => {
     setAnalysisError(null);
 
     try {
-      const cancelRes = await apiClient.post(`/matches/${id}/analysis/cancel`);
-      setAnalysisStatus(cancelRes.data);
+      setAnalysisStatus(await cancelAnalysis(id));
       if (match) {
         setMatch({ ...match, status: 'READY' });
       }
       setCancelSuccessMsg('Đã hủy phiên phân tích AI thành công.');
       setTimeout(() => setCancelSuccessMsg(null), 4000);
-    } catch (err: any) {
-      const serverMsg = err.response?.data?.message;
-      setAnalysisError(serverMsg || 'Không thể hủy phiên phân tích. Vui lòng thử lại.');
+    } catch (err) {
+      setAnalysisError(errorMessage(err, 'Không thể hủy phiên phân tích. Vui lòng thử lại.'));
     } finally {
       setCancellingAnalysis(false);
     }
@@ -179,14 +194,13 @@ export const MatchDetailPage: React.FC = () => {
     setCancelSuccessMsg(null);
 
     try {
-      await apiClient.post(`/matches/${id}/analysis/retry`);
+      await retryAnalysis(id);
       if (match) {
         setMatch({ ...match, status: 'ANALYZING' });
       }
       await fetchAnalysisStatus();
-    } catch (err: any) {
-      const serverMsg = err.response?.data?.message;
-      setAnalysisError(serverMsg || 'Không thể thử lại phân tích AI. Vui lòng thử lại.');
+    } catch (err) {
+      setAnalysisError(errorMessage(err, 'Không thể thử lại phân tích AI. Vui lòng thử lại.'));
     } finally {
       setRetryingAnalysis(false);
     }
@@ -196,16 +210,16 @@ export const MatchDetailPage: React.FC = () => {
     if (id) {
       fetchMatchDetails();
     }
-  }, [id]);
+  }, [id, fetchMatchDetails]);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const acceptFile = (file: File | undefined) => {
     if (!file) return;
-
-    // Validate size (500MB)
-    const maxSizeBytes = 500 * 1024 * 1024;
-    if (file.size > maxSizeBytes) {
-      setUploadError('Dung lượng file vượt quá giới hạn tối đa 500MB.');
+    if (file.type && file.type !== 'video/mp4') {
+      setUploadError('Chỉ nhận video MP4. Hãy chuyển định dạng rồi chọn lại.');
+      return;
+    }
+    if (file.size > 500 * 1024 * 1024) {
+      setUploadError('Video lớn hơn 500 MB. Hãy cắt ngắn hoặc giảm độ phân giải rồi chọn lại.');
       return;
     }
 
@@ -213,6 +227,63 @@ export const MatchDetailPage: React.FC = () => {
     setUploadError(null);
     setUploadStatus('idle');
     setUploadProgress(0);
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    acceptFile(e.target.files?.[0]);
+    e.target.value = '';
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    acceptFile(e.dataTransfer.files?.[0]);
+  };
+
+  // The coach confirms sides against the preview; a wrong side mislabels every stroke later.
+  const handleSwapSides = async () => {
+    if (!id || !match) return;
+    setSwappingSides(true);
+    setSwapError(null);
+    try {
+      setMatch(await updateMatch(id, { upperPlayer: match.lowerPlayer, lowerPlayer: match.upperPlayer }));
+    } catch (err) {
+      setSwapError(errorMessage(err, 'Chưa đổi được sân. Hãy thử lại.'));
+    } finally {
+      setSwappingSides(false);
+    }
+  };
+
+  const handleUseYoutube = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!id) return;
+    if (!youtubeId) {
+      setYoutubeError('Link chưa đúng. Hãy dán link dạng youtube.com/watch?v=… hoặc youtu.be/…');
+      return;
+    }
+    const startSeconds = parseClock(segmentStart);
+    const endSeconds = parseClock(segmentEnd);
+    if (Number.isNaN(startSeconds) || Number.isNaN(endSeconds)) {
+      setYoutubeError('Thời điểm chưa đúng. Phút và giây phải dưới 60, ví dụ 9:10 hoặc 1:05:30.');
+      return;
+    }
+    if (endSeconds != null && endSeconds - (startSeconds ?? 0) < MIN_SEGMENT_SECONDS) {
+      setYoutubeError('Thời điểm kết thúc phải sau thời điểm bắt đầu ít nhất 30 giây.');
+      return;
+    }
+    setYoutubeSaving(true);
+    setYoutubeError(null);
+    try {
+      setVideo(await attachYoutubeVideo(id, youtubeUrl.trim(), { startSeconds, endSeconds }));
+      if (match) setMatch({ ...match, status: 'READY' });
+      setYoutubeUrl('');
+      setSegmentStart('');
+      setSegmentEnd('');
+    } catch (err) {
+      setYoutubeError(errorMessage(err, 'Không lưu được link YouTube. Hãy thử lại.'));
+    } finally {
+      setYoutubeSaving(false);
+    }
   };
 
   const handleUpload = async () => {
@@ -223,132 +294,35 @@ export const MatchDetailPage: React.FC = () => {
     setUploadProgress(0);
 
     try {
-      let uploadSuccess = false;
-
-      // CÁCH 1: Thử S3 Presigned URL
-      try {
-        const presignRes = await apiClient.post(`/matches/${id}/videos/upload-url`, {
-          fileName: selectedFile.name,
-          fileSize: selectedFile.size,
-          mimeType: selectedFile.type || 'video/mp4'
-        });
-
-        const { uploadUrl, storagePath } = presignRes.data;
-
-        setUploadStatus('uploading');
-        let startTime = Date.now();
-        let lastLoaded = 0;
-
-        await axios.put(uploadUrl, selectedFile, {
-          onUploadProgress: (progressEvent) => {
-            if (progressEvent.total) {
-              const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-              setUploadProgress(percent);
-
-              const elapsedSec = (Date.now() - startTime) / 1000;
-              if (elapsedSec > 0.5) {
-                const bytesPerSec = (progressEvent.loaded - lastLoaded) / elapsedSec;
-                const mbps = (bytesPerSec / (1024 * 1024)).toFixed(1);
-                setUploadSpeed(`${mbps} MB/s`);
-                startTime = Date.now();
-                lastLoaded = progressEvent.loaded;
-              }
-            }
-          }
-        });
-
-        setUploadStatus('verifying');
-        const completeRes = await apiClient.post(`/matches/${id}/videos/complete`, {
-          storagePath,
-          fileName: selectedFile.name,
-          fileSize: selectedFile.size
-        });
-
-        setVideo(completeRes.data);
-        uploadSuccess = true;
-      } catch (presignErr) {
-        console.warn('Presigned PUT không khả dụng, tự động chuyển sang Direct Upload:', presignErr);
-
-        // CÁCH 2: Tự động Fallback sang Direct Upload qua Backend
-        setUploadStatus('uploading');
-        const formData = new FormData();
-        formData.append('file', selectedFile);
-
-        const directRes = await apiClient.post(`/matches/${id}/videos/direct-upload`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          onUploadProgress: (progressEvent) => {
-            if (progressEvent.total) {
-              const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-              setUploadProgress(percent);
-            }
-          }
-        });
-
-        setVideo(directRes.data);
-        uploadSuccess = true;
-      }
-
-      if (uploadSuccess && match) {
+      const uploaded = await uploadMatchVideo(id, selectedFile, {
+        onStage: setUploadStatus,
+        onProgress: setUploadProgress,
+        onSpeed: setUploadSpeed,
+      });
+      setVideo(uploaded);
+      if (match) {
         setMatch({ ...match, status: 'READY' });
       }
       setUploadStatus('idle');
       setSelectedFile(null);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Lỗi trong tiến trình upload video:', err);
-      const serverMsg = err.response?.data?.message;
       setUploadStatus('error');
       setUploadError(
-        serverMsg || 
-        (err.code === 'ERR_NETWORK' 
-          ? 'Mất kết nối mạng trong quá trình upload video. Vui lòng bấm "Thử lại".' 
-          : 'Upload video không thành công. Vui lòng kiểm tra lại file.')
+        errorMessage(
+          err,
+          isNetworkError(err)
+            ? 'Mất kết nối mạng trong quá trình upload video. Vui lòng bấm "Thử lại".'
+            : 'Upload video không thành công. Vui lòng kiểm tra lại file.',
+        ),
       );
-    }
-  };
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'DRAFT':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30">
-            <Clock className="w-3.5 h-3.5" />
-            <span>Bản nháp (Chờ tải video)</span>
-          </span>
-        );
-      case 'READY':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Video sẵn sàng</span>
-          </span>
-        );
-      case 'ANALYZING':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/30 animate-pulse">
-            <Clock className="w-3.5 h-3.5" />
-            <span>Đang phân tích AI</span>
-          </span>
-        );
-      case 'ANALYZED':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-brand/10 text-brand border border-brand/30">
-            <Trophy className="w-3.5 h-3.5" />
-            <span>Đã phân tích</span>
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-500/10 text-slate-300 border border-slate-500/30">
-            <span>{status}</span>
-          </span>
-        );
     }
   };
 
   if (loading) {
     return (
       <div className="min-h-[calc(100vh-140px)] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-brand border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-pitch border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -356,14 +330,14 @@ export const MatchDetailPage: React.FC = () => {
   if (error || !match) {
     return (
       <div className="min-h-[calc(100vh-140px)] flex flex-col items-center justify-center px-4 text-center">
-        <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 mb-4">
+        <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-700 mb-4">
           <AlertCircle className="w-6 h-6" />
         </div>
-        <h2 className="text-xl font-bold text-white mb-2">Không tìm thấy trận đấu</h2>
-        <p className="text-white/60 text-sm max-w-md mb-6">{error || 'Trận đấu không tồn tại hoặc đã bị xóa.'}</p>
+        <h2 className="text-xl font-bold text-ink mb-2">Không tìm thấy trận đấu</h2>
+        <p className="text-ink/70 text-sm max-w-md mb-6">{error || 'Trận đấu không tồn tại hoặc đã bị xóa.'}</p>
         <Link
           to="/my-matches"
-          className="px-6 py-2.5 rounded-full bg-brand hover:bg-brand-hover text-white text-sm font-semibold transition-colors"
+          className="px-6 py-2.5 rounded-full bg-pitch hover:bg-pitch-deep text-white text-sm font-semibold transition-colors"
         >
           Về danh sách trận đấu
         </Link>
@@ -371,508 +345,515 @@ export const MatchDetailPage: React.FC = () => {
     );
   }
 
+  const analyzed = match.status === 'ANALYZED' || match.status === 'COMPLETED' || match.status === 'PUBLISHED';
+  const analyzing = match.status === 'ANALYZING';
+  const upperName = match.upperPlayer === 'PLAYER_B' ? match.playerBName : match.playerAName;
+  const lowerName = match.upperPlayer === 'PLAYER_B' ? match.playerAName : match.playerBName;
+  const players = `${match.playerAName} gặp ${match.playerBName}`;
+  const subtitle = match.title && match.title !== players ? match.title : null;
+  const step = match.status === 'DRAFT' ? 2 : analyzed ? 4 : 3;
+  const progress = analysisStatus?.progressPercent ?? 0;
+  const lastRunFailed = analysisStatus?.status === 'FAILED' || analysisStatus?.status === 'UNSUPPORTED';
+
   return (
-    <div className="relative min-h-[calc(100vh-140px)] w-full py-10 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
-      {/* Background Court Ambient */}
-      <div 
-        className="fixed inset-0 bg-cover bg-center brightness-[0.25] pointer-events-none -z-10"
-        style={{ backgroundImage: `url('/images/court-bg.jpg')` }}
-      />
-      <div className="fixed inset-0 bg-slate-950/80 -z-10" />
-
-      {/* Navigation Top */}
-      <div className="mb-8">
-        <Link 
-          to="/my-matches" 
-          className="inline-flex items-center gap-1.5 text-xs text-white/60 hover:text-white transition-colors mb-4 group"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-1 transition-transform" />
-          <span>Danh sách trận đấu của tôi</span>
+    <div className="w-full py-8 max-w-6xl mx-auto space-y-6 font-vn">
+      <header className="space-y-3">
+        <Link to="/my-matches" className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink transition-colors">
+          <ArrowLeft className="w-4 h-4" />
+          <span>Trận của tôi</span>
         </Link>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3 mb-2">
-              {getStatusBadge(match.status)}
-              <span className="text-xs text-white/40 font-mono">ID: #{match.id}</span>
-            </div>
-            <h1 className="text-3xl font-extrabold text-white tracking-tight">
-              {match.title || `${match.playerAName} vs ${match.playerBName}`}
-            </h1>
-            <div className="flex items-center gap-4 text-xs text-white/60 mt-2">
-              <span className="flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-brand" />
-                <span>Ngày đấu: {match.matchDate}</span>
-              </span>
-            </div>
-          </div>
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-ink leading-tight">
+            {upperName} <span className="font-normal text-ink/65">gặp</span> {lowerName}
+          </h1>
+          <p className="text-sm text-ink/70 mt-1">
+            {match.matchDate ? new Intl.DateTimeFormat('vi-VN', { dateStyle: 'long' }).format(new Date(match.matchDate)) : null}
+            {subtitle && <> · {subtitle}</>}
+          </p>
         </div>
-      </div>
+      </header>
 
-      {/* Grid Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        
-        {/* Left Column: Match Details Card & Video Player */}
-        <div className="lg:col-span-7 space-y-6">
-          <div className="rounded-3xl bg-[#0b1220]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-8 space-y-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-brand" />
-                <span>Thông tin trận đấu</span>
-              </h2>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* What to do next: the only part of this page that changes */}
+        <section className={`${match.status === 'DRAFT' ? 'lg:col-span-8' : 'lg:col-span-7'} rounded-lg bg-sheet border border-ink/10 p-6 space-y-5`} aria-label="Bước tiếp theo">
+          {!analyzed && <StepIndicator current={step} />}
 
-            {/* Players Faceoff Card */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Player A */}
-              <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-brand">VẬN ĐỘNG VIÊN A</span>
-                  <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-brand/20 text-brand font-mono font-bold">
-                    {match.upperPlayer === 'PLAYER_A' ? 'Sân trên (Xa)' : 'Sân dưới (Gần)'}
-                  </span>
-                </div>
-                <div className="text-base font-bold text-white flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-brand/20 text-brand flex items-center justify-center font-bold text-xs shrink-0">
-                    A
-                  </div>
-                  <span className="truncate">{match.playerAName}</span>
-                </div>
-              </div>
-
-              {/* Player B */}
-              <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-amber-400">VẬN ĐỘNG VIÊN B</span>
-                  <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono font-bold">
-                    {match.upperPlayer === 'PLAYER_B' ? 'Sân trên (Xa)' : 'Sân dưới (Gần)'}
-                  </span>
-                </div>
-                <div className="text-base font-bold text-white flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xs shrink-0">
-                    B
-                  </div>
-                  <span className="truncate">{match.playerBName}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Description / Notes */}
-            {match.description && (
-              <div className="space-y-1.5 pt-2">
-                <label className="text-xs font-semibold text-white/50">Ghi chú trận đấu</label>
-                <div className="p-3.5 rounded-xl bg-[#0f172a] border border-white/10 text-sm text-slate-300 leading-relaxed">
-                  {match.description}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Video Preview Card if video exists */}
-          {video && (
-            <div className="rounded-3xl bg-[#0b1220]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-8 space-y-4 shadow-2xl">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <FileVideo className="w-5 h-5 text-emerald-400" />
-                  <span>Video Trận Đấu</span>
-                </h3>
-                <div className="flex items-center gap-3">
-                  <a
-                    href={video.videoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 hover:underline"
-                    title="Mở video trực tiếp trong tab mới"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Mở tab mới</span>
-                  </a>
-                  <span className="text-xs text-emerald-300 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
-                    {(video.fileSize / (1024 * 1024)).toFixed(1)} MB
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-2xl overflow-hidden border border-white/10 bg-black aspect-video relative group flex items-center justify-center">
-                <video 
-                  src={video.videoUrl} 
-                  controls 
-                  className="w-full h-full object-contain"
-                  preload="metadata"
-                />
-              </div>
-
-              <div className="flex items-center justify-between text-xs text-white/50 pt-1">
-                <span className="truncate max-w-[300px]">Tên file: {video.fileName}</span>
-                <span className="font-mono">{video.storagePath}</span>
-              </div>
+          {cancelSuccessMsg && (
+            <div className="px-3 py-2.5 rounded-md bg-pitch-soft text-sm text-pitch-deep flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{cancelSuccessMsg}</span>
             </div>
           )}
-        </div>
+          {analysisError && (
+            <div className="px-3 py-2.5 rounded-md bg-loss/10 text-sm text-loss flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{analysisError}</span>
+            </div>
+          )}
 
-        {/* Right Column: Upload Component & Workflow */}
-        <div className="lg:col-span-5 space-y-6">
-          
-          {/* Video Upload Dropzone (Visible if status is DRAFT or re-upload) */}
           {match.status === 'DRAFT' && (
-            <div className="rounded-3xl bg-[#0b1220]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-8 space-y-5 shadow-2xl">
-              <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand/10 border border-brand/30 text-brand text-xs font-semibold mb-2">
-                  <UploadCloud className="w-3.5 h-3.5" />
-                  <span>S3 DIRECT UPLOAD (≤ 500MB)</span>
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-ink">Video trận đấu</h2>
+                  <p className="text-sm text-ink/70 mt-1">
+                    {videoSource === 'file'
+                      ? 'MP4, tối đa 500 MB. Giữ trang này mở cho đến khi tải xong.'
+                      : 'Link một video YouTube công khai. AI tự tải về khi bắt đầu phân tích.'}
+                  </p>
                 </div>
-                <h2 className="text-lg font-bold text-white">Tải Lên Video Trận Đấu</h2>
-                <p className="text-xs text-white/60 mt-1">
-                  Đẩy trực tiếp lên MinIO qua S3 Presigned URL mà không làm nghẽn máy chủ.
-                </p>
+                <div role="tablist" aria-label="Nguồn video" className="inline-flex p-1 rounded-lg bg-ink/[0.06]">
+                  {([
+                    { key: 'file', label: 'Tải file lên', icon: UploadCloud },
+                    { key: 'youtube', label: 'Link YouTube', icon: Youtube },
+                  ] as const).map(tab => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={videoSource === tab.key}
+                      onClick={() => setVideoSource(tab.key)}
+                      disabled={uploadBusy || youtubeSaving}
+                      className={`flex items-center gap-1.5 px-3 h-8 rounded-md text-sm font-medium transition-colors disabled:opacity-50 ${
+                        videoSource === tab.key ? 'bg-sheet text-ink shadow-sm' : 'text-ink/70 hover:text-ink'
+                      }`}
+                    >
+                      <tab.icon className="w-4 h-4" aria-hidden />
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <input 
-                ref={fileInputRef}
-                type="file" 
-                accept="video/mp4,video/quicktime,video/x-matroska,video/webm"
-                onChange={handleFileSelect}
-                className="hidden" 
-              />
+              {/* One 16:9 frame for both sources: the picture the coach will check sides against */}
+              {videoSource === 'file' ? (
+                <>
+                  <input ref={fileInputRef} type="file" accept="video/mp4" onChange={handleFileSelect} className="hidden" />
+                  {previewUrl ? (
+                    <div className="relative aspect-video rounded-lg overflow-hidden bg-ink">
+                      <video src={previewUrl} controls muted playsInline preload="metadata" className="w-full h-full object-contain" />
+                      <SidePlates upper={upperName} lower={lowerName} />
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+                      onDragLeave={() => setDragOver(false)}
+                      onDrop={handleDrop}
+                      className={`w-full aspect-video rounded-lg border-2 border-dashed flex flex-col items-center justify-center gap-3 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pitch/50 ${
+                        dragOver ? 'border-pitch bg-pitch-soft' : 'border-ink/20 bg-ground/60 hover:border-pitch/60 hover:bg-pitch-soft/50'
+                      }`}
+                    >
+                      <span className="w-14 h-14 rounded-full bg-pitch text-white flex items-center justify-center">
+                        <UploadCloud className="w-7 h-7" aria-hidden />
+                      </span>
+                      <span className="text-base font-semibold text-ink">{dragOver ? 'Thả video vào đây' : 'Kéo video vào đây, hoặc bấm để chọn'}</span>
+                      <span className="text-sm text-ink/70">MP4, tối đa 500 MB · xem trước ngay, chưa tải lên</span>
+                    </button>
+                  )}
 
-              {/* Dropzone Box */}
-              <div 
-                onClick={() => fileInputRef.current?.click()}
-                className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all ${
-                  selectedFile 
-                    ? 'border-brand/60 bg-brand/5' 
-                    : 'border-white/15 hover:border-brand/40 bg-white/5 hover:bg-white/10'
-                }`}
-              >
-                <div className="w-12 h-12 rounded-full bg-brand/10 text-brand flex items-center justify-center mx-auto mb-3">
-                  <UploadCloud className="w-6 h-6" />
-                </div>
-
-                {selectedFile ? (
-                  <div className="space-y-1">
-                    <p className="text-sm font-bold text-white truncate max-w-[280px] mx-auto">
-                      {selectedFile.name}
-                    </p>
-                    <p className="text-xs text-brand font-medium">
-                      {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB • Nhấp để chọn file khác
-                    </p>
+                  {selectedFile && (
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <span className="min-w-0 truncate text-ink">
+                        <Film className="inline w-4 h-4 mr-1.5 -mt-0.5 text-ink/65" aria-hidden />
+                        {selectedFile.name}
+                        <span className="text-ink/65 tabular-nums"> · {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={uploadBusy}
+                        className="shrink-0 font-medium text-pitch hover:text-pitch-deep disabled:opacity-50"
+                      >
+                        Chọn video khác
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <form id="youtube-form" onSubmit={handleUseYoutube} className="space-y-3">
+                  <label htmlFor="youtube-url" className="sr-only">Link YouTube</label>
+                  <div className="relative">
+                    <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink/65" aria-hidden />
+                    <input
+                      id="youtube-url"
+                      name="youtubeUrl"
+                      type="url"
+                      inputMode="url"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={youtubeUrl}
+                      onChange={e => {
+                        setYoutubeUrl(e.target.value);
+                        setYoutubeError(null);
+                      }}
+                      placeholder="https://www.youtube.com/watch?v=…"
+                      className="w-full h-11 pl-9 pr-3 rounded-md bg-sheet border border-ink/15 text-sm text-ink placeholder:text-ink/55 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20"
+                    />
                   </div>
-                ) : (
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-white">Kéo thả video hoặc bấm để chọn</p>
-                    <p className="text-xs text-white/40">Hỗ trợ MP4, MOV, MKV, WebM (Tối đa 500MB)</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Upload Progress Bar */}
-              {uploadStatus !== 'idle' && (
-                <div className="space-y-2 p-4 rounded-2xl bg-white/5 border border-white/10">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-white">
-                      {uploadStatus === 'presigning' && 'Đang sinh Presigned URL an toàn...'}
-                      {uploadStatus === 'uploading' && `Đang tải trực tiếp lên MinIO (${uploadProgress}%)`}
-                      {uploadStatus === 'verifying' && 'Đang xác thực file hoàn tất...'}
-                      {uploadStatus === 'error' && 'Quá trình tải lên bị gián đoạn'}
-                    </span>
-                    {uploadStatus === 'uploading' && uploadSpeed && (
-                      <span className="text-brand font-mono">{uploadSpeed}</span>
+                  <div className="relative aspect-video rounded-lg overflow-hidden bg-ink flex items-center justify-center">
+                    {youtubeId ? (
+                      <>
+                        <img
+                          src={`https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`}
+                          alt="Ảnh đầu video YouTube"
+                          width={480}
+                          height={360}
+                          className="w-full h-full object-cover"
+                        />
+                        <SidePlates upper={upperName} lower={lowerName} />
+                      </>
+                    ) : (
+                      <span className="text-sm text-white/70 px-6 text-center">
+                        {youtubeUrl.trim()
+                          ? 'Chưa nhận ra link. Link cần có dạng youtube.com/watch?v=… hoặc youtu.be/…'
+                          : 'Dán link vào ô trên để xem trước video.'}
+                      </span>
                     )}
                   </div>
+                  {youtubeId && (
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-medium text-ink">
+                        Đoạn cần phân tích <span className="font-normal text-ink/65">(không bắt buộc)</span>
+                      </legend>
+                      <div className="grid grid-cols-2 gap-3">
+                        {([
+                          { key: 'start', label: 'Từ', value: segmentStart, set: setSegmentStart, placeholder: '0:00' },
+                          { key: 'end', label: 'Đến', value: segmentEnd, set: setSegmentEnd, placeholder: 'Hết video' },
+                        ] as const).map(field => (
+                          <label key={field.key} className="flex items-center gap-2 text-sm text-ink/70">
+                            <span className="shrink-0 w-7">{field.label}</span>
+                            <input
+                              name={`segment-${field.key}`}
+                              inputMode="numeric"
+                              autoComplete="off"
+                              value={field.value}
+                              onChange={e => {
+                                field.set(formatClockInput(e.target.value));
+                                setYoutubeError(null);
+                              }}
+                              onBlur={e => field.set(finishClockInput(e.target.value))}
+                              placeholder={field.placeholder}
+                              className="w-full h-10 px-3 rounded-md bg-sheet border border-ink/15 text-sm text-ink tabular-nums placeholder:text-ink/55 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <p className="text-xs text-ink/65">
+                        Chỉ cần gõ số, dấu hai chấm tự thêm: 910 thành 9:10, 10530 thành 1:05:30. Gõ 30 là phút 30.
+                        Chỉ phân tích một đoạn thì AI chạy nhanh hơn,
+                        còn trang xem lại vẫn phát cả video YouTube.
+                      </p>
+                    </fieldset>
+                  )}
+                  {youtubeError && (
+                    <div className="px-3 py-2.5 rounded-md bg-loss/10 text-sm text-loss flex items-center gap-2" role="alert">
+                      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />
+                      <span>{youtubeError}</span>
+                    </div>
+                  )}
+                </form>
+              )}
 
-                  <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-                    <div 
-                      className={`h-full transition-all duration-300 rounded-full ${
-                        uploadStatus === 'error' ? 'bg-rose-500' : 'bg-brand'
-                      }`}
+              {/* Sides are wrong more often than anything else; settle them while the picture is on screen */}
+              {(previewUrl || (videoSource === 'youtube' && youtubeId)) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-ground px-4 py-3">
+                  <p className="text-sm text-ink">
+                    Người ở <strong>nửa sân trên</strong>, xa camera, là <strong className="text-pa">{upperName}</strong>?
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleSwapSides}
+                    disabled={swappingSides || uploadBusy || youtubeSaving}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-sheet px-3 h-8 text-sm font-medium text-ink hover:border-pitch hover:text-pitch-deep transition-colors disabled:opacity-50"
+                  >
+                    <ArrowUpDown className="w-4 h-4" aria-hidden />
+                    {swappingSides ? 'Đang đổi…' : 'Sai, đổi sân'}
+                  </button>
+                  {swapError && <p className="w-full text-sm text-loss" role="alert">{swapError}</p>}
+                </div>
+              )}
+
+              {videoSource === 'file' && uploadStatus !== 'idle' && (
+                <div className="space-y-2" aria-live="polite">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-ink">
+                      {uploadStatus === 'presigning' && 'Đang chuẩn bị tải lên…'}
+                      {uploadStatus === 'uploading' && `Đang tải lên (${uploadProgress}%)`}
+                      {uploadStatus === 'verifying' && 'Đang kiểm tra video…'}
+                      {uploadStatus === 'error' && 'Tải lên bị gián đoạn'}
+                    </span>
+                    {uploadStatus === 'uploading' && uploadSpeed && <span className="text-ink/70 tabular-nums">{uploadSpeed}</span>}
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-ink/10 overflow-hidden">
+                    <div
+                      className={`h-full transition-[width] duration-300 rounded-full ${uploadStatus === 'error' ? 'bg-loss' : 'bg-pitch'}`}
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
                 </div>
               )}
 
-              {/* Error Message */}
-              {uploadError && (
-                <div className="flex items-center gap-2.5 p-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              {videoSource === 'file' && uploadError && (
+                <div className="px-3 py-2.5 rounded-md bg-loss/10 text-sm text-loss flex items-center gap-2" role="alert">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />
                   <span>{uploadError}</span>
                 </div>
               )}
 
-              {/* Actions */}
-              <div>
-                {uploadStatus === 'error' ? (
+              {videoSource === 'file' ? (
+                selectedFile && (
                   <button
                     type="button"
                     onClick={handleUpload}
-                    className="w-full h-12 rounded-full bg-rose-500 hover:bg-rose-600 text-white font-bold shadow-lg transition-all flex items-center justify-center gap-2 text-sm"
+                    disabled={uploadStatus === 'error' ? false : uploadStatus !== 'idle'}
+                    className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep disabled:opacity-60 text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
                   >
-                    <RefreshCw className="w-4 h-4" />
-                    <span>Thử lại tải lên</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleUpload}
-                    disabled={!selectedFile || uploadStatus !== 'idle'}
-                    className="w-full h-12 rounded-full bg-brand hover:bg-brand-hover disabled:opacity-50 text-white font-bold shadow-glow-blue transition-all flex items-center justify-center gap-2 text-sm"
-                  >
-                    {uploadStatus === 'presigning' || uploadStatus === 'uploading' || uploadStatus === 'verifying' ? (
-                      <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    {uploadBusy ? (
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden />
+                    ) : uploadStatus === 'error' ? (
+                      <RefreshCw className="w-4 h-4" aria-hidden />
                     ) : (
-                      <>
-                        <UploadCloud className="w-4 h-4" />
-                        <span>Bắt đầu tải lên MinIO</span>
-                      </>
+                      <UploadCloud className="w-4 h-4" aria-hidden />
                     )}
+                    {uploadBusy ? 'Đang tải lên…' : uploadStatus === 'error' ? 'Thử tải lại' : 'Đúng rồi, tải video lên'}
                   </button>
-                )}
-              </div>
+                )
+              ) : (
+                youtubeId && (
+                  <button
+                    type="submit"
+                    form="youtube-form"
+                    disabled={youtubeSaving}
+                    className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep disabled:opacity-60 text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
+                  >
+                    {youtubeSaving ? (
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden />
+                    ) : (
+                      <Youtube className="w-4 h-4" aria-hidden />
+                    )}
+                    {youtubeSaving ? 'Đang lưu…' : 'Đúng rồi, dùng video này'}
+                  </button>
+                )
+              )}
             </div>
           )}
 
-          {/* Stepper Workflow Card */}
-          <div className="rounded-3xl bg-[#0b1220]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-8 space-y-5 shadow-2xl">
-            <h2 className="text-base font-bold text-white flex items-center gap-2 border-b border-white/10 pb-3">
-              <HardDrive className="w-4 h-4 text-brand" />
-              <span>Quy trình xử lý trận đấu</span>
-            </h2>
-
-            <div className="space-y-3.5">
-              {/* Step 1 */}
-              <div className="flex items-start gap-3 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
-                <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <Check className="w-3.5 h-3.5" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-white">Bước 1: Khởi tạo Metadata</div>
-                  <div className="text-[11px] text-emerald-200/80 mt-0.5">
-                    Đã lưu tên 2 vận động viên & vị trí sân (VS-05)
-                  </div>
-                </div>
+          {match.status === 'READY' && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-semibold text-ink">Video đã sẵn sàng</h2>
+                <p className="text-sm text-ink/70 mt-1">
+                  AI sẽ tìm từng cú đánh và pha cầu. Bạn xem được trận ngay khi AI bắt đầu, kết quả hiện dần theo từng pha.
+                </p>
+                {segmentLabel(video?.segmentStartSeconds, video?.segmentEndSeconds) && (
+                  <p className="text-sm text-ink mt-2">
+                    Chỉ phân tích đoạn{' '}
+                    <strong className="tabular-nums">{segmentLabel(video?.segmentStartSeconds, video?.segmentEndSeconds)}</strong>{' '}
+                    của video YouTube.
+                  </p>
+                )}
               </div>
-
-              {/* Step 2 */}
-              <div className={`flex items-start gap-3 p-3 rounded-2xl border ${
-                match.status !== 'DRAFT' 
-                  ? 'bg-emerald-500/10 border-emerald-500/30' 
-                  : 'bg-brand/10 border-brand/30'
-              }`}>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs ${
-                  match.status !== 'DRAFT'
-                    ? 'bg-emerald-500/20 text-emerald-400'
-                    : 'bg-brand/20 text-brand'
-                }`}>
-                  {match.status !== 'DRAFT' ? <Check className="w-3.5 h-3.5" /> : '2'}
+              {analysisStatus?.status === 'CANCELLED' && (
+                <p className="text-sm text-ink/70">Lần phân tích trước đã dừng. Bấm bên dưới để phân tích lại.</p>
+              )}
+              {lastRunFailed && (
+                <div className="px-3 py-2.5 rounded-md bg-loss/10 text-sm text-loss flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Lần phân tích trước không thành công.{' '}
+                    {analysisStatus?.errorMessage || 'Góc quay không chuẩn hoặc người chơi bị che khuất quá lâu.'}
+                  </span>
                 </div>
-                <div>
-                  <div className="text-xs font-bold text-white">Bước 2: Tải lên video S3 Presigned URL</div>
-                  <div className="text-[11px] text-white/60 mt-0.5">
-                    {match.status !== 'DRAFT' 
-                      ? 'Video đã lưu trữ an toàn trên MinIO' 
-                      : 'Đang chờ tải video (≤ 500MB)'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Step 3 */}
-              <div className={`flex items-start gap-3 p-3 rounded-2xl border ${
-                match.status === 'ANALYZED' || match.status === 'COMPLETED'
-                  ? 'bg-emerald-500/10 border-emerald-500/30'
-                  : match.status === 'ANALYZING'
-                  ? 'bg-blue-500/10 border-blue-500/30'
-                  : match.status === 'READY'
-                  ? 'bg-brand/10 border-brand/30'
-                  : 'bg-white/5 border-white/10 opacity-60'
-              }`}>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 ${
-                  match.status === 'ANALYZED' || match.status === 'COMPLETED'
-                    ? 'bg-emerald-500/20 text-emerald-400'
-                    : match.status === 'ANALYZING'
-                    ? 'bg-blue-500/20 text-blue-400'
-                    : 'bg-white/10 text-white/50'
-                }`}>
-                  {match.status === 'ANALYZED' || match.status === 'COMPLETED' ? (
-                    <Check className="w-3.5 h-3.5" />
-                  ) : match.status === 'ANALYZING' ? (
-                    <div className="w-2.5 h-2.5 bg-blue-400 rounded-full animate-ping" />
-                  ) : (
-                    '3'
-                  )}
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-white">Bước 3: Phân tích AI CoachAI+ 2.0</div>
-                  <div className="text-[11px] text-white/60 mt-0.5">
-                    {match.status === 'ANALYZED' || match.status === 'COMPLETED'
-                      ? 'Đã trích xuất xong toàn bộ cú đánh, pha cầu & chiến thuật'
-                      : match.status === 'ANALYZING'
-                      ? 'Đang nhận diện động tác & bóc tách điểm số...'
-                      : match.status === 'READY'
-                      ? 'Sẵn sàng kích hoạt Mock Engine AI'
-                      : 'Cần tải xong video trước khi kích hoạt phân tích'}
-                  </div>
-                </div>
-              </div>
-
+              )}
+              <button
+                type="button"
+                onClick={lastRunFailed ? handleRetryAnalysis : handleStartAnalysis}
+                disabled={dispatchingAnalysis || retryingAnalysis}
+                className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep disabled:opacity-50 text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
+              >
+                {dispatchingAnalysis || retryingAnalysis ? (
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>Phân tích trận đấu</span>
+                  </>
+                )}
+              </button>
             </div>
+          )}
 
-            {/* Thông báo hủy thành công */}
-            {cancelSuccessMsg && (
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>{cancelSuccessMsg}</span>
+          {analyzing && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-semibold text-ink">AI đang phân tích</h2>
+                <p className="text-sm text-ink/70 mt-1">Bạn có thể xem trận ngay, các pha cầu hiện dần khi AI phân tích tới.</p>
               </div>
-            )}
-
-            {/* Error Message for AI Analysis */}
-            {analysisError && (
-              <div className="flex items-center gap-2.5 p-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                <span>{analysisError}</span>
-              </div>
-            )}
-
-            {/* AI Progress Box during ANALYZING kèm nút Cancel (VS-13) */}
-            {match.status === 'ANALYZING' && (
-              <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-blue-300 flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
-                    <span>{analysisStatus?.currentStage || 'Đang kết nối Mock Engine...'}</span>
-                  </span>
-                  <span className="text-white font-mono font-bold">
-                    {analysisStatus?.progressPercent || 15}%
-                  </span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-ink/70 truncate">{stageText(analysisStatus ?? undefined)}</span>
+                  <span className="text-ink font-semibold tabular-nums">{progress}%</span>
                 </div>
-
-                <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
-                  <div 
-                    className="h-full bg-gradient-to-r from-blue-500 to-brand transition-all duration-500 rounded-full"
-                    style={{ width: `${analysisStatus?.progressPercent || 15}%` }}
-                  />
-                </div>
-                <div className="flex justify-between items-center text-[11px] text-white/40">
-                  <span>Mô hình: {analysisStatus?.modelName || 'CoachAI+'} ({analysisStatus?.modelVersion || '2.0_pbl6_coachai'})</span>
-                  <span>Mã phản hồi: HTTP 202 Accepted</span>
-                </div>
-
-                {/* Nút hủy phân tích AI (VS-13) */}
-                <div className="pt-2 flex items-center justify-between border-t border-white/5">
-                  <span className="text-[11px] text-white/50">Tiến trình phân tích đang chạy...</span>
-                  <button
-                    type="button"
-                    onClick={handleCancelAnalysis}
-                    disabled={cancellingAnalysis}
-                    className="px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 text-xs font-semibold transition-all flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    {cancellingAnalysis ? (
-                      <div className="w-3.5 h-3.5 border-2 border-rose-400 border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <Ban className="w-3.5 h-3.5" />
-                    )}
-                    <span>Hủy phân tích</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Banner báo lỗi & Nút thử lại phân tích (Retry) khi FAILED (VS-13) */}
-            {(analysisStatus?.status === 'FAILED' || analysisStatus?.status === 'UNSUPPORTED') && match.status !== 'ANALYZING' && (
-              <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-3">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-xl bg-rose-500/20 text-rose-400 shrink-0 mt-0.5">
-                    <AlertTriangle className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-rose-300">Phân tích AI thất bại</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-500/30">
-                        {analysisStatus?.errorCode || 'UNSUPPORTED_VIDEO_ANGLE'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-rose-200/80 leading-relaxed">
-                      {analysisStatus?.errorMessage || 'Góc quay video không chuẩn hoặc người chơi bị che khuất trong nhiều khung hình liên tiếp.'}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleRetryAnalysis}
-                  disabled={retryingAnalysis}
-                  className="w-full h-11 rounded-full bg-gradient-to-r from-rose-500 to-amber-600 hover:from-rose-600 hover:to-amber-700 text-white font-bold shadow-lg shadow-rose-500/20 transition-all flex items-center justify-center gap-2 text-xs disabled:opacity-50"
+                <div
+                  className="relative w-full h-2 rounded-full bg-ink/10 overflow-hidden"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progress}
                 >
-                  {retryingAnalysis ? (
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <RotateCcw className="w-4 h-4" />
-                      <span>Thử lại phân tích AI (Retry)</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-
-            {/* Thông báo phiên trước đó đã bị hủy */}
-            {analysisStatus?.status === 'CANCELLED' && match.status !== 'ANALYZING' && (
-              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center gap-2">
-                <Ban className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>Phiên phân tích trước đó đã được hủy thành công. Bạn có thể nhấn bắt đầu lại bên dưới.</span>
-              </div>
-            )}
-
-            {/* Next Action CTA if READY */}
-            {match.status === 'READY' && (
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={handleStartAnalysis}
-                  disabled={dispatchingAnalysis}
-                  className="w-full h-12 rounded-full bg-gradient-to-r from-brand to-blue-600 hover:from-brand-hover hover:to-blue-500 disabled:opacity-50 text-white font-bold shadow-glow-blue transition-all flex items-center justify-center gap-2 text-sm"
-                >
-                  {dispatchingAnalysis ? (
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4" />
-                      <span>Bắt đầu Phân tích AI</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-
-            {/* CTA if ANALYZED / COMPLETED */}
-            {(match.status === 'ANALYZED' || match.status === 'COMPLETED') && (
-              <div className="pt-2 space-y-2.5">
-                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Trận đấu đã phân tích thành công! Dữ liệu Replay & Thống kê đã sẵn sàng.</span>
+                  <div className="h-full bg-pitch transition-[width] duration-700 rounded-full" style={{ width: `${Math.max(3, progress)}%` }} />
+                  <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent)] animate-[shimmer_1.8s_infinite] bg-[length:40%_100%] bg-no-repeat" />
                 </div>
-                <Link
-                  to={`/matches/${id}/replay`}
-                  className="w-full h-12 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-bold shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2 text-sm"
-                >
-                  <FileVideo className="w-4 h-4" />
-                  <span>Vào Xem Video Replay & AI Timeline (VS-09)</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleStartAnalysis}
-                  disabled={dispatchingAnalysis}
-                  className="w-full h-11 rounded-full bg-white/10 hover:bg-white/15 text-white/80 font-medium transition-all flex items-center justify-center gap-2 text-xs"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Phân tích lại (Re-analyze)</span>
-                </button>
+                <ol className="flex flex-wrap gap-x-3 gap-y-1 text-xs" aria-label="Các bước phân tích">
+                  {ANALYSIS_PHASES.slice(0, 4).map((label, i) => {
+                    const phase = analysisPhase(analysisStatus ?? undefined);
+                    return (
+                      <li key={label} className="flex items-center gap-1.5">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${i < phase ? 'bg-pitch' : i === phase ? 'bg-pb animate-pulse' : 'bg-ink/15'}`}
+                          aria-hidden
+                        />
+                        <span className={i === phase ? 'text-ink font-medium' : i < phase ? 'text-ink/65' : 'text-ink/45'}>{label}</span>
+                      </li>
+                    );
+                  })}
+                  <ElapsedSince startedAt={analysisStatus?.startedAt} />
+                </ol>
               </div>
-            )}
+              <Link
+                to={`/matches/${id}/replay`}
+                className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
+              >
+                <Play className="w-4 h-4 fill-white" />
+                <span>Xem ngay</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleCancelAnalysis}
+                disabled={cancellingAnalysis}
+                className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-loss transition-colors disabled:opacity-50"
+              >
+                <Ban className="w-3.5 h-3.5" />
+                <span>{cancellingAnalysis ? 'Đang dừng...' : 'Dừng phân tích'}</span>
+              </button>
+            </div>
+          )}
 
+          {analyzed && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-semibold text-ink">Đã phân tích xong</h2>
+                <p className="text-sm text-ink/70 mt-1">Xem lại trận, những điểm bị mất và các pha cầu đáng chú ý.</p>
+              </div>
+              <Link
+                to={`/matches/${id}/replay`}
+                className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
+              >
+                <Play className="w-4 h-4 fill-white" />
+                <span>Xem lại trận đấu</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleStartAnalysis}
+                disabled={dispatchingAnalysis}
+                className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{dispatchingAnalysis ? 'Đang gửi...' : 'Phân tích lại'}</span>
+              </button>
+            </div>
+          )}
+        </section>
 
-          </div>
-
-        </div>
-
+        {/* Who plays on which side: while the video is still missing, as the camera will show it */}
+        {match.status === 'DRAFT' ? (
+          <aside className="lg:col-span-4 lg:sticky lg:top-16 space-y-4">
+            <div className="rounded-lg bg-sheet border border-ink/10 p-5 space-y-3">
+              <h2 className="text-lg font-semibold text-ink">Như trong video</h2>
+              <CameraCourt upperName={upperName} lowerName={lowerName} />
+            </div>
+            <div className="rounded-lg bg-sheet border border-ink/10 p-5">
+              <h2 className="text-sm font-semibold text-ink">Video để AI phân tích tốt</h2>
+              <ul className="mt-3 space-y-2.5 text-sm text-ink/70">
+                {[
+                  'Quay từ phía sau một đầu sân, như truyền hình.',
+                  'Thấy trọn cả hai nửa sân trong khung hình.',
+                  'Một trận liền mạch, không cắt ghép hay quay chậm.',
+                  'Rõ nét từ 720p trở lên.',
+                ].map(item => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Check className="w-4 h-4 shrink-0 mt-0.5 text-pitch" aria-hidden />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </aside>
+        ) : (
+        <aside className="lg:col-span-5 rounded-lg bg-sheet border border-ink/10 p-6 space-y-4">
+          <h2 className="text-sm font-semibold text-ink/70">Hai vận động viên</h2>
+          <ul className="space-y-3">
+            {[
+              { name: upperName, side: 'Sân trên, phía xa camera', bar: 'bg-pa' },
+              { name: lowerName, side: 'Sân dưới, gần camera', bar: 'bg-pb' },
+            ].map(row => (
+              <li key={row.side} className="flex items-center gap-3">
+                <span className={`w-1 h-9 rounded-full ${row.bar}`} />
+                <span>
+                  <span className="block font-semibold text-ink">{row.name}</span>
+                  <span className="block text-xs text-ink/70">{row.side}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {/* Scores are attributed to players when read, so fixing the sides needs no new analysis */}
+          {!analyzing && (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={handleSwapSides}
+                disabled={swappingSides}
+                className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-sheet px-3 h-8 text-sm font-medium text-ink hover:border-pitch hover:text-pitch-deep transition-colors disabled:opacity-50"
+              >
+                <ArrowUpDown className="w-4 h-4" aria-hidden />
+                {swappingSides ? 'Đang đổi…' : 'Đổi sân hai người'}
+              </button>
+              <p className="text-xs text-ink/60">
+                Tên bị ngược so với bảng điểm trong video? Đổi sân là tỉ số và thống kê tự tính lại, không cần phân tích lại.
+              </p>
+              {swapError && <p className="text-sm text-loss" role="alert">{swapError}</p>}
+            </div>
+          )}
+          {match.description && (
+            <p className="text-sm text-ink/70 leading-relaxed border-t border-ink/10 pt-4">{match.description}</p>
+          )}
+          <StartScoreForm
+            matchId={match.id}
+            playerAName={match.playerAName}
+            playerBName={match.playerBName}
+            startGame={match.startGame}
+            startScoreA={match.startScoreA}
+            startScoreB={match.startScoreB}
+            onSaved={setMatch}
+            segmentStartText={video?.segmentStartSeconds ? formatLongClock(Number(video.segmentStartSeconds)) : null}
+          />
+          {video && match.status === 'READY' && (
+            video.videoSourceType === 'YOUTUBE' && video.youtubeVideoId ? (
+              <iframe
+                src={`https://www.youtube-nocookie.com/embed/${video.youtubeVideoId}`}
+                title="Video trận đấu trên YouTube"
+                allow="encrypted-media; picture-in-picture"
+                allowFullScreen
+                className="w-full rounded-md bg-black aspect-video"
+              />
+            ) : (
+              <video src={video.videoUrl} controls preload="metadata" className="w-full rounded-md bg-black aspect-video" />
+            )
+          )}
+        </aside>
+        )}
       </div>
     </div>
   );

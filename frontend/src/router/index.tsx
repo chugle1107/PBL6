@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { MainLayout } from '../components/layout/MainLayout';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { AuthGuard } from '../components/guard/AuthGuard';
@@ -17,9 +17,26 @@ import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '../pages/ResetPasswordPage';
 import { CreateMatchPage } from '../pages/CreateMatchPage';
 import { MatchDetailPage } from '../pages/MatchDetailPage';
+import { PlayersPage } from '../pages/PlayersPage';
+import { PlayerProfilePage } from '../pages/PlayerProfilePage';
+import { ScoutingListPage } from '../pages/ScoutingListPage';
+import { ScoutingReportPage } from '../pages/ScoutingReportPage';
+import { HighlightsPage } from '../pages/HighlightsPage';
+import { RouteTitle } from './RouteTitle';
+
+/**
+ * A new match id gets a fresh Replay page: the player, the playing state and a running rally list of the
+ * previous match must not carry over (a list started from the AI Coach would be cancelled at once).
+ */
+const ReplayRoute: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  return <MatchReplayPage key={id} />;
+};
 
 export const AppRouter: React.FC = () => {
   return (
+    <>
+    <RouteTitle />
     <Routes>
       {/* GIAO DIỆN QUẢN TRỊ VIÊN ĐỘC LẬP HOÀN TOÀN VỚI CLIENT */}
       <Route
@@ -34,6 +51,7 @@ export const AppRouter: React.FC = () => {
         <Route path="matches" element={<AdminDashboardPage />} />
         <Route path="users" element={<AdminDashboardPage />} />
         <Route path="ai-monitor" element={<AdminDashboardPage />} />
+        <Route path="content" element={<AdminDashboardPage />} />
       </Route>
 
       {/* GIAO DIỆN NGƯỜI DÙNG & KHÁCH (CLIENT PORTAL) */}
@@ -41,7 +59,34 @@ export const AppRouter: React.FC = () => {
         {/* Public Routes (Guest & All) */}
         <Route index element={<HomePage />} />
         <Route path="public-matches" element={<PublicMatchesPage />} />
-        <Route path="public-matches/:id/replay" element={<MatchReplayPage />} />
+        <Route path="public-matches/:id/replay" element={<ReplayRoute />} />
+        <Route path="players" element={<PlayersPage />} />
+        <Route path="players/:name" element={<PlayerProfilePage />} />
+        <Route path="scouting/shared/:token" element={<ScoutingReportPage />} />
+        <Route
+          path="scouting"
+          element={
+            <AuthGuard>
+              <ScoutingListPage />
+            </AuthGuard>
+          }
+        />
+        <Route
+          path="scouting/:id"
+          element={
+            <AuthGuard>
+              <ScoutingReportPage />
+            </AuthGuard>
+          }
+        />
+        <Route
+          path="highlights"
+          element={
+            <AuthGuard>
+              <HighlightsPage />
+            </AuthGuard>
+          }
+        />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route path="forgot-password" element={<ForgotPasswordPage />} />
@@ -84,7 +129,7 @@ export const AppRouter: React.FC = () => {
           path="matches/:id/replay"
           element={
             <AuthGuard>
-              <MatchReplayPage />
+              <ReplayRoute />
             </AuthGuard>
           }
         />
@@ -93,6 +138,7 @@ export const AppRouter: React.FC = () => {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+    </>
   );
 };
 

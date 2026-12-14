@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../../api/client';
+import { saveSession } from '../../auth/session';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 const GSI_SRC = 'https://accounts.google.com/gsi/client';
@@ -50,9 +51,7 @@ export const GoogleSignInButton: React.FC<Props> = ({ onError }) => {
             try {
               const res = await apiClient.post('/auth/google', { idToken: resp.credential });
               const { accessToken, refreshToken, user } = res.data;
-              localStorage.setItem('access_token', accessToken);
-              localStorage.setItem('refresh_token', refreshToken);
-              localStorage.setItem('user_info', JSON.stringify(user));
+              saveSession(accessToken, refreshToken, user);
               navigate(user.role === 'ROLE_ADMIN' ? '/admin' : '/my-matches');
             } catch (err: any) {
               onError?.(err.response?.data?.message || 'Đăng nhập Google không thành công.');

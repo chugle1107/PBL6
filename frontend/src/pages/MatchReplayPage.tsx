@@ -1,63 +1,118 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { useParams, Link, useLocation } from 'react-router-dom';
-import { 
-  Play, Pause, ArrowLeft, Clock, 
-  Sparkles, AlertCircle, AlertTriangle,
-  Layers, Volume2, Volume1, VolumeX,
-  Zap, Target, ChevronRight,
-  RotateCcw, RotateCw, SkipBack, SkipForward,
-  Gauge, Maximize, Eye, Keyboard, X, Trophy, BarChart3,
-  LogIn, UserPlus
-} from 'lucide-react';
-import apiClient from '../api/client';
-import { Court2DViewer, AiEventData } from '../components/court/Court2DViewer';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Play, AlertCircle, Target, Eye, BarChart3 } from 'lucide-react';
+import { focusAnalysis } from '../api/analysis';
+import { isSignedIn } from '../auth/session';
+import { Court2DViewer } from '../components/court/Court2DViewer';
 import { TimelineMarkers } from '../components/replay/TimelineMarkers';
 import { StrokeDetailCard } from '../components/replay/StrokeDetailCard';
-import { RalliesExplorer, RallyData } from '../components/replay/RalliesExplorer';
-import { StatisticsDashboard, MatchStatisticsData } from '../components/replay/StatisticsDashboard';
+import { RalliesExplorer } from '../components/replay/RalliesExplorer';
+import { TacticsBreakdown } from '../components/replay/TacticsBreakdown';
+import { PointLossInsights } from '../components/replay/PointLossInsights';
+import { PlaylistClip } from '../utils/pointLoss';
+import { PLAY_RALLIES_EVENT, PlayRalliesDetail, parsePlaylistParam, playRallies } from '../utils/coachEvents';
+import { MatchHighlights } from '../components/replay/MatchHighlights';
+import { HighlightReelDialog } from '../components/replay/HighlightReelDialog';
+import { ReplayScoreboard } from '../components/replay/ReplayScoreboard';
+import { ReplaySideTab, ReplaySideTabs } from '../components/replay/ReplaySideTabs';
+import { StrokeList } from '../components/replay/StrokeList';
+import { VideoControlBar } from '../components/replay/VideoControlBar';
+import { PLAYBACK_RATES } from '../components/replay/playback';
+import { MatchAnalysisSection } from '../components/replay/MatchAnalysisSection';
+import { ShortcutsModal } from '../components/replay/ShortcutsModal';
+import { GuestLimitModal } from '../components/replay/GuestLimitModal';
+import { isShownRally } from '../utils/rallies';
+import { useReplayData } from '../hooks/useReplayData';
+import { usePlayerSides } from '../hooks/usePlayerSides';
+import type { AiEventData, RallyData } from '../types/replay';
+import { strokeLabel, LOW_CONFIDENCE } from '../utils/strokeLabels';
+import { YouTubePlayer, youTubeGlobal } from '../types/youtube';
+import { segmentLabel } from '../utils/clock';
 
-interface MatchData {
-  id: number;
-  playerAName: string;
-  playerBName: string;
-  upperPlayer: string;
-  lowerPlayer: string;
-  matchDate: string;
-  title: string | null;
-  status: string;
-}
+// Mức 2: tua vào đoạn chưa phân tích thì báo backend để GPU worker quét đoạn đó trước.
+const FOCUS_RESEND_GAP_S = 15;
+const FOCUS_MIN_INTERVAL_MS = 3000;
+// Worker bắt đầu quét trước điểm tua ~10 s và cần thêm ~25 s video để chốt pha cầu đầu tiên.
+const FOCUS_VIDEO_SECONDS_TO_FIRST_RALLY = 35;
+const DEFAULT_AI_SPEED = 3; // giây video phân tích được mỗi giây (đo thực tế ~3.3x)
+/** Guests may watch the first 5 minutes of a public match (AGENTS.md). */
+const GUEST_PREVIEW_SECONDS = 300;
+// Danh sách phát: mỗi pha bắt đầu sớm hơn 1.5 s và kết thúc sau cú cuối 1.5 s, rồi tự sang pha kế
+const PLAYLIST_LEAD_S = 1.5;
+const PLAYLIST_TAIL_S = 1.5;
+/** The control bar hides itself this long after the mouse stops moving, while playing. */
+const CONTROLS_HIDE_MS = 2500;
 
-interface VideoData {
-  id: number;
-  matchId: number;
-  fileName: string;
-  storagePath: string;
-  videoUrl: string;
-  videoSourceType?: string;
-  youtubeUrl?: string;
-  youtubeVideoId?: string;
-  durationSeconds?: number;
-}
+const coveredSeconds = (ranges: [number, number][]) =>
+  ranges.reduce((total, [start, end]) => total + Math.max(0, end - start), 0);
+
+const isAnalyzedAt = (ranges: [number, number][], seconds: number) =>
+  ranges.some(([start, end]) => seconds >= start && seconds <= end);
+
+/**
+ * Where keys type text, so the player shortcuts stay out of the way. Sliders (the seek bar, volume) are not:
+ * the shortcuts still work after dragging one, and preventDefault keeps the slider from moving as well.
+ */
+const isTypingField = (el: HTMLElement) => {
+  if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+  return el instanceof HTMLInputElement && el.type !== 'range' && el.type !== 'checkbox' && el.type !== 'radio';
+};
+
+const formatClock = (seconds: number) => {
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+};
 
 export const MatchReplayPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const isPublic = location.pathname.includes('/public-matches');
-  const [match, setMatch] = useState<MatchData | null>(null);
-  const [video, setVideo] = useState<VideoData | null>(null);
-  const [events, setEvents] = useState<AiEventData[]>([]);
-  const [selectedEvent, setSelectedEvent] = useState<AiEventData | null>(null);
-  const [rallies, setRallies] = useState<RallyData[]>([]);
-  const [selectedRally, setSelectedRally] = useState<RallyData | null>(null);
-  const [statistics, setStatistics] = useState<MatchStatisticsData | null>(null);
-  const [activeTab, setActiveTab] = useState<'STROKES' | 'RALLIES' | 'STATISTICS'>('STROKES');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+
+  // OSD (On-Screen Display): a short message over the video for shortcuts and actions
+  const [osdMessage, setOsdMessage] = useState<string | null>(null);
+  const osdTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showOsd = (msg: string) => {
+    setOsdMessage(msg);
+    if (osdTimeoutRef.current) clearTimeout(osdTimeoutRef.current);
+    osdTimeoutRef.current = setTimeout(() => setOsdMessage(null), 1200);
+  };
+
+  const {
+    match, video, events, selectedEvent, setSelectedEvent, rallies, selectedRally, setSelectedRally,
+    statistics, analysisLive, isAnalysisLive, loading, error,
+  } = useReplayData(id, isPublic, () => showOsd('AI đã phân tích xong toàn trận'));
+
+  // Links to a match (from the AI Coach, shared rallies) use the public replay. A signed-in owner's own,
+  // unpublished match is not there: open their replay of it instead, keeping the time to start at.
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (isPublic && !loading && error && id && isSignedIn()) {
+      navigate(`/matches/${id}/replay${location.search}`, { replace: true });
+    }
+  }, [isPublic, loading, error, id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [activeTab, setActiveTab] = useState<ReplaySideTab>('RALLIES');
+  // Danh sách phát: xem liền các pha cầu của một nhóm "Vì sao mất điểm"
+  const [playlist, setPlaylist] = useState<{ title: string; clips: PlaylistClip[]; index: number } | null>(null);
+  const [highlightOpen, setHighlightOpen] = useState(false);
+  const highlightOpenRef = useRef(false);
+  highlightOpenRef.current = highlightOpen;
+  // Các đoạn đã có kết quả cuối; sau khi tua, AI có thể đã làm nhiều đoạn rời nhau
+  const liveRanges: [number, number][] | null = isAnalysisLive
+    ? (analysisLive?.analyzedRanges ??
+        (analysisLive?.analyzedUntilSeconds != null ? [[0, analysisLive.analyzedUntilSeconds]] : []))
+    : null;
+  // Tốc độ AI đo từ các lần cập nhật trạng thái, để ước lượng thời gian chờ
+  const aiSpeedSamplesRef = useRef<{ at: number; covered: number }[]>([]);
+  const focusSentRef = useRef<{ seconds: number; at: number } | null>(null);
 
   // Video playback state
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerContainerRef = useRef<HTMLDivElement>(null);
-  const ytPlayerRef = useRef<any>(null);
+  const ytPlayerRef = useRef<YouTubePlayer | null>(null);
   const ytIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -70,162 +125,163 @@ export const MatchReplayPage: React.FC = () => {
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [filterStroke, setFilterStroke] = useState<string>('ALL');
   const [showGuestLimitModal, setShowGuestLimitModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
 
   // Tự động cuộn danh sách cú đánh bên phải theo cú đánh đang phát
   const strokesContainerRef = useRef<HTMLDivElement>(null);
   const [autoScrollStrokes, setAutoScrollStrokes] = useState<boolean>(true);
 
   const isYouTube = video?.videoSourceType === 'YOUTUBE' || Boolean(video?.youtubeVideoId);
+  // Phần video YouTube mà AI phân tích; trình phát vẫn phát cả video
+  const segment = isYouTube && (video?.segmentStartSeconds || video?.segmentEndSeconds != null)
+    ? {
+        start: Number(video?.segmentStartSeconds ?? 0),
+        end: video?.segmentEndSeconds != null ? Number(video.segmentEndSeconds) : null,
+      }
+    : null;
+  const isGuest = isPublic && !isSignedIn();
+  // A broadcast opens with walk-on and warm-up: the guest's 5 minutes start with the first rally, not at 0:00.
+  const guestPreviewEnd = (() => {
+    const starts = rallies.map((r) => Number(r.startTime)).filter((t) => Number.isFinite(t));
+    const firstRally = starts.length ? Math.min(...starts) : 0;
+    return Math.max(0, firstRally - 2) + GUEST_PREVIEW_SECONDS;
+  })();
 
-  // Hover controls & Auto-hide
+  // Hover controls & auto-hide
   const [isControlsVisible, setIsControlsVisible] = useState(true);
   const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // OSD (On-Screen Display) toast notification for shortcuts
-  const [osdMessage, setOsdMessage] = useState<string | null>(null);
-  const osdTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Keyboard Shortcuts modal
-  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
-
-  // Helper hiển thị thông báo OSD nhanh
-  const showOsd = (msg: string) => {
-    setOsdMessage(msg);
-    if (osdTimeoutRef.current) clearTimeout(osdTimeoutRef.current);
-    osdTimeoutRef.current = setTimeout(() => {
-      setOsdMessage(null);
-    }, 1200);
+  const hideControlsLater = () => {
+    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    controlsTimeoutRef.current = setTimeout(() => setIsControlsVisible(false), CONTROLS_HIDE_MS);
   };
 
-  // Hover timeout: tự động ẩn control bar sau 2.5s khi đang phát video
   const handleMouseMove = () => {
     setIsControlsVisible(true);
-    if (controlsTimeoutRef.current) {
-      clearTimeout(controlsTimeoutRef.current);
-    }
-    if (isPlaying) {
-      controlsTimeoutRef.current = setTimeout(() => {
-        setIsControlsVisible(false);
-      }, 2500);
-    }
+    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    if (isPlaying) hideControlsLater();
   };
 
   const handleMouseLeave = () => {
-    if (isPlaying) {
-      setIsControlsVisible(false);
-    }
+    if (isPlaying) setIsControlsVisible(false);
   };
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
+    if (video?.durationSeconds) setDuration(Number(video.durationSeconds));
+  }, [video]);
 
-        // 1. Lấy thông tin trận đấu
-        const matchEndpoint = isPublic ? `/public-matches/${id}` : `/matches/${id}`;
-        const matchRes = await apiClient.get(matchEndpoint);
-        setMatch(matchRes.data);
-
-        // 2. Lấy thông tin video & URL phát
-        const videoEndpoint = isPublic ? `/public-matches/${id}/video` : `/matches/${id}/video`;
-        const videoRes = await apiClient.get(videoEndpoint);
-        setVideo(videoRes.data);
-        if (videoRes.data?.durationSeconds) {
-          setDuration(Number(videoRes.data.durationSeconds));
-        }
-
-        // 3. Lấy danh sách AI events phục vụ timeline & 2D radar
-        const eventsEndpoint = isPublic ? `/public-matches/${id}/events` : `/matches/${id}/analysis/events`;
-        const eventsRes = await apiClient.get(eventsEndpoint);
-        setEvents(eventsRes.data);
-
-        if (eventsRes.data.length > 0) {
-          setSelectedEvent(eventsRes.data[0]);
-        }
-
-        // 4. Lấy danh sách Rallies (VS-11)
-        try {
-          const ralliesEndpoint = isPublic ? `/public-matches/${id}/rallies` : `/matches/${id}/analysis/rallies`;
-          const ralliesRes = await apiClient.get(ralliesEndpoint);
-          setRallies(ralliesRes.data);
-          if (ralliesRes.data.length > 0) {
-            setSelectedRally(ralliesRes.data[0]);
-          }
-        } catch (rErr) {
-          console.warn('Chưa có dữ liệu Rallies:', rErr);
-        }
-
-        // 5. Lấy dữ liệu thống kê chuyên sâu toàn diện (VS-12)
-        try {
-          const statsEndpoint = isPublic ? `/public-matches/${id}/statistics` : `/matches/${id}/analysis/statistics`;
-          const statsRes = await apiClient.get(statsEndpoint);
-          setStatistics(statsRes.data);
-        } catch (sErr) {
-          console.warn('Chưa có dữ liệu Thống kê:', sErr);
-        }
-      } catch (err: any) {
-        console.error('Lỗi khi tải dữ liệu Replay:', err);
-        setError(err.response?.data?.message || 'Không thể tải dữ liệu trận đấu hoặc phiên phân tích.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (id) {
-      fetchData();
+  // ------------------------------------------------------------------ player
+  // One set of operations for both players: the YouTube IFrame API or the <video> element of an MP4.
+  // The YouTube player object exists as soon as it is created, but its methods only after onReady:
+  // calling one earlier throws, so every call checks for the method.
+  const hasPlayer = () =>
+    isYouTube ? typeof ytPlayerRef.current?.seekTo === 'function' : Boolean(videoRef.current);
+  const seekPlayer = (seconds: number) => {
+    if (isYouTube) ytPlayerRef.current?.seekTo?.(seconds, true);
+    else if (videoRef.current) videoRef.current.currentTime = seconds;
+  };
+  const playPlayer = () => {
+    if (isYouTube) ytPlayerRef.current?.playVideo?.();
+    else videoRef.current?.play();
+  };
+  const pausePlayer = () => {
+    if (isYouTube) ytPlayerRef.current?.pauseVideo?.();
+    else videoRef.current?.pause();
+  };
+  const setPlayerRate = (rate: number) => {
+    if (isYouTube) ytPlayerRef.current?.setPlaybackRate?.(rate);
+    else if (videoRef.current) videoRef.current.playbackRate = rate;
+  };
+  /** Starts playback unless already playing. */
+  const ensurePlaying = () => {
+    if (!isPlaying) {
+      playPlayer();
+      setIsPlaying(true);
     }
-  }, [id, isPublic]);
+  };
+
+  // Đồng bộ cú đánh được chọn theo mốc thời gian video
+  const syncEventWithTime = (timeSec: number) => {
+    if (!events.length) return;
+    // 1. Tìm cú đánh trong bán kính +/- 1.2s
+    let candidate = events.find((e) => Math.abs(e.timeSeconds - timeSec) <= 1.2);
+    // 2. Nếu ở khoảng giữa 2 cú đánh, chọn cú đánh vừa diễn ra trước mốc thời gian này
+    if (!candidate) {
+      const pastEvents = events.filter((e) => e.timeSeconds <= timeSec);
+      candidate = pastEvents.length > 0 ? pastEvents[pastEvents.length - 1] : events[0];
+    }
+    if (candidate && (!selectedEvent || selectedEvent.id !== candidate.id)) {
+      setSelectedEvent(candidate);
+    }
+  };
+
+  /** Seeks, follows the stroke at that time and (unless play is false) plays. False when no player yet. */
+  const jumpTo = (seconds: number, { play = true, osd }: { play?: boolean; osd?: string } = {}) => {
+    // A guest jumping past the preview is stopped here, before the player has to report the new time.
+    if (stopAtGuestLimit(seconds)) return true;
+    if (!hasPlayer()) return false;
+    seekPlayer(seconds);
+    setCurrentTime(seconds);
+    syncEventWithTime(seconds);
+    if (play) ensurePlaying();
+    if (osd) showOsd(osd);
+    return true;
+  };
 
   // Khởi tạo YouTube IFrame Player
   useEffect(() => {
     if (loading || !isYouTube || !video?.youtubeVideoId) return;
 
     let isMounted = true;
-    let pollTimer: any = null;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    const win = youTubeGlobal();
 
     const setupPlayer = () => {
       const container = document.getElementById('youtube-player-frame');
-      if (!container) {
-        pollTimer = setTimeout(setupPlayer, 100);
-        return;
-      }
-
-      const YT = (window as any).YT;
-      if (!YT || !YT.Player) {
+      if (!container || !win.YT?.Player) {
         pollTimer = setTimeout(setupPlayer, 100);
         return;
       }
 
       if (ytPlayerRef.current) {
-        try { ytPlayerRef.current.destroy(); } catch (e) {}
+        try { ytPlayerRef.current.destroy(); } catch { /* already gone */ }
         ytPlayerRef.current = null;
       }
 
-      ytPlayerRef.current = new YT.Player('youtube-player-frame', {
+      ytPlayerRef.current = new win.YT!.Player('youtube-player-frame', {
         videoId: video.youtubeVideoId,
+        // The page draws its own controls, so YouTube's are turned off; otherwise both bars show over the video.
         playerVars: {
           autoplay: 0,
-          controls: 1,
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
+          iv_load_policy: 3,
+          cc_load_policy: 0,
           modestbranding: 1,
           rel: 0,
           playsinline: 1,
           enablejsapi: 1,
-          origin: window.location.origin
+          origin: window.location.origin,
+          // Mở sẵn ở đầu đoạn đã phân tích
+          ...(segment && segment.start > 0 ? { start: Math.floor(segment.start) } : {}),
         },
         events: {
-          onReady: (event: any) => {
+          onReady: (event: { target: YouTubePlayer }) => {
             if (!isMounted) return;
+            // Captions the viewer turned on for YouTube in general would cover the scoreboard.
+            try { event.target.unloadModule?.('captions'); } catch { /* module not loaded */ }
             const dur = event.target.getDuration();
             if (dur) setDuration(dur);
             event.target.setVolume(volume * 100);
             if (isMuted) event.target.mute();
           },
-          onStateChange: (event: any) => {
+          onStateChange: (event: { data: number }) => {
             if (!isMounted) return;
             // 1 = PLAYING, 2 = PAUSED, 0 = ENDED
             if (event.data === 1) {
               setIsPlaying(true);
+              // The captions module loads with the first playback, after onReady.
+              try { ytPlayerRef.current?.unloadModule?.('captions'); } catch { /* not loaded */ }
             } else if (event.data === 2 || event.data === 0) {
               setIsPlaying(false);
             }
@@ -234,7 +290,7 @@ export const MatchReplayPage: React.FC = () => {
       });
     };
 
-    if ((window as any).YT && (window as any).YT.Player) {
+    if (win.YT?.Player) {
       setupPlayer();
     } else {
       if (!document.getElementById('youtube-iframe-api')) {
@@ -243,8 +299,8 @@ export const MatchReplayPage: React.FC = () => {
         tag.src = 'https://www.youtube.com/iframe_api';
         document.body.appendChild(tag);
       }
-      const prevCallback = (window as any).onYouTubeIframeAPIReady;
-      (window as any).onYouTubeIframeAPIReady = () => {
+      const prevCallback = win.onYouTubeIframeAPIReady;
+      win.onYouTubeIframeAPIReady = () => {
         if (prevCallback) prevCallback();
         if (isMounted) setupPlayer();
       };
@@ -255,11 +311,20 @@ export const MatchReplayPage: React.FC = () => {
       isMounted = false;
       if (pollTimer) clearTimeout(pollTimer);
       if (ytPlayerRef.current) {
-        try { ytPlayerRef.current.destroy(); } catch (e) {}
+        try { ytPlayerRef.current.destroy(); } catch { /* already gone */ }
         ytPlayerRef.current = null;
       }
     };
-  }, [loading, isYouTube, video?.youtubeVideoId]);
+  }, [loading, isYouTube, video?.youtubeVideoId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Guests stop at the preview limit; true when playback was stopped. */
+  const stopAtGuestLimit = (seconds: number) => {
+    if (!isGuest || seconds < guestPreviewEnd) return false;
+    pausePlayer();
+    setIsPlaying(false);
+    setShowGuestLimitModal(true);
+    return true;
+  };
 
   // Vòng lặp đồng bộ thời gian từ YouTube Player sang Timeline & 2D Court
   useEffect(() => {
@@ -267,121 +332,142 @@ export const MatchReplayPage: React.FC = () => {
 
     if (isPlaying) {
       ytIntervalRef.current = setInterval(() => {
-        if (ytPlayerRef.current && typeof ytPlayerRef.current.getCurrentTime === 'function') {
-          const curr = ytPlayerRef.current.getCurrentTime();
-          if (typeof curr === 'number' && !isNaN(curr)) {
-            // Giới hạn preview 5 phút (300 giây) đối với Khách vãng lai
-            const isGuest = isPublic && !localStorage.getItem('access_token');
-            if (isGuest && curr >= 300) {
-              ytPlayerRef.current.pauseVideo();
-              setIsPlaying(false);
-              setShowGuestLimitModal(true);
-              return;
-            }
-
-            setCurrentTime(curr);
-            const active = events.find((e) => Math.abs(e.timeSeconds - curr) <= 0.8);
-            if (active && (!selectedEvent || selectedEvent.id !== active.id)) {
-              setSelectedEvent(active);
-            }
-          }
+        const curr = ytPlayerRef.current?.getCurrentTime?.();
+        if (typeof curr !== 'number' || isNaN(curr)) return;
+        if (stopAtGuestLimit(curr)) return;
+        setCurrentTime(curr);
+        const active = events.find((e) => Math.abs(e.timeSeconds - curr) <= 0.8);
+        if (active && (!selectedEvent || selectedEvent.id !== active.id)) {
+          setSelectedEvent(active);
         }
       }, 150);
-    } else {
-      if (ytIntervalRef.current) clearInterval(ytIntervalRef.current);
+    } else if (ytIntervalRef.current) {
+      clearInterval(ytIntervalRef.current);
     }
 
     return () => {
       if (ytIntervalRef.current) clearInterval(ytIntervalRef.current);
     };
-  }, [isPlaying, isYouTube, isPublic, events, selectedEvent]);
+  }, [isPlaying, isYouTube, isPublic, events, selectedEvent]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Đồng bộ Video TimeUpdate với Timeline & 2D Court (cho Video MP4 MinIO)
+  // Đồng bộ Video TimeUpdate với Timeline & 2D Court (cho Video MP4)
   const handleTimeUpdate = () => {
     if (!videoRef.current) return;
     const curr = videoRef.current.currentTime;
-
-    // Giới hạn preview 5 phút (300 giây) đối với Khách vãng lai
-    const isGuest = isPublic && !localStorage.getItem('access_token');
-    if (isGuest && curr >= 300) {
-      videoRef.current.pause();
-      setIsPlaying(false);
-      setShowGuestLimitModal(true);
-      return;
-    }
-
+    if (stopAtGuestLimit(curr)) return;
     setCurrentTime(curr);
-
-    // Tìm event gần nhất với curr (trong khoảng +/- 0.8 giây)
-    const active = events.find((e) => Math.abs(e.timeSeconds - curr) <= 0.8);
-    if (active && (!selectedEvent || selectedEvent.id !== active.id)) {
-      setSelectedEvent(active);
-    }
+    syncEventWithTime(curr);
   };
 
   const handleLoadedMetadata = () => {
     if (videoRef.current) {
-      const dur = videoRef.current.duration;
-      setDuration(dur || 60);
+      setDuration(videoRef.current.duration || 60);
       videoRef.current.volume = volume;
     }
   };
 
-  // Tự động cuộn danh sách cú đánh bên phải theo cú đánh đang phát
+  // ------------------------------------------------------------------ live analysis
   useEffect(() => {
-    if (activeTab === 'STROKES' && autoScrollStrokes && selectedEvent && strokesContainerRef.current) {
-      const container = strokesContainerRef.current;
-      const el = document.getElementById(`stroke-item-${selectedEvent.id}`);
-      if (el) {
-        const containerRect = container.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
+    if (!liveRanges) return;
+    const samples = aiSpeedSamplesRef.current;
+    samples.push({ at: Date.now(), covered: coveredSeconds(liveRanges) });
+    while (samples.length > 2 && samples[samples.length - 1].at - samples[0].at > 60000) samples.shift();
+  }, [analysisLive]); // eslint-disable-line react-hooks/exhaustive-deps
 
-        // Khoảng cách tương đối từ đỉnh của el đến đỉnh của container
-        const relativeTop = elRect.top - containerRect.top;
-        // Tính toán để căn cú đánh vào chính giữa khung cuộn
-        const targetScrollTop = container.scrollTop + relativeTop - (container.clientHeight / 2) + (elRect.height / 2);
+  const aiSpeed = (() => {
+    const samples = aiSpeedSamplesRef.current;
+    if (samples.length < 2) return DEFAULT_AI_SPEED;
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    const speed = (last.covered - first.covered) / Math.max(1, (last.at - first.at) / 1000);
+    return speed > 0.5 ? speed : DEFAULT_AI_SPEED;
+  })();
 
-        container.scrollTo({
-          top: Math.max(0, targetScrollTop),
-          behavior: 'smooth'
-        });
-      }
-    }
-  }, [selectedEvent?.id, activeTab, autoScrollStrokes]);
+  // Người xem đang ở đoạn AI chưa phân tích xong
+  // Thanh tua và dải diễn biến chỉ trải trên đoạn AI phân tích, trừ khi người xem chọn xem cả video
+  const [showingWholeVideo, setShowingWholeVideo] = useState(false);
+  const segmentViewEnd = segment ? Math.min(segment.end ?? duration, duration || (segment.end ?? 0)) : 0;
+  const timelineView = segment && !showingWholeVideo && segmentViewEnd > segment.start
+    ? { start: segment.start, end: segmentViewEnd }
+    : undefined;
+  // Ngoài đoạn được chọn thì AI không phân tích, nên không báo "đang chờ" và không gửi vị trí cho worker
+  const outsideSegment = segment != null
+    && (currentTime < segment.start - 1 || (segment.end != null && currentTime > segment.end + 1));
+  const watchingUnanalyzed = liveRanges != null && !outsideSegment && !isAnalyzedAt(liveRanges, currentTime);
 
-  const togglePlay = () => {
-    if (isYouTube && ytPlayerRef.current) {
-      if (isPlaying) {
-        ytPlayerRef.current.pauseVideo();
-        setIsPlaying(false);
-        setIsControlsVisible(true);
-        showOsd('Tạm dừng');
-      } else {
-        ytPlayerRef.current.playVideo();
-        setIsPlaying(true);
-        showOsd('Đang phát');
-        if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-        controlsTimeoutRef.current = setTimeout(() => {
-          setIsControlsVisible(false);
-        }, 2500);
-      }
+  // Mức 2: báo vị trí xem để worker nhảy tới đó (giới hạn tần suất, bỏ qua dịch chuyển nhỏ)
+  useEffect(() => {
+    if (!id || !watchingUnanalyzed || analysisLive?.status !== 'PROCESSING') return;
+    const now = Date.now();
+    const last = focusSentRef.current;
+    if (last && Math.abs(last.seconds - currentTime) < FOCUS_RESEND_GAP_S) return;
+    if (last && now - last.at < FOCUS_MIN_INTERVAL_MS) return;
+    focusSentRef.current = { seconds: currentTime, at: now };
+    focusAnalysis(id, currentTime).catch(() => {
+      // Chỉ là gợi ý ưu tiên; lỗi thì AI vẫn chạy theo thứ tự bình thường
+    });
+  }, [id, watchingUnanalyzed, currentTime, analysisLive?.status]);
+
+  const lastAnalyzedBefore = liveRanges
+    ? liveRanges.filter(([start]) => start <= currentTime).map(([, end]) => end).filter(end => end < currentTime).sort((a, b) => b - a)[0]
+    : undefined;
+  const focusEtaSeconds = Math.round(
+    Math.min(180, Math.max(10, FOCUS_VIDEO_SECONDS_TO_FIRST_RALLY / aiSpeed + 3))
+  );
+
+  // ------------------------------------------------------------------ playlists
+  const playClip = (clips: PlaylistClip[], index: number, title: string) => {
+    setPlaylist({ title, clips, index });
+    handleSeekToTime(Math.max(0, clips[index].start - PLAYLIST_LEAD_S), `${title} • ${index + 1}/${clips.length}`);
+  };
+  const handlePlayPlaylist = (title: string, clips: PlaylistClip[]) => {
+    if (clips.length > 0) playClip(clips, 0, title);
+  };
+
+  useEffect(() => {
+    if (!playlist) return;
+    const clip = playlist.clips[playlist.index];
+    // Người dùng tự tua ra xa đoạn đang phát: thoát danh sách phát
+    if (currentTime < clip.start - 10 || currentTime > clip.end + 10) {
+      setPlaylist(null);
       return;
     }
+    if (currentTime > clip.end + PLAYLIST_TAIL_S) {
+      if (playlist.index + 1 < playlist.clips.length) {
+        playClip(playlist.clips, playlist.index + 1, playlist.title);
+      } else {
+        setPlaylist(null);
+        showOsd('Đã xem hết danh sách');
+      }
+    }
+  }, [currentTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    if (!videoRef.current) return;
+  // Tự động cuộn danh sách cú đánh bên phải theo cú đánh đang phát
+  useEffect(() => {
+    if (activeTab !== 'STROKES' || !autoScrollStrokes || !selectedEvent || !strokesContainerRef.current) return;
+    const container = strokesContainerRef.current;
+    const el = document.getElementById(`stroke-item-${selectedEvent.id}`);
+    if (!el) return;
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    // Căn cú đánh vào giữa khung cuộn; khi đang phát thì cuộn tức thì để bám sát thời gian thực
+    const targetScrollTop = container.scrollTop + (elRect.top - containerRect.top) - container.clientHeight / 2 + elRect.height / 2;
+    container.scrollTo({ top: Math.max(0, targetScrollTop), behavior: isPlaying ? 'auto' : 'smooth' });
+  }, [selectedEvent?.id, activeTab, autoScrollStrokes, isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ------------------------------------------------------------------ controls
+  const togglePlay = () => {
+    if (!hasPlayer()) return;
     if (isPlaying) {
-      videoRef.current.pause();
+      pausePlayer();
       setIsPlaying(false);
       setIsControlsVisible(true);
       showOsd('Tạm dừng');
     } else {
-      videoRef.current.play();
+      playPlayer();
       setIsPlaying(true);
       showOsd('Đang phát');
-      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-      controlsTimeoutRef.current = setTimeout(() => {
-        setIsControlsVisible(false);
-      }, 2500);
+      hideControlsLater();
     }
   };
 
@@ -398,9 +484,7 @@ export const MatchReplayPage: React.FC = () => {
       videoRef.current.muted = clamped === 0;
     }
     setIsMuted(clamped === 0);
-    if (clamped > 0) {
-      setPrevVolume(clamped);
-    }
+    if (clamped > 0) setPrevVolume(clamped);
   };
 
   const changeVolumeDelta = (delta: number) => {
@@ -410,36 +494,27 @@ export const MatchReplayPage: React.FC = () => {
   };
 
   const toggleMute = () => {
-    if (isYouTube && ytPlayerRef.current) {
-      if (isMuted || volume === 0) {
-        const restore = prevVolume > 0 ? prevVolume : 0.8;
-        ytPlayerRef.current.unMute();
-        ytPlayerRef.current.setVolume(restore * 100);
-        setVolume(restore);
-        setIsMuted(false);
-        showOsd(`Bật tiếng: ${Math.round(restore * 100)}%`);
-      } else {
-        setPrevVolume(volume);
-        ytPlayerRef.current.mute();
-        setVolume(0);
-        setIsMuted(true);
-        showOsd('Đã tắt tiếng');
-      }
-      return;
-    }
-
-    if (!videoRef.current) return;
+    if (!hasPlayer()) return;
     if (isMuted || volume === 0) {
       const restore = prevVolume > 0 ? prevVolume : 0.8;
-      videoRef.current.muted = false;
-      videoRef.current.volume = restore;
+      if (isYouTube) {
+        ytPlayerRef.current?.unMute();
+        ytPlayerRef.current?.setVolume(restore * 100);
+      } else if (videoRef.current) {
+        videoRef.current.muted = false;
+        videoRef.current.volume = restore;
+      }
       setVolume(restore);
       setIsMuted(false);
       showOsd(`Bật tiếng: ${Math.round(restore * 100)}%`);
     } else {
       setPrevVolume(volume);
-      videoRef.current.muted = true;
-      videoRef.current.volume = 0;
+      if (isYouTube) {
+        ytPlayerRef.current?.mute();
+      } else if (videoRef.current) {
+        videoRef.current.muted = true;
+        videoRef.current.volume = 0;
+      }
       setVolume(0);
       setIsMuted(true);
       showOsd('Đã tắt tiếng');
@@ -448,63 +523,48 @@ export const MatchReplayPage: React.FC = () => {
 
   // Tua tới / Tua lui
   const handleSkip = (seconds: number) => {
-    if (isYouTube && ytPlayerRef.current) {
-      const curr = ytPlayerRef.current.getCurrentTime() || currentTime;
-      const newTime = Math.max(0, Math.min(duration, curr + seconds));
-      ytPlayerRef.current.seekTo(newTime, true);
-      setCurrentTime(newTime);
-      showOsd(seconds > 0 ? `Tua tới +${seconds}s` : `Tua lùi ${seconds}s`);
-      return;
-    }
+    if (!hasPlayer()) return;
+    const now = isYouTube ? ytPlayerRef.current?.getCurrentTime() || currentTime : videoRef.current!.currentTime;
+    jumpTo(Math.max(0, Math.min(duration, now + seconds)), {
+      play: false,
+      osd: seconds > 0 ? `Tua tới +${seconds}s` : `Tua lùi ${seconds}s`,
+    });
+  };
 
-    if (!videoRef.current) return;
-    const newTime = Math.max(0, Math.min(duration, videoRef.current.currentTime + seconds));
-    videoRef.current.currentTime = newTime;
-    setCurrentTime(newTime);
-    showOsd(seconds > 0 ? `Tua tới +${seconds}s` : `Tua lùi ${seconds}s`);
+  const handleSeekToEvent = (event: AiEventData) => {
+    if (stopAtGuestLimit(event.timeSeconds)) return;
+    if (!hasPlayer()) return;
+    seekPlayer(event.timeSeconds);
+    setCurrentTime(event.timeSeconds);
+    setSelectedEvent(event);
+    ensurePlaying();
   };
 
   // Chuyển sang Cú đánh Trước đó / Kế tiếp
   const handleJumpStroke = (direction: 'prev' | 'next') => {
     if (!events.length) return;
-    const currentIndex = selectedEvent 
-      ? events.findIndex(e => e.id === selectedEvent.id) 
-      : 0;
-
-    let targetIndex = 0;
-    if (direction === 'prev') {
-      targetIndex = currentIndex > 0 ? currentIndex - 1 : 0;
-      showOsd('Cú đánh trước đó');
-    } else {
-      targetIndex = currentIndex < events.length - 1 ? currentIndex + 1 : events.length - 1;
-      showOsd('Cú đánh kế tiếp');
-    }
+    const currentIndex = selectedEvent ? events.findIndex(e => e.id === selectedEvent.id) : 0;
+    const targetIndex = direction === 'prev'
+      ? Math.max(0, currentIndex - 1)
+      : Math.min(events.length - 1, currentIndex + 1);
+    showOsd(direction === 'prev' ? 'Cú đánh trước đó' : 'Cú đánh kế tiếp');
     handleSeekToEvent(events[targetIndex]);
   };
 
   // Điều chỉnh tốc độ phát
   const handleChangeSpeed = (speed: number) => {
-    if (isYouTube && ytPlayerRef.current) {
-      ytPlayerRef.current.setPlaybackRate(speed);
-      setPlaybackRate(speed);
-      setShowSpeedMenu(false);
-      showOsd(`Tốc độ: ${speed}x`);
-      return;
-    }
-
-    if (!videoRef.current) return;
-    videoRef.current.playbackRate = speed;
+    if (!hasPlayer()) return;
+    setPlayerRate(speed);
     setPlaybackRate(speed);
     setShowSpeedMenu(false);
     showOsd(`Tốc độ: ${speed}x`);
   };
 
   const adjustPlaybackRate = (delta: number) => {
-    const speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-    let currIdx = speeds.indexOf(playbackRate);
-    if (currIdx === -1) currIdx = 3; // 1.0x
-    const nextIdx = Math.max(0, Math.min(speeds.length - 1, currIdx + (delta > 0 ? 1 : -1)));
-    handleChangeSpeed(speeds[nextIdx]);
+    let currIdx = PLAYBACK_RATES.indexOf(playbackRate);
+    if (currIdx === -1) currIdx = PLAYBACK_RATES.indexOf(1.0);
+    const nextIdx = Math.max(0, Math.min(PLAYBACK_RATES.length - 1, currIdx + (delta > 0 ? 1 : -1)));
+    handleChangeSpeed(PLAYBACK_RATES[nextIdx]);
   };
 
   // Toàn màn hình
@@ -519,224 +579,206 @@ export const MatchReplayPage: React.FC = () => {
     }
   };
 
-  const handleSeekToEvent = (event: AiEventData) => {
-    if (isYouTube && ytPlayerRef.current) {
-      ytPlayerRef.current.seekTo(event.timeSeconds, true);
-      setCurrentTime(event.timeSeconds);
-      setSelectedEvent(event);
-      if (!isPlaying) {
-        ytPlayerRef.current.playVideo();
-        setIsPlaying(true);
-      }
-      return;
-    }
-
-    if (!videoRef.current) return;
-    videoRef.current.currentTime = event.timeSeconds;
-    setCurrentTime(event.timeSeconds);
-    setSelectedEvent(event);
-    if (!isPlaying) {
-      videoRef.current.play();
-      setIsPlaying(true);
-    }
+  // Tua tới một thời điểm bất kỳ (ví dụ đoạn chiến thuật từ dashboard) và phát
+  const handleSeekToTime = (seconds: number, label: string) => {
+    playerContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    jumpTo(seconds, { osd: label });
   };
+
+  // Deep link "?t=<seconds>" (e.g. a clip cited in a scouting report): seek once the player is ready.
+  const deepLinkSeconds = useMemo(() => {
+    const t = Number(new URLSearchParams(location.search).get('t'));
+    return Number.isFinite(t) && t > 0 ? t : null;
+  }, [location.search]);
+  const deepLinkDone = useRef<number | null>(null);
+  useEffect(() => {
+    if (deepLinkSeconds == null || deepLinkDone.current === deepLinkSeconds) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      try {
+        if (isYouTube && ytPlayerRef.current && typeof ytPlayerRef.current.seekTo === 'function') {
+          ytPlayerRef.current.seekTo(deepLinkSeconds, true);
+          if (typeof ytPlayerRef.current.playVideo === 'function') {
+            ytPlayerRef.current.playVideo();
+          }
+          setIsPlaying(true);
+        } else if (!isYouTube && videoRef.current && videoRef.current.readyState >= 1) {
+          videoRef.current.currentTime = deepLinkSeconds;
+          videoRef.current.play().catch(() => {});
+          setIsPlaying(true);
+        } else {
+          if (tries > 60) window.clearInterval(timer);
+          return;
+        }
+      } catch {
+        return;
+      }
+      deepLinkDone.current = deepLinkSeconds;
+      setCurrentTime(deepLinkSeconds);
+      syncEventWithTime(deepLinkSeconds);
+      showOsd('Đoạn được dẫn tới');
+      playerContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      window.clearInterval(timer);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [deepLinkSeconds, isYouTube, video]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "?playlist=12@340,3@62" (Coach AI nêu các pha của trận này từ trang khác): phát lần lượt khi trình phát sẵn sàng
+  const playlistParam = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    const list = parsePlaylistParam(params.get('playlist'));
+    return list.length ? { rallies: list, title: params.get('title') || 'Coach AI' } : null;
+  }, [location.search]);
+  const playlistStarted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!playlistParam || loading || rallies.length === 0 || playlistStarted.current === location.search) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      const ready = isYouTube
+        ? typeof ytPlayerRef.current?.seekTo === 'function'
+        : (videoRef.current?.readyState ?? 0) >= 1;
+      if (!ready) {
+        if (tries > 80) window.clearInterval(timer);
+        return;
+      }
+      window.clearInterval(timer);
+      playlistStarted.current = location.search;
+      playRallies(playlistParam.rallies, playlistParam.title);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [playlistParam, loading, rallies.length, isYouTube]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Coach AI liệt kê nhiều pha cầu: phát lần lượt những pha có trong trận này
+  const coachPlaylistRef = useRef({ rallies, play: handlePlayPlaylist });
+  coachPlaylistRef.current = { rallies, play: handlePlayPlaylist };
+  useEffect(() => {
+    const onPlayRallies = (e: Event) => {
+      const detail = (e as CustomEvent<PlayRalliesDetail>).detail;
+      if (!detail?.rallies?.length) return;
+      const { rallies: all, play } = coachPlaylistRef.current;
+      // Mốc của trận khác (khi Coach so sánh 2 trận) có cùng số pha nhưng khác thời điểm: bỏ qua
+      const picked = detail.rallies
+        .map(c => all.find(r => r.rallyNumber === c.rallyNumber && Math.abs(Math.floor(r.startTime) - c.seconds) <= 2))
+        .filter((r): r is NonNullable<typeof r> => Boolean(r));
+      if (picked.length === 0) {
+        showOsd('Các pha Coach nêu không thuộc trận này');
+        return;
+      }
+      play(detail.title, picked.map(r => ({ start: r.startTime, end: r.endTime, label: `Pha ${r.rallyNumber}` })));
+    };
+    window.addEventListener(PLAY_RALLIES_EVENT, onPlayRallies);
+    return () => window.removeEventListener(PLAY_RALLIES_EVENT, onPlayRallies);
+  }, []);
+
+  // Lắng nghe sự kiện tua video từ BadmintonAI Chatbot hoặc widget bên ngoài
+  useEffect(() => {
+    const handleChatbotSeek = (e: Event) => {
+      const customEvent = e as CustomEvent<{ seconds: number }>;
+      const sec = customEvent.detail?.seconds;
+      if (typeof sec === 'number' && Number.isFinite(sec)) {
+        if (isYouTube && ytPlayerRef.current && typeof ytPlayerRef.current.seekTo === 'function') {
+          ytPlayerRef.current.seekTo(sec, true);
+          if (typeof ytPlayerRef.current.playVideo === 'function') {
+            ytPlayerRef.current.playVideo();
+          }
+          setIsPlaying(true);
+        } else if (videoRef.current) {
+          videoRef.current.currentTime = sec;
+          videoRef.current.play().catch(() => {});
+          setIsPlaying(true);
+        }
+        setCurrentTime(sec);
+        syncEventWithTime(sec);
+        showOsd(`Tua tới pha cầu (${formatClock(sec)})`);
+        playerContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    };
+
+    window.addEventListener('badminton:seek-video', handleChatbotSeek as EventListener);
+    return () => {
+      window.removeEventListener('badminton:seek-video', handleChatbotSeek as EventListener);
+    };
+  }, [isYouTube, video]);
 
   // Phát lại chậm 0.5x cho cú đánh được chọn
   const handlePlaySlow = (timeSeconds: number) => {
+    if (stopAtGuestLimit(timeSeconds)) return;
+    if (!hasPlayer()) return;
     const startSec = Math.max(0, timeSeconds - 0.3);
-    if (isYouTube && ytPlayerRef.current) {
-      ytPlayerRef.current.seekTo(startSec, true);
-      ytPlayerRef.current.setPlaybackRate(0.5);
-      setPlaybackRate(0.5);
-      setCurrentTime(startSec);
-      if (!isPlaying) {
-        ytPlayerRef.current.playVideo();
-        setIsPlaying(true);
-      }
-      showOsd('Soi chậm 0.5x');
-      return;
-    }
-
-    if (!videoRef.current) return;
-    videoRef.current.currentTime = startSec;
-    videoRef.current.playbackRate = 0.5;
+    seekPlayer(startSec);
+    setPlayerRate(0.5);
     setPlaybackRate(0.5);
     setCurrentTime(startSec);
-    if (!isPlaying) {
-      videoRef.current.play();
-      setIsPlaying(true);
-    }
+    ensurePlaying();
     showOsd('Soi chậm 0.5x');
   };
 
   // VS-11: Tua video và phát một đợt cầu (Rally)
   const handlePlayRally = (rally: RallyData) => {
-    if (isYouTube && ytPlayerRef.current) {
-      ytPlayerRef.current.seekTo(rally.startTime, true);
-      setCurrentTime(rally.startTime);
+    if (jumpTo(rally.startTime, { osd: `Phát pha cầu #${rally.rallyNumber}` })) {
       setSelectedRally(rally);
-      const firstEvt = events.find((e) => Math.abs(e.timeSeconds - rally.startTime) <= 0.8);
-      if (firstEvt) setSelectedEvent(firstEvt);
-      if (!isPlaying) {
-        ytPlayerRef.current.playVideo();
-        setIsPlaying(true);
-      }
-      showOsd(`Phát pha cầu #${rally.rallyNumber}`);
-      return;
     }
-
-    if (!videoRef.current) return;
-    videoRef.current.currentTime = rally.startTime;
-    setCurrentTime(rally.startTime);
-    setSelectedRally(rally);
-
-    // Đồng bộ cú đánh đầu tiên của rally này
-    const firstEvt = events.find((e) => Math.abs(e.timeSeconds - rally.startTime) <= 0.8);
-    if (firstEvt) {
-      setSelectedEvent(firstEvt);
-    }
-
-    if (!isPlaying) {
-      videoRef.current.play();
-      setIsPlaying(true);
-    }
-    showOsd(`Phát pha cầu #${rally.rallyNumber}`);
   };
 
   // Xử lý kéo thanh trượt seeker
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseFloat(e.target.value);
-    if (isYouTube && ytPlayerRef.current) {
-      ytPlayerRef.current.seekTo(val, true);
-      setCurrentTime(val);
-    } else if (videoRef.current) {
-      videoRef.current.currentTime = val;
-      setCurrentTime(val);
-    }
+    jumpTo(parseFloat(e.target.value), { play: false });
   };
 
   // BỘ LẮNG NGHE PHÍM TẮT ĐIỀU KHIỂN (KEYBOARD SHORTCUTS)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Bỏ qua nếu người dùng đang nhập trong input, textarea
+      // Bỏ qua khi đang nhập liệu, hoặc khi hộp thoại highlight đang mở (có phím riêng)
       const target = e.target as HTMLElement;
-      if (
-        target.tagName === 'INPUT' || 
-        target.tagName === 'TEXTAREA' || 
-        target.isContentEditable
-      ) {
+      if (highlightOpenRef.current || isTypingField(target)) {
         return;
       }
-
-      switch (e.key) {
-        case ' ':
-        case 'k':
-        case 'K':
-          e.preventDefault();
-          togglePlay();
-          break;
-        case 'ArrowLeft':
-        case 'j':
-        case 'J':
-          e.preventDefault();
-          handleSkip(-5);
-          break;
-        case 'ArrowRight':
-        case 'l':
-        case 'L':
-          e.preventDefault();
-          handleSkip(5);
-          break;
-        case 'ArrowUp':
-          e.preventDefault();
-          changeVolumeDelta(0.1);
-          break;
-        case 'ArrowDown':
-          e.preventDefault();
-          changeVolumeDelta(-0.1);
-          break;
-        case 'm':
-        case 'M':
-          e.preventDefault();
-          toggleMute();
-          break;
-        case '[':
-          e.preventDefault();
-          handleJumpStroke('prev');
-          break;
-        case ']':
-          e.preventDefault();
-          handleJumpStroke('next');
-          break;
-        case 'f':
-        case 'F':
-          e.preventDefault();
-          handleToggleFullscreen();
-          break;
-        case '<':
-        case ',':
-          e.preventDefault();
-          adjustPlaybackRate(-0.25);
-          break;
-        case '>':
-        case '.':
-          e.preventDefault();
-          adjustPlaybackRate(0.25);
-          break;
-        case '?':
-          e.preventDefault();
-          setShowShortcutsModal(prev => !prev);
-          break;
-        case 'Escape':
-          if (showShortcutsModal) {
-            setShowShortcutsModal(false);
-          }
-          break;
-        default:
-          break;
+      const actions: Record<string, () => void> = {
+        ' ': togglePlay, k: togglePlay, K: togglePlay,
+        ArrowLeft: () => handleSkip(-5), j: () => handleSkip(-5), J: () => handleSkip(-5),
+        ArrowRight: () => handleSkip(5), l: () => handleSkip(5), L: () => handleSkip(5),
+        ArrowUp: () => changeVolumeDelta(0.1),
+        ArrowDown: () => changeVolumeDelta(-0.1),
+        m: toggleMute, M: toggleMute,
+        '[': () => handleJumpStroke('prev'),
+        ']': () => handleJumpStroke('next'),
+        f: handleToggleFullscreen, F: handleToggleFullscreen,
+        '<': () => adjustPlaybackRate(-0.25), ',': () => adjustPlaybackRate(-0.25),
+        '>': () => adjustPlaybackRate(0.25), '.': () => adjustPlaybackRate(0.25),
+        '?': () => setShowShortcutsModal(prev => !prev),
+      };
+      if (e.key === 'Escape') {
+        if (showShortcutsModal) setShowShortcutsModal(false);
+        return;
+      }
+      const action = actions[e.key];
+      if (action) {
+        e.preventDefault();
+        // A focused button (play, mute, ...) also "clicks" when Space is released, which would undo the
+        // shortcut. Taking the focus away now sends the key-up elsewhere.
+        if (e.key === ' ' && target instanceof HTMLButtonElement) target.blur();
+        action();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlaying, duration, selectedEvent, events, volume, isMuted, playbackRate, showShortcutsModal]);
+  }, [isPlaying, duration, selectedEvent, events, volume, isMuted, playbackRate, showShortcutsModal]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = Math.floor(secs % 60);
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
-
-  const getStrokeBadgeClass = (stroke: string) => {
-    switch (stroke.toUpperCase()) {
-      case 'SMASH':
-      case 'NET_ATTACK':
-        return 'bg-rose-500/20 text-rose-300 border-rose-500/40';
-      case 'DROP':
-      case 'NET_SHOT':
-        return 'bg-sky-500/20 text-sky-300 border-sky-500/40';
-      case 'CLEAR':
-      case 'LIFT':
-        return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
-      case 'DRIVE':
-      case 'PUSH':
-        return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
-      case 'SERVE':
-        return 'bg-purple-500/20 text-purple-300 border-purple-500/40';
-      default:
-        return 'bg-blue-500/20 text-blue-300 border-blue-500/40';
-    }
-  };
-
-  // Lọc các cú đánh
+  // ------------------------------------------------------------------ derived data
   const filteredEvents = filterStroke === 'ALL'
     ? events
     : events.filter(e => e.stroke.toUpperCase() === filterStroke);
 
+  const sides = usePlayerSides(match, rallies, events, filteredEvents, statistics, selectedEvent);
+  const { upperName, lowerName } = sides;
+
   if (loading) {
     return (
       <div className="min-h-[calc(100vh-140px)] flex items-center justify-center">
-        <div className="w-10 h-10 border-2 border-brand border-t-transparent rounded-full animate-spin" />
+        <div className="w-10 h-10 border-2 border-pitch border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -744,14 +786,14 @@ export const MatchReplayPage: React.FC = () => {
   if (error || !match) {
     return (
       <div className="min-h-[calc(100vh-140px)] flex flex-col items-center justify-center px-4 text-center">
-        <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 mb-4">
+        <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-700 mb-4">
           <AlertCircle className="w-6 h-6" />
         </div>
-        <h2 className="text-xl font-bold text-white mb-2">Chưa sẵn sàng xem lại</h2>
-        <p className="text-white/60 text-sm max-w-md mb-6">{error || 'Trận đấu chưa có dữ liệu Replay.'}</p>
+        <h2 className="text-xl font-bold text-ink mb-2">Chưa sẵn sàng xem lại</h2>
+        <p className="text-ink/70 text-sm max-w-md mb-6">{error || 'Trận đấu chưa có dữ liệu Replay.'}</p>
         <Link
           to={`/matches/${id}`}
-          className="px-6 py-2.5 rounded-full bg-brand hover:bg-brand-hover text-white text-sm font-semibold transition-colors"
+          className="px-6 py-2.5 rounded-full bg-pitch hover:bg-pitch-deep text-white text-sm font-semibold transition-colors"
         >
           Quay lại chi tiết trận đấu
         </Link>
@@ -761,55 +803,53 @@ export const MatchReplayPage: React.FC = () => {
 
   return (
     <div className="min-h-[calc(100vh-140px)] py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
-        <div className="space-y-1">
-          <Link
-            to={isPublic ? "/public-matches" : `/matches/${id}`}
-            className="inline-flex items-center gap-1.5 text-xs text-white/60 hover:text-white transition-colors mb-2"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{isPublic ? 'Quay lại Thư viện công khai' : 'Quay lại Quản lý trận đấu'}</span>
-          </Link>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
-              <span className="text-blue-400">{match.playerAName}</span>
-              <span className="text-white/40 font-normal">VS</span>
-              <span className="text-amber-400">{match.playerBName}</span>
-            </h1>
-            <span className="px-3 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-1">
-              <Sparkles className="w-3 h-3" />
-              <span>{isYouTube ? 'BWF TOURNAMENT REPLAY' : 'COACHAI+ 2.0 REPLAY'}</span>
-            </span>
-          </div>
-        </div>
+      {/* Tiêu đề kiểu bảng điểm truyền hình: mỗi người một hàng, tỉ số gắn liền tên */}
+      <ReplayScoreboard
+        match={match}
+        inMatchRallies={sides.inMatchRallies}
+        scoreFromScoreboard={rallies.some((r) => r.winReason?.toLowerCase().startsWith('ocr_confirmed'))}
+        currentTime={currentTime}
+        isPublic={isPublic}
+        playerAColor={sides.playerAColor}
+        playerBColor={sides.playerBColor}
+        onCreateHighlight={!isPublic && !isAnalysisLive && rallies.length > 0
+          ? () => {
+              // The dialog has its own player; stop this one so the two do not play over each other.
+              if (isPlaying) togglePlay();
+              setHighlightOpen(true);
+            }
+          : null}
+      />
 
-        {/* Quick filter by stroke */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-white/50 text-[11px] mr-1">Lọc cú đánh:</span>
-          {['ALL', 'SMASH', 'DROP', 'CLEAR', 'NET_SHOT', 'SERVE'].map((stroke) => (
-            <button
-              key={stroke}
-              onClick={() => setFilterStroke(stroke)}
-              className={`px-3 py-1 rounded-full font-semibold transition-all ${
-                filterStroke === stroke
-                  ? 'bg-brand text-white shadow-glow-blue'
-                  : 'bg-white/5 hover:bg-white/10 text-white/70 border border-white/10'
-              }`}
-            >
-              {stroke}
-            </button>
-          ))}
-        </div>
-      </div>
+      {!isPublic && id && (
+        <HighlightReelDialog
+          matchId={id}
+          open={highlightOpen}
+          onClose={() => setHighlightOpen(false)}
+          nameA={match.playerAName}
+          nameB={match.playerBName}
+          videoUrl={isYouTube ? undefined : video?.videoUrl}
+          youtubeVideoId={isYouTube ? video?.youtubeVideoId ?? undefined : undefined}
+        />
+      )}
 
-      {/* Main Workspace Layout (8 cols Cột Trái : 4 cols Cột Phải Danh Sách Cú Đánh Dọc) */}
+      {/* Tầng 1: câu trả lời trước — các nhận định chính, bấm là xem đúng các pha chứng minh */}
+      <MatchHighlights
+        rallies={sides.playerRallies}
+        events={sides.playerEvents}
+        playerAName={match.playerAName}
+        playerBName={match.playerBName}
+        upperPlayer={match.upperPlayer}
+        isAnalysisLive={isAnalysisLive}
+        onPlayPlaylist={handlePlayPlaylist}
+        onOpenPointLoss={() => setActiveTab('POINTS')}
+      />
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
-        {/* CỘT TRÁI (8 cols): Video Player + Full Controls + Timeline + Sân 2D Nằm Ngang */}
+
+        {/* CỘT TRÁI (8 cols): video và diễn biến trận */}
         <div className="lg:col-span-8 space-y-6">
-          
-          {/* 1. Video Player Container with Advanced Control Bar */}
+
           <div
             ref={playerContainerRef}
             onMouseMove={handleMouseMove}
@@ -817,11 +857,12 @@ export const MatchReplayPage: React.FC = () => {
             className="relative rounded-3xl overflow-hidden bg-black border border-white/10 shadow-2xl aspect-video group select-none flex flex-col justify-end"
           >
             {isYouTube ? (
-              <div className="w-full h-full relative overflow-hidden bg-black flex items-center justify-center">
-                <div 
-                  id="youtube-player-frame" 
-                  className="w-full h-full [&>iframe]:w-full [&>iframe]:h-full" 
-                />
+              // The iframe is 160px taller than the box and centred, so YouTube letterboxes the 16:9 video into exactly
+              // the visible area and draws its title bar, share buttons and "More videos" strip in the cropped margins.
+              <div className="w-full h-full relative overflow-hidden bg-black [&_iframe]:absolute [&_iframe]:inset-x-0 [&_iframe]:-top-20 [&_iframe]:w-full [&_iframe]:h-[calc(100%+10rem)]">
+                <div id="youtube-player-frame" />
+                {/* Takes the pointer so YouTube shows none of its hover UI; a click plays or pauses like the MP4 player. */}
+                <div onClick={togglePlay} className="absolute inset-0 z-10 cursor-pointer" aria-hidden="true" />
               </div>
             ) : video?.videoUrl ? (
               <video
@@ -836,7 +877,79 @@ export const MatchReplayPage: React.FC = () => {
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center text-white/40 space-y-2">
                 <Play className="w-12 h-12" />
-                <span className="text-xs">Đang tải video stream...</span>
+                <span className="text-xs">Đang tải video…</span>
+              </div>
+            )}
+
+            {/* Danh sách phát "Vì sao mất điểm" */}
+            {playlist && (
+              <div className="absolute bottom-20 left-3 z-30 max-w-[min(92%,26rem)]">
+                <div className="rounded-2xl border border-rose-400/40 bg-slate-950/85 backdrop-blur-md px-3 py-2 text-[11px] text-white shadow-2xl flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-rose-200">
+                    {playlist.index + 1}/{playlist.clips.length}
+                  </span>
+                  <span className="truncate flex-1 min-w-0">{playlist.title}</span>
+                  {playlist.index + 1 < playlist.clips.length && (
+                    <button
+                      type="button"
+                      onClick={() => playClip(playlist.clips, playlist.index + 1, playlist.title)}
+                      className="rounded-full bg-white/10 hover:bg-white/20 px-2.5 py-0.5 font-semibold"
+                    >
+                      Pha kế
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPlaylist(null)}
+                    className="rounded-full bg-white/10 hover:bg-white/20 px-2.5 py-0.5 font-semibold"
+                  >
+                    Dừng
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Đang xem phần video nằm ngoài đoạn được chọn để phân tích */}
+            {outsideSegment && segment && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 w-[min(92%,30rem)]" role="status" aria-live="polite">
+                <div className="rounded-2xl border border-white/20 bg-slate-950/85 backdrop-blur-md px-4 py-2.5 text-[12px] text-white/90 shadow-2xl flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <span className="flex-1 min-w-[12rem]">
+                    AI chỉ phân tích đoạn <strong className="tabular-nums">{segmentLabel(segment.start, segment.end)}</strong>, đoạn bạn đang xem không có cú đánh.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSeekToTime(segment.start, 'Về đoạn đã phân tích')}
+                    className="rounded-full bg-white/10 hover:bg-white/20 border border-white/25 px-3 py-1 font-semibold transition-colors"
+                  >
+                    Về đoạn phân tích
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Mức 1: đang xem đoạn AI chưa phân tích, nói rõ AI đang làm gì và khi nào có */}
+            {watchingUnanalyzed && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 w-[min(92%,30rem)]" role="status" aria-live="polite">
+                <div className="rounded-2xl border border-cyan-400/40 bg-slate-950/85 backdrop-blur-md px-4 py-2.5 text-[12px] text-cyan-50 shadow-2xl flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75 animate-ping" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-cyan-300" />
+                  </span>
+                  <span className="flex-1 min-w-[12rem]">
+                    {analysisLive?.status === 'QUEUED'
+                      ? 'AI đang chờ GPU worker, cú đánh sẽ hiện dần khi bắt đầu phân tích.'
+                      : `AI đang ưu tiên phân tích đoạn bạn đang xem, cú đánh sẽ hiện sau khoảng ${focusEtaSeconds} giây.`}
+                  </span>
+                  {lastAnalyzedBefore !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => handleSeekToTime(Math.max(0, lastAnalyzedBefore - 5), 'Về đoạn đã phân tích')}
+                      className="rounded-full bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 px-3 py-1 font-semibold text-cyan-100 transition-colors"
+                    >
+                      Về đoạn đã phân tích
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -850,653 +963,252 @@ export const MatchReplayPage: React.FC = () => {
             )}
 
             {/* Center Play Button Watermark when Paused (Hover to see for MP4 videos) */}
-            {!isPlaying && video?.videoUrl && !isYouTube && (
-              <div 
+            {!isPlaying && video?.videoUrl && (
+              <div
                 onClick={togglePlay}
                 className="absolute inset-0 flex items-center justify-center z-15 cursor-pointer bg-black/20 group-hover:bg-black/30 transition-colors"
               >
-                <div className="w-16 h-16 rounded-full bg-brand/90 hover:bg-brand text-white flex items-center justify-center shadow-glow-blue transition-transform transform group-hover:scale-110">
+                <div className="w-16 h-16 rounded-full bg-pitch/90 hover:bg-pitch text-white flex items-center justify-center transition-transform transform group-hover:scale-110">
                   <Play className="w-8 h-8 ml-1" />
                 </div>
               </div>
             )}
 
-            {/* Top Indicator Overlay (Tên cú đánh đang diễn ra) */}
-            {selectedEvent && (
-              <div className="absolute top-4 left-4 z-20 flex items-center gap-2 bg-black/60 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/15 text-xs shadow-lg transition-opacity duration-300">
+            {/* The stroke being played. A paused YouTube embed draws its own title across the top, so the chip
+                waits for playback. */}
+            {selectedEvent && (isPlaying || !isYouTube) && (
+              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 bg-black/75 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/20 text-xs shadow-2xl transition-all duration-300 pointer-events-none">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
-                <span className="font-extrabold text-white uppercase tracking-wider">{selectedEvent.stroke}</span>
-                <span className="text-white/40 text-[11px]">#{selectedEvent.eventOrder}</span>
-                <span className="text-white/30">•</span>
-                <span className="text-emerald-300 font-mono text-[11px]">{(selectedEvent.confidence * 100).toFixed(0)}% AI</span>
+                <span className="font-extrabold text-white tracking-wide">{strokeLabel(selectedEvent.stroke)}</span>
+                <span className="text-white/50 text-[11px] font-mono">#{selectedEvent.eventOrder}</span>
+                {selectedEvent.confidence < LOW_CONFIDENCE && (
+                  <span className="text-amber-300 text-[11px] font-semibold">• cần xem lại</span>
+                )}
               </div>
             )}
 
-            {/* ADVANCED VIDEO CONTROL BAR (THANH ĐIỀU KHIỂN & ĐIỀU HƯỚNG TỰ ĐỘNG HIỆN KHI HOVER) */}
-            <div 
-              className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/80 to-transparent pt-8 pb-3 px-4 space-y-2.5 transition-all duration-300 ${
-                isControlsVisible || !isPlaying
-                  ? 'opacity-100 translate-y-0 pointer-events-auto'
-                  : 'opacity-0 translate-y-2 pointer-events-none'
-              }`}
-            >
-              
-              {/* Thanh trượt điều hướng Seeker Bar */}
-              <div className="relative flex items-center group/slider">
-                <input
-                  type="range"
-                  min="0"
-                  max={duration || 100}
-                  step="0.05"
-                  value={currentTime}
-                  onChange={handleSliderChange}
-                  className="w-full h-1.5 bg-white/20 hover:bg-white/30 rounded-full appearance-none cursor-pointer accent-brand transition-all"
-                />
-              </div>
-
-              {/* Hàng nút chức năng điều hướng & Tốc độ phát */}
-              <div className="flex items-center justify-between text-white text-xs">
-                
-                {/* Cụm nút Play / Pause / Tua 5s / Cú đánh trước & sau */}
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  {/* Cú đánh trước */}
-                  <button
-                    type="button"
-                    onClick={() => handleJumpStroke('prev')}
-                    title="Cú đánh trước đó ([)"
-                    className="p-1.5 rounded-full hover:bg-white/15 text-white/80 hover:text-white transition-colors"
-                  >
-                    <SkipBack className="w-4 h-4" />
-                  </button>
-
-                  {/* Tua lùi 5 giây */}
-                  <button
-                    type="button"
-                    onClick={() => handleSkip(-5)}
-                    title="Tua lùi 5 giây (← hoặc J)"
-                    className="p-1.5 rounded-full hover:bg-white/15 text-white/80 hover:text-white transition-colors flex items-center gap-0.5"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span className="text-[10px] font-mono hidden sm:inline">5s</span>
-                  </button>
-
-                  {/* Nút Play / Pause chính */}
-                  <button
-                    type="button"
-                    onClick={togglePlay}
-                    title={isPlaying ? "Tạm dừng (Space / K)" : "Phát (Space / K)"}
-                    className="w-9 h-9 rounded-full bg-brand hover:bg-brand-hover text-white flex items-center justify-center shadow-glow-blue transition-transform hover:scale-105"
-                  >
-                    {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-                  </button>
-
-                  {/* Tua tới 5 giây */}
-                  <button
-                    type="button"
-                    onClick={() => handleSkip(5)}
-                    title="Tua tới 5 giây (→ hoặc L)"
-                    className="p-1.5 rounded-full hover:bg-white/15 text-white/80 hover:text-white transition-colors flex items-center gap-0.5"
-                  >
-                    <RotateCw className="w-4 h-4" />
-                    <span className="text-[10px] font-mono hidden sm:inline">5s</span>
-                  </button>
-
-                  {/* Cú đánh tiếp theo */}
-                  <button
-                    type="button"
-                    onClick={() => handleJumpStroke('next')}
-                    title="Cú đánh kế tiếp (])"
-                    className="p-1.5 rounded-full hover:bg-white/15 text-white/80 hover:text-white transition-colors"
-                  >
-                    <SkipForward className="w-4 h-4" />
-                  </button>
-
-                  {/* Cụm điều chỉnh Âm lượng với thanh trượt mượt mà (Volume Slider) */}
-                  <div className="flex items-center group/vol ml-1 bg-white/5 hover:bg-white/10 px-1 py-0.5 rounded-xl border border-white/10 transition-colors">
-                    <button
-                      type="button"
-                      onClick={toggleMute}
-                      title={isMuted || volume === 0 ? "Bật tiếng (M)" : "Tắt tiếng (M)"}
-                      className="p-1 rounded-full text-white/80 hover:text-white transition-colors"
-                    >
-                      {isMuted || volume === 0 ? (
-                        <VolumeX className="w-4 h-4 text-rose-400" />
-                      ) : volume < 0.5 ? (
-                        <Volume1 className="w-4 h-4 text-white" />
-                      ) : (
-                        <Volume2 className="w-4 h-4 text-white" />
-                      )}
-                    </button>
-                    {/* Thanh slider âm lượng mở rộng khi hover */}
-                    <div className="flex items-center gap-1.5 w-0 opacity-0 group-hover/vol:w-24 group-hover/vol:opacity-100 transition-all duration-300 overflow-hidden px-0 group-hover/vol:px-1">
-                      <input
-                        type="range"
-                        min="0"
-                        max="1"
-                        step="0.05"
-                        value={isMuted ? 0 : volume}
-                        onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                        className="w-16 h-1 bg-white/30 accent-brand rounded-full appearance-none cursor-pointer"
-                        title={`Âm lượng: ${Math.round((isMuted ? 0 : volume) * 100)}% (↑ / ↓)`}
-                      />
-                      <span className="text-[10px] font-mono text-white/70 select-none">
-                        {Math.round((isMuted ? 0 : volume) * 100)}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Bộ đếm thời gian */}
-                  <div className="text-[11px] font-mono text-white/80 ml-1.5">
-                    <span className="text-white font-bold">{formatTime(currentTime)}</span>
-                    <span className="text-white/40"> / {formatTime(duration)}</span>
-                  </div>
-                </div>
-
-                {/* Cụm nút Tốc độ phát (Speed), Hướng dẫn phím tắt & Toàn màn hình */}
-                <div className="flex items-center gap-1.5 sm:gap-2 relative">
-                  
-                  {/* Menu Tốc độ phát (0.25x -> 2.0x) */}
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setShowSpeedMenu(!showSpeedMenu)}
-                      title="Tốc độ phát (< hoặc >)"
-                      className="px-2 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-white font-mono text-xs flex items-center gap-1.5 transition-colors border border-white/10"
-                    >
-                      <Gauge className="w-3.5 h-3.5 text-brand" />
-                      <span>{playbackRate}x</span>
-                    </button>
-
-                    {showSpeedMenu && (
-                      <div className="absolute bottom-9 right-0 bg-[#0f172a] border border-white/20 rounded-2xl p-1.5 shadow-2xl backdrop-blur-xl z-50 flex flex-col gap-1 w-24">
-                        <div className="text-[10px] text-white/40 font-bold px-2 py-0.5 uppercase">Tốc độ</div>
-                        {[0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((rate) => (
-                          <button
-                            key={rate}
-                            type="button"
-                            onClick={() => handleChangeSpeed(rate)}
-                            className={`px-2 py-1 rounded-lg text-xs font-mono text-left transition-colors flex items-center justify-between ${
-                              playbackRate === rate
-                                ? 'bg-brand text-white font-bold'
-                                : 'text-white/70 hover:bg-white/10 hover:text-white'
-                            }`}
-                          >
-                            <span>{rate}x</span>
-                            {playbackRate === rate && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Nút hiển thị bảng hướng dẫn phím tắt */}
-                  <button
-                    type="button"
-                    onClick={() => setShowShortcutsModal(true)}
-                    title="Bảng phím tắt điều khiển (?)"
-                    className="p-1.5 rounded-full hover:bg-white/15 text-white/80 hover:text-white transition-colors"
-                  >
-                    <Keyboard className="w-4 h-4" />
-                  </button>
-
-                  {/* Toàn màn hình Fullscreen */}
-                  <button
-                    type="button"
-                    onClick={handleToggleFullscreen}
-                    title="Toàn màn hình (F)"
-                    className="p-1.5 rounded-full hover:bg-white/15 text-white/80 hover:text-white transition-colors"
-                  >
-                    <Maximize className="w-4 h-4" />
-                  </button>
-
-                </div>
-
-              </div>
-
-            </div>
+            <VideoControlBar
+              isPlaying={isPlaying}
+              isControlsVisible={isControlsVisible}
+              currentTime={currentTime}
+              duration={duration}
+              volume={volume}
+              isMuted={isMuted}
+              playbackRate={playbackRate}
+              showSpeedMenu={showSpeedMenu}
+              setShowSpeedMenu={setShowSpeedMenu}
+              togglePlay={togglePlay}
+              toggleMute={toggleMute}
+              handleSkip={handleSkip}
+              handleJumpStroke={handleJumpStroke}
+              handleSliderChange={handleSliderChange}
+              handleVolumeChange={handleVolumeChange}
+              handleChangeSpeed={handleChangeSpeed}
+              handleToggleFullscreen={handleToggleFullscreen}
+              onShowShortcuts={() => setShowShortcutsModal(true)}
+              view={timelineView}
+              segmentToggle={segment ? { showingWholeVideo, onToggle: () => setShowingWholeVideo(v => !v) } : undefined}
+            />
           </div>
 
-          {/* 2. Interactive AI Timeline Bar Component */}
-          <div className="rounded-3xl bg-[#0b1220]/80 border border-white/10 p-5 backdrop-blur-xl shadow-xl space-y-3">
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <div className="flex items-center gap-2 text-white">
-                <Clock className="w-4 h-4 text-brand" />
-                <span>AI TIMELINE CÚ ĐÁNH ({filteredEvents.length} SỰ KIỆN)</span>
+          {/* Diễn biến trận: mỗi pha cầu tô theo người thắng điểm, chấm trắng là cú đánh */}
+          <section className="rounded-xl bg-sheet border border-ink/10 p-5 space-y-3" aria-labelledby="match-flow-title">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="match-flow-title" className="text-base font-semibold text-ink">Diễn biến trận</h2>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/70">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-sm bg-pa" />
+                  {upperName} thắng điểm
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-sm bg-pb" />
+                  {lowerName} thắng điểm
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-ink/60" />
+                  cú đánh
+                </span>
               </div>
-              <span className="text-white/40 text-[11px]">
-                Nhấp vào điểm ghim tròn để nhảy video đến đúng cú đánh
-              </span>
             </div>
 
-            {/* Markers Bar */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc cú đánh">
+              <span className="text-xs text-ink/70 mr-1">Chỉ hiện cú</span>
+              {['ALL', 'SMASH', 'DROP', 'CLEAR', 'NET_SHOT', 'SERVE'].map((stroke) => (
+                <button
+                  key={stroke}
+                  type="button"
+                  onClick={() => setFilterStroke(stroke)}
+                  aria-pressed={filterStroke === stroke}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                    filterStroke === stroke
+                      ? 'bg-pitch text-white'
+                      : 'text-ink/70 border border-ink/15 hover:border-pitch/50 hover:text-ink'
+                  }`}
+                >
+                  {stroke === 'ALL' ? 'Tất cả' : strokeLabel(stroke)}
+                </button>
+              ))}
+            </div>
+
             <TimelineMarkers
-              events={filteredEvents}
+              events={sides.timelineEvents}
               durationSeconds={duration || 60}
+              view={timelineView}
               currentTimeSeconds={currentTime}
               currentEvent={selectedEvent}
-              onSeekToEvent={handleSeekToEvent}
+              onSeekToEvent={(e) => handleSeekToEvent(events.find(x => x.id === e.id) ?? e)}
+              rallies={sides.ralliesFromStart}
+              upperName={upperName}
+              lowerName={lowerName}
+              onSelectRally={handlePlayRally}
+              analyzedRanges={liveRanges}
             />
 
-            {/* Stroke Legend Bar */}
-            <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-white/10 text-[11px] text-white/60">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                <span>Smash / Vồ lưới</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
-                <span>Drop / Bỏ nhỏ</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                <span>Clear / Phông sâu</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                <span>Drive / Tạt cầu</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-purple-400" />
-                <span>Serve / Giao cầu</span>
-              </div>
-            </div>
-          </div>
-
-          {/* 3. THẺ CHI TIẾT CÚ ĐÁNH & CẢNH BÁO ĐỘ TIN CẬY THẤP (VS-10) */}
-          <StrokeDetailCard
-            event={selectedEvent}
-            playerAName={match.playerAName}
-            playerBName={match.playerBName}
-            upperPlayer={match.upperPlayer}
-            onSeek={(t) => {
-              if (videoRef.current) {
-                videoRef.current.currentTime = t;
-                setCurrentTime(t);
-                if (!isPlaying) {
-                  videoRef.current.play();
-                  setIsPlaying(true);
-                }
-              }
-            }}
-            onPlaySlow={handlePlaySlow}
-          />
-
-          {/* 4. SÂN 2D NẰM NGANG (HORIZONTAL 2D RADAR COURT) */}
-          <div>
-            <Court2DViewer
-              currentEvent={selectedEvent}
-              playerAName={match.playerAName}
-              playerBName={match.playerBName}
-              upperPlayer={match.upperPlayer}
-            />
-          </div>
-
+            {isAnalysisLive && (
+              <p className="text-xs text-ink/70 flex flex-wrap items-center gap-x-2" role="status" aria-live="polite">
+                <span className="w-2 h-2 rounded-full bg-pitch frontier-glow" />
+                {analysisLive?.status === 'QUEUED'
+                  ? 'AI đang chờ máy phân tích.'
+                  : `AI đã phân tích ${formatClock(coveredSeconds(liveRanges ?? []))} trên ${formatClock(
+                      analysisLive?.videoDurationSeconds ?? duration
+                    )}. Tua tới đoạn nào, AI phân tích đoạn đó trước.`}
+              </p>
+            )}
+          </section>
         </div>
 
-        {/* CỘT PHẢI (4 cols): DANH SÁCH CÚ ĐÁNH DỌC (VERTICAL STROKES LIST) */}
+        {/* CỘT PHẢI (4 cols): pha cầu, điểm mất, cú đánh, lối chơi, sân */}
         <div className="lg:col-span-4 space-y-4">
-          <div className="rounded-3xl bg-[#0b1220]/80 border border-white/10 p-5 backdrop-blur-xl shadow-2xl flex flex-col h-[980px]">
-            {/* Header Tabs chuyển đổi giữa Cú đánh, Pha cầu & Thống kê (VS-11, VS-12) */}
-            <div className="flex items-center gap-1.5 p-1 bg-white/5 rounded-2xl border border-white/10 mb-3">
-              <button
-                type="button"
-                onClick={() => setActiveTab('STROKES')}
-                className={`flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                  activeTab === 'STROKES'
-                    ? 'bg-brand text-white shadow-glow-blue'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span className="truncate">Cú đánh ({filteredEvents.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('RALLIES')}
-                className={`flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                  activeTab === 'RALLIES'
-                    ? 'bg-brand text-white shadow-glow-blue'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                <span className="truncate">Pha cầu ({rallies.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('STATISTICS')}
-                className={`flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                  activeTab === 'STATISTICS'
-                    ? 'bg-brand text-white shadow-glow-blue'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5 text-cyan-400" />
-                <span className="truncate">Thống kê</span>
-              </button>
-            </div>
+          <div className="rounded-xl bg-sheet border border-ink/10 p-5 flex flex-col h-[700px]">
+            <ReplaySideTabs
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              ralliesCount={rallies.filter(isShownRally).length}
+              strokesCount={filteredEvents.length}
+            />
 
             {activeTab === 'STROKES' && (
-              <>
-                {/* Thanh tiện ích Tự động cuộn theo video */}
-                <div className="flex items-center justify-between pb-2 px-1 text-xs text-white/60">
-                  <span className="text-[11px] text-white/50">
-                    {filteredEvents.length} cú đánh đã nhận diện
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextState = !autoScrollStrokes;
-                      setAutoScrollStrokes(nextState);
-                      showOsd(nextState ? 'Bật tự cuộn theo cú đánh' : 'Tắt tự cuộn theo cú đánh');
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-all ${
-                      autoScrollStrokes
-                        ? 'bg-brand/20 text-brand border border-brand/40 shadow-glow-blue'
-                        : 'bg-white/5 text-white/40 hover:text-white/70 border border-white/10'
-                    }`}
-                    title={autoScrollStrokes ? 'Đang tự động cuộn danh sách theo cú đánh đang phát' : 'Nhấp để bật tự động cuộn'}
-                  >
-                    <span className={`w-1.5 h-1.5 rounded-full ${autoScrollStrokes ? 'bg-brand animate-ping' : 'bg-white/30'}`} />
-                    <span>{autoScrollStrokes ? 'Tự cuộn: BẬT' : 'Tự cuộn: TẮT'}</span>
-                  </button>
-                </div>
-
-                {/* List cuộn dọc các cú đánh */}
-                <div 
-                  ref={strokesContainerRef}
-                  className="flex-1 overflow-y-auto space-y-2 pr-1.5 scrollbar-thin"
-                >
-                  {filteredEvents.map((evt) => {
-                    const isActive = selectedEvent?.id === evt.id;
-                    const isLowConf = evt.confidence < 0.60;
-                    const badgeClass = getStrokeBadgeClass(evt.stroke);
-
-                    return (
-                      <div
-                        key={evt.id}
-                        id={`stroke-item-${evt.id}`}
-                        onClick={() => handleSeekToEvent(evt)}
-                        className={`p-3 rounded-2xl border transition-all duration-200 cursor-pointer flex items-center justify-between ${
-                          isActive
-                            ? 'bg-brand/25 border-brand shadow-glow-blue ring-2 ring-brand/50 scale-[1.01]'
-                            : isLowConf
-                            ? 'bg-amber-500/5 border-amber-500/25 hover:bg-amber-500/10'
-                            : 'bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          {/* Số thứ tự & Indicator phát */}
-                          <div
-                            className={`w-7 h-7 rounded-xl flex items-center justify-center font-mono text-xs font-bold shrink-0 transition-transform ${
-                              isActive 
-                                ? 'bg-brand text-white shadow-glow-blue scale-105' 
-                                : isLowConf
-                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                                : 'bg-white/10 text-white/60'
-                            }`}
-                          >
-                            {isActive ? (
-                              <Play className="w-3.5 h-3.5 fill-current animate-pulse text-white" />
-                            ) : (
-                              `#${evt.eventOrder}`
-                            )}
-                          </div>
-
-                          {/* Thông tin cú đánh */}
-                          <div className="space-y-0.5">
-                            <div className="flex items-center gap-2">
-                              <span className={`px-2 py-0.5 rounded-lg text-xs font-bold border ${badgeClass}`}>
-                                {evt.stroke}
-                              </span>
-                              <span className="text-[11px] text-white/50">{evt.strokeSide}</span>
-                            </div>
-                            <div className="text-[11px] text-white/70 flex items-center gap-1.5">
-                              <span className={`w-1.5 h-1.5 rounded-full ${evt.playerSide === 'UPPER' ? 'bg-blue-400' : 'bg-amber-400'}`} />
-                              <span className="font-semibold">{evt.playerSide === 'UPPER' ? match.playerAName : match.playerBName}</span>
-                              <span className="text-white/30">•</span>
-                              <span className="font-mono text-white/50">{evt.timeSeconds.toFixed(1)}s</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Vận tốc & Tương tác */}
-                        <div className="text-right flex items-center gap-2">
-                          <div className="hidden sm:block">
-                            <div className="text-[10px] text-amber-300 font-mono font-bold flex items-center gap-0.5 justify-end">
-                              <Zap className="w-3 h-3 text-amber-400" />
-                              <span>{evt.averageShuttleSpeedImagePerSecond ? `${evt.averageShuttleSpeedImagePerSecond.toFixed(0)}` : 'N/A'}</span>
-                            </div>
-                            {isLowConf ? (
-                              <div 
-                                title="Độ tin cậy AI thấp (< 60%)" 
-                                className="text-[10px] text-amber-300 font-mono font-bold flex items-center gap-0.5 justify-end bg-amber-500/20 px-1.5 py-0.2 rounded border border-amber-500/40"
-                              >
-                                <AlertTriangle className="w-2.5 h-2.5 text-amber-400 animate-pulse" />
-                                <span>{(evt.confidence * 100).toFixed(0)}%</span>
-                              </div>
-                            ) : (
-                              <div className="text-[10px] text-emerald-400 font-mono">
-                                {(evt.confidence * 100).toFixed(0)}%
-                              </div>
-                            )}
-                          </div>
-                          <ChevronRight className={`w-4 h-4 transition-transform ${isActive ? 'text-brand translate-x-0.5' : 'text-white/30'}`} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
+              <StrokeList
+                filteredEvents={filteredEvents}
+                selectedEvent={selectedEvent}
+                handleSeekToEvent={handleSeekToEvent}
+                strokesContainerRef={strokesContainerRef}
+                autoScrollStrokes={autoScrollStrokes}
+                onToggleAutoScroll={() => {
+                  setAutoScrollStrokes(!autoScrollStrokes);
+                  showOsd(!autoScrollStrokes ? 'Bật tự cuộn theo cú đánh' : 'Tắt tự cuộn theo cú đánh');
+                }}
+                hitByStartingUpper={sides.hitByStartingUpper}
+                upperName={upperName}
+                lowerName={lowerName}
+              />
             )}
 
             {activeTab === 'RALLIES' && (
-              /* VS-11: Rallies Explorer */
               <RalliesExplorer
-                rallies={rallies}
+                rallies={sides.ralliesFromStart}
                 currentTimeSeconds={currentTime}
                 selectedRallyId={selectedRally?.id}
                 playerAName={match.playerAName}
                 playerBName={match.playerBName}
                 upperPlayer={match.upperPlayer}
                 onPlayRally={handlePlayRally}
+                tacticRallies={statistics?.structuredTactics?.rallies}
+                onPlayPlaylist={handlePlayPlaylist}
               />
             )}
 
-            {activeTab === 'STATISTICS' && (
-              /* VS-12: Statistics Dashboard */
-              <div className="flex-1 overflow-y-auto pr-1 scrollbar-thin">
+            {activeTab === 'POINTS' && (
+              <div className="relative flex-1 overflow-y-auto pr-1 scrollbar-thin">
+                <PointLossInsights
+                  rallies={sides.playerRallies}
+                  events={sides.playerEvents}
+                  playerAName={match.playerAName}
+                  playerBName={match.playerBName}
+                  upperPlayer={match.upperPlayer}
+                  onPlayPlaylist={handlePlayPlaylist}
+                  matchId={id ? Number(id) : undefined}
+                />
+              </div>
+            )}
+
+            {activeTab === 'TACTICS' && (
+              /* Chiến thuật cạnh video: bấm là tua, không phải cuộn trang */
+              <div className="relative flex-1 overflow-y-auto pr-1 scrollbar-thin">
                 {statistics ? (
-                  <StatisticsDashboard 
-                    stats={statistics} 
+                  <TacticsBreakdown
+                    tactics={statistics.structuredTactics}
                     playerAName={match.playerAName}
                     playerBName={match.playerBName}
+                    upperPlayer={match.upperPlayer}
                     compact={true}
+                    onSeekTime={handleSeekToTime}
                   />
                 ) : (
-                  <div className="flex flex-col items-center justify-center h-64 text-center text-white/50 space-y-3">
-                    <BarChart3 className="w-10 h-10 text-white/20 animate-pulse" />
-                    <p className="text-xs">Đang tải dữ liệu thống kê chuyên sâu...</p>
+                  <div className="flex flex-col items-center justify-center h-64 text-center text-ink/70 space-y-3">
+                    <BarChart3 className="w-10 h-10 text-ink/30" />
+                    <p className="text-xs">Đang tải dữ liệu thống kê chuyên sâu…</p>
                   </div>
                 )}
               </div>
             )}
 
+            {activeTab === 'COURT' && (
+              /* Cú đang phát: ai đứng đâu, cầu rơi vào ô nào */
+              <div className="relative flex-1 overflow-y-auto pr-1 scrollbar-thin space-y-3">
+                <Court2DViewer
+                  currentEvent={selectedEvent}
+                  playerAName={match.playerAName}
+                  playerBName={match.playerBName}
+                  upperPlayer={sides.liveUpperPlayer}
+                  compact
+                />
+                <StrokeDetailCard
+                  event={selectedEvent}
+                  playerAName={match.playerAName}
+                  playerBName={match.playerBName}
+                  upperPlayer={sides.liveUpperPlayer}
+                  onSeek={(t) => jumpTo(t)}
+                  onPlaySlow={handlePlaySlow}
+                />
+              </div>
+            )}
+
             {/* Footer tóm tắt */}
-            <div className="border-t border-white/10 pt-3 mt-3 flex items-center justify-between text-[11px] text-white/50">
+            <div className="border-t border-ink/10 pt-3 mt-3 flex items-center justify-between text-[11px] text-ink/70">
               <span className="flex items-center gap-1">
-                <Eye className="w-3.5 h-3.5 text-brand" />
+                <Eye className="w-3.5 h-3.5 text-pitch" />
                 <span>
                   {activeTab === 'STROKES'
                     ? 'Nhấp chọn để tua trực tiếp cú đánh'
                     : activeTab === 'RALLIES'
                     ? 'Nhấp chọn để phát trọn vẹn pha cầu'
-                    : 'Số liệu tổng hợp & phân tích CoachAI+ 2.0'}
+                    : activeTab === 'COURT'
+                    ? 'Sơ đồ đi theo cú đang phát trên video'
+                    : 'Nhấp ▶ để xem lại đoạn chiến thuật'}
                 </span>
               </span>
-              <Target className="w-3.5 h-3.5 text-emerald-400" />
+              <Target className="w-3.5 h-3.5 text-emerald-700" />
             </div>
           </div>
         </div>
-
       </div>
 
-      {/* KHU VỰC PHÂN TÍCH & THỐNG KÊ CHUYÊN SÂU TOÀN MÀN HÌNH (FULL-WIDTH ANALYTICS DASHBOARD) */}
-      {statistics && (
-        <section className="rounded-3xl bg-[#0b1220]/85 border border-white/10 p-6 sm:p-8 backdrop-blur-xl shadow-2xl space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
-            <div>
-              <h2 className="text-lg sm:text-xl font-black text-white flex items-center gap-2.5">
-                <BarChart3 className="w-5 h-5 text-cyan-400" />
-                <span>Báo Cáo Thống Kê & Biểu Đồ Phân Tích Chuyên Sâu Trận Đấu</span>
-              </h2>
-              <p className="text-xs text-white/50 mt-0.5">
-                Tổng hợp biểu đồ tròn, biểu đồ cột tần suất, biểu đồ radar 5 trục chiến thuật và bảng định lượng cú đánh giữa {match.playerAName} và {match.playerBName}
-              </p>
-            </div>
-            <span className="px-3 py-1 rounded-full bg-brand/15 border border-brand/30 text-sky-300 text-xs font-bold self-start sm:self-auto">
-              CoachAI+ 2.0 Analytics
-            </span>
-          </div>
+      {/* PHÂN TÍCH CẢ TRẬN: một khối, ba tab; bấm "Xem" ở đâu cũng tua video phía trên */}
+      <MatchAnalysisSection
+        match={match}
+        playerRallies={sides.playerRallies}
+        playerEvents={sides.playerEvents}
+        playerStatistics={sides.playerStatistics}
+        currentTime={currentTime}
+        handlePlayRally={handlePlayRally}
+        handlePlayPlaylist={handlePlayPlaylist}
+        handleSeekToTime={handleSeekToTime}
+        segmentText={segment ? segmentLabel(segment.start, segment.end) : null}
+      />
 
-          <StatisticsDashboard
-            stats={statistics}
-            playerAName={match.playerAName}
-            playerBName={match.playerBName}
-            compact={false}
-          />
-        </section>
-      )}
-
-      {/* MODAL HƯỚNG DẪN PHÍM TẮT ĐIỀU KHIỂN (KEYBOARD SHORTCUTS GUIDE) */}
-      {showShortcutsModal && (
-        <div 
-          onClick={() => setShowShortcutsModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
-        >
-          <div 
-            onClick={(e) => e.stopPropagation()}
-            className="bg-[#0f172a] border border-white/20 rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div className="flex items-center gap-2.5 text-white">
-                <div className="w-9 h-9 rounded-xl bg-brand/20 border border-brand/40 flex items-center justify-center text-brand">
-                  <Keyboard className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold">Phím Tắt Điều Khiển Video</h3>
-                  <p className="text-[11px] text-white/50">Thao tác nhanh trên bàn phím khi xem trận đấu</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowShortcutsModal(false)}
-                className="p-1.5 rounded-full hover:bg-white/10 text-white/60 hover:text-white transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Phát / Tạm dừng</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">Space / K</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Tua lùi 5s</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">← / J</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Tua tới 5s</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">→ / L</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Tăng âm lượng</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">↑</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Giảm âm lượng</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">↓</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Tắt / Bật tiếng</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">M</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Cú đánh trước đó</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">[</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Cú đánh kế tiếp</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">]</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Toàn màn hình</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">F</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                <span className="text-white/70">Đổi tốc độ phát</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">&lt; / &gt;</kbd>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between col-span-2">
-                <span className="text-white/70">Mở bảng hướng dẫn này</span>
-                <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/20 font-mono text-[11px] text-brand font-bold">?</kbd>
-              </div>
-            </div>
-
-            <div className="border-t border-white/10 pt-3 flex items-center justify-between text-[11px] text-white/50">
-              <span>Bấm phím <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-white">Esc</kbd> để đóng</span>
-              <button
-                onClick={() => setShowShortcutsModal(false)}
-                className="px-4 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-semibold transition-colors"
-              >
-                Đã hiểu
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Guest 5-Minute Preview Limit Modal */}
-      {showGuestLimitModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-gradient-to-b from-[#14233c] to-[#0d1627] border border-white/20 rounded-3xl p-6 sm:p-7 shadow-2xl text-white space-y-6 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 mx-auto flex items-center justify-center">
-              <Clock className="w-8 h-8" />
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="font-heading text-xl font-bold text-white">Hết Thời Lượng Xem Thử</h3>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Khách vãng lai được xem trước tối đa <strong>5 phút (300 giây)</strong> trận đấu công khai. Vui lòng đăng nhập hoặc đăng ký tài khoản để tiếp tục xem toàn bộ video và trải nghiệm telemetry phân tích không giới hạn.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-              <Link
-                to="/login"
-                className="w-full py-3 rounded-full bg-brand hover:bg-brand-hover text-white text-xs font-bold transition-all shadow-glow-blue flex items-center justify-center gap-2"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>Đăng nhập ngay</span>
-              </Link>
-              <Link
-                to="/register"
-                className="w-full py-3 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-semibold transition-colors border border-white/15 flex items-center justify-center gap-2"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>Tạo tài khoản</span>
-              </Link>
-            </div>
-
-            <button
-              onClick={() => setShowGuestLimitModal(false)}
-              className="text-xs text-white/40 hover:text-white transition-colors"
-            >
-              Đóng thông báo
-            </button>
-          </div>
-        </div>
-      )}
+      {showShortcutsModal && <ShortcutsModal onClose={() => setShowShortcutsModal(false)} />}
+      {showGuestLimitModal && <GuestLimitModal onClose={() => setShowGuestLimitModal(false)} />}
     </div>
   );
 };

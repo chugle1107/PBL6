@@ -1,7 +1,8 @@
 services:
   # 1. Cơ sở dữ liệu quan hệ PostgreSQL 15
   postgres:
-    image: postgres:15-alpine
+    # Postgres 15 with the pgvector extension, used by the AI Coach knowledge search (Flyway V13).
+    image: pgvector/pgvector:pg15
     container_name: badminton_postgres
     restart: unless-stopped
     environment:
@@ -67,15 +68,17 @@ services:
       minio:
         condition: service_started
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-badminton_db}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-badminton_user}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-badminton_password}
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/badminton_db}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-${POSTGRES_USER:-badminton_user}}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-${POSTGRES_PASSWORD:-badminton_password}}
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-guest}
       S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9000}
+      # The browser cannot resolve minio:9000, so signed links use the published port.
+      S3_PRESIGN_ENDPOINT: ${S3_PRESIGN_ENDPOINT:-http://localhost:9000}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
       S3_REGION: ${S3_REGION:-ap-southeast-1}
@@ -88,8 +91,15 @@ services:
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       MAIL_SSL_TRUST: ${MAIL_SSL_TRUST:-}
       APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost:5173}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
 
   # 5. Frontend Client (React 18 + Nginx)
   frontend:
@@ -101,30 +111,71 @@ services:
     container_name: badminton_frontend
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "5173:80"
 
   # 6. Skeleton AI Worker (Python Consumer)
   ai-worker:
     build:
-      context: ./ai-worker
+      context: ./backend/integrations/ai-worker
       dockerfile: Dockerfile
     container_name: badminton_ai_worker
     restart: unless-stopped
     depends_on:
       rabbitmq:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
     environment:
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+      AMQP_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
       RABBITMQ_QUEUE: badminton.ai.queue
+      AI_CLASSIFIER_ROOT: /opt/AI_Classifier
+      DB_HOST: ${DB_HOST:-postgres}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-${POSTGRES_DB:-badminton_db}}
+      DB_USER: ${DB_USER:-${POSTGRES_USER:-badminton_user}}
+      DB_PASS: ${DB_PASS:-${POSTGRES_PASSWORD:-badminton_password}}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${MINIO_ROOT_USER:-minioadmin}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-minioadmin}}
+      S3_BUCKET: ${S3_BUCKET_VIDEOS:-badminton-videos}
+      S3_REGION: ${S3_REGION:-ap-southeast-1}
+    volumes:
+      - ./AI_Classifier:/opt/AI_Classifier:ro
+
+  # 7. Media Worker: renders highlight reels with ffmpeg (CPU only)
+  media-worker:
+    build:
+      context: ./backend/integrations/media-worker
+      dockerfile: Dockerfile
+    container_name: badminton_media_worker
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    environment:
+      AMQP_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
+      MEDIA_QUEUE: badminton.media.queue
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-badminton_db}
+      DB_USER: ${POSTGRES_USER:-badminton_user}
+      DB_PASS: ${POSTGRES_PASSWORD:-badminton_password}
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      S3_BUCKET: ${S3_BUCKET_VIDEOS:-badminton-videos}
+      S3_REGION: ap-southeast-1
 
 volumes:
   postgres_data:
   minio_data:
   rabbitmq_data:
-  mc_home:
-
