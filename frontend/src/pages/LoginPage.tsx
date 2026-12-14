@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Lock, Mail, AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import apiClient from '../api/client';
+import { GoogleSignInButton } from '../components/auth/GoogleSignInButton';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -164,6 +165,10 @@ export const LoginPage: React.FC = () => {
             </button>
           </div>
         </form>
+
+        <div className="mt-5">
+          <GoogleSignInButton onError={setError} />
+        </div>
 
         <div className="mt-8 pt-6 border-t border-white/10 text-center">
           <p className="text-sm text-white/50">

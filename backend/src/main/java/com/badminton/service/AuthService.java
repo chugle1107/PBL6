@@ -34,6 +34,8 @@ public class AuthService {
     private final com.badminton.repository.PasswordResetRepository passwordResetRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final EmailService emailService;
+    private final GoogleTokenVerifier googleTokenVerifier;
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
@@ -107,10 +109,48 @@ public class AuthService {
             );
         }
 
-        // 4. Sinh Access Token (15 phút)
+        return issueTokens(user);
+    }
+
+    @Transactional
+    public AuthResponse loginWithGoogle(com.badminton.dto.auth.GoogleLoginRequest request) {
+        GoogleTokenVerifier.GoogleProfile profile = googleTokenVerifier.verify(request.getIdToken().trim());
+
+        User user = userRepository.findByEmail(profile.email()).orElseGet(() -> {
+            // Tài khoản mới: mật khẩu là chuỗi ngẫu nhiên không ai biết (cột password_hash NOT NULL)
+            String randomPassword = java.util.UUID.randomUUID().toString();
+            String fullName = profile.name() != null && !profile.name().isBlank()
+                    ? profile.name().trim()
+                    : profile.email().substring(0, profile.email().indexOf('@'));
+            User created = userRepository.save(User.builder()
+                    .email(profile.email())
+                    .passwordHash(passwordEncoder.encode(randomPassword))
+                    .fullName(fullName)
+                    .avatarUrl(profile.picture())
+                    .role("ROLE_USER")
+                    .status("ACTIVE")
+                    .build());
+            log.info("Tạo tài khoản mới từ Google: id={}, email={}", created.getId(), created.getEmail());
+            return created;
+        });
+
+        if ("LOCKED".equalsIgnoreCase(user.getStatus())) {
+            log.warn("Đăng nhập Google thất bại: Tài khoản {} đã bị khóa", user.getEmail());
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    ErrorType.SYSTEM,
+                    "AUTH_ACCOUNT_LOCKED",
+                    "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên."
+            );
+        }
+        return issueTokens(user);
+    }
+
+    private AuthResponse issueTokens(User user) {
+        // Sinh Access Token
         String accessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail(), user.getRole());
 
-        // 5. Sinh Refresh Token (7 ngày) và lưu hash vào cơ sở dữ liệu
+        // Sinh Refresh Token (7 ngày) và lưu hash vào cơ sở dữ liệu
         String rawRefreshToken = jwtTokenProvider.generateRefreshToken();
         String hashedRefreshToken = hashToken(rawRefreshToken);
 
@@ -266,12 +306,16 @@ public class AuthService {
                 .build();
         passwordResetRepository.save(passwordReset);
 
-        // Mô phỏng gửi email (In link Magic Reset ra log server)
-        String resetLink = "http://localhost:5173/reset-password?token=" + rawToken;
-        log.info("==========================================================================");
-        log.info("MAGIC RESET PASSWORD LINK (User: {}): {}", email, resetLink);
-        log.info("Token: {}", rawToken);
-        log.info("==========================================================================");
+        // Gửi email chứa link đặt lại mật khẩu sau khi transaction commit (token đã có trong DB)
+        String resetLink = emailService.buildResetLink(rawToken);
+        String recipientName = user.getFullName();
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        emailService.sendPasswordResetEmail(email, recipientName, resetLink);
+                    }
+                });
 
         return com.badminton.common.dto.MessageResponse.builder()
                 .message("Yêu cầu đặt lại mật khẩu đã được tiếp nhận. Vui lòng kiểm tra email của bạn.")

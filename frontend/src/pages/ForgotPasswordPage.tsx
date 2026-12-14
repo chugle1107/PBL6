@@ -18,8 +18,11 @@ export const ForgotPasswordPage: React.FC = () => {
       await apiClient.post('/auth/forgot-password', { email });
       setSuccess(true);
     } catch (err: any) {
-      const serverMsg = err.response?.data?.message;
-      setError(serverMsg || 'Không thể gửi yêu cầu đặt lại mật khẩu. Vui lòng kiểm tra lại email.');
+      if (err.response?.status === 404) {
+        setError('Gmail chưa tồn tại.');
+      } else {
+        setError(err.response?.data?.message || 'Không thể gửi yêu cầu. Vui lòng thử lại.');
+      }
     } finally {
       setLoading(false);
     }
@@ -96,9 +99,9 @@ export const ForgotPasswordPage: React.FC = () => {
               <div className="w-12 h-12 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 mb-3">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-white mb-1">Đã gửi yêu cầu thành công</h3>
-              <p className="text-xs text-emerald-200/90 leading-relaxed">
-                Nếu email <span className="font-semibold text-white">{email}</span> tồn tại trong hệ thống, bạn sẽ nhận được một liên kết đặt lại mật khẩu. Vui lòng kiểm tra hộp thư (hoặc log server đối với môi trường dev).
+              <h3 className="text-base font-bold text-white mb-1">Đã gửi về Gmail</h3>
+              <p className="text-sm text-emerald-200/90">
+                Vui lòng mở Gmail ra kiểm tra.
               </p>
             </div>
 

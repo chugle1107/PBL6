@@ -53,3 +53,50 @@ minio_data/
 postgres_data/
 rabbitmq_data/
 
+
+# Secrets & credentials (Google OAuth JSON, khóa, chứng chỉ)
+client_secret*.json
+*client_secret*.json
+credentials.json
+service-account*.json
+*.pem
+*.key
+*.p12
+*.jks
+
+# Env phụ khác (vẫn giữ .env.example)
+.env.*
+!.env.example
+
+# Frontend - cache & kết quả build/test
+frontend/.vite/
+frontend/*.tsbuildinfo
+frontend/coverage/
+frontend/.eslintcache
+
+# Backend - kết quả test & file IDE Java
+backend/.mvn/timing.properties
+backend/.settings/
+backend/.classpath
+backend/.project
+backend/.factorypath
+backend/HELP.md
+
+# AI Worker - Python
+ai-worker/.mypy_cache/
+ai-worker/.ruff_cache/
+*.egg-info/
+
+# Video/dữ liệu lớn dùng thử cục bộ (video thật nên lưu ở MinIO/S3)
+*.mp4
+*.mov
+*.avi
+*.mkv
+!frontend/public/**/*.mp4
+uploads/
+
+# Claude Code & file tạm
+.claude/
+*.bak
+*.tmp
+*.swp
