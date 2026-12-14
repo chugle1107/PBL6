@@ -170,6 +170,49 @@ class HighlightSelectorTest {
     }
 
     @Test
+    void aGuessedPointTheScoreboardDidNotShowMovesToTheConfirmedRally() {
+        // Match 308, rallies 1-3: upper won 1-0 (read), lower "won" rally 2 by a guess (1-1), then the
+        // scoreboard read 1-1 after rally 3 as well: only one of rallies 2 and 3 was a point.
+        List<RallyFacts> rallies = List.of(
+                new RallyFacts(1, 1, 10, 14, 4, "UPPER", 1, 0, null, null, true, "ocr_confirmed_upper"),
+                new RallyFacts(2, 2, 30, 40, 8, "LOWER", 1, 1, null, null, true, "winner_net_shot"),
+                new RallyFacts(3, 3, 45, 50, 5, "LOWER", 1, 1, null, null, true, "ocr_confirmed_lower"));
+
+        Map<Long, HighlightSelector.GameContext> games = HighlightSelector.trackGames(rallies, true);
+
+        assertThat(games.get(2L).winnerUncertain()).isTrue();
+        assertThat(games.get(2L).aWon() || games.get(2L).bWon()).isFalse();
+        assertThat(games.get(2L).bAfter()).isZero();
+        assertThat(games.get(3L).bWon()).isTrue();
+        assertThat(games.get(3L).bBefore()).isZero();
+        assertThat(games.get(3L).bAfter()).isEqualTo(1);
+    }
+
+    @Test
+    void aSecondWinnerWithoutAScoreChangeIsNotCounted() {
+        List<RallyFacts> rallies = List.of(
+                new RallyFacts(1, 1, 10, 14, 4, "LOWER", 0, 1, null, null, true, "ocr_confirmed_lower"),
+                new RallyFacts(2, 2, 30, 40, 8, "LOWER", 0, 1, null, null, true, "winner_net_shot"));
+
+        Map<Long, HighlightSelector.GameContext> games = HighlightSelector.trackGames(rallies, true);
+
+        assertThat(games.get(1L).bWon()).isTrue();
+        assertThat(games.get(2L).winnerUncertain()).isTrue();
+        assertThat(games.get(2L).bBefore()).isEqualTo(1);
+        assertThat(games.get(2L).bAfter()).isEqualTo(1);
+    }
+
+    @Test
+    void aSegmentLengthShorterThanTheRallyTimesDoesNotCutTheClip() {
+        // Segment 9:30-11:30: the analysis reports 120 s, but the rally is at 582-585 s on the video clock.
+        Candidate c = HighlightSelector.rank(List.of(new RallyFacts(1, 1, 582.37, 584.53, 4, "UPPER", 1, 0, null, null, true)),
+                120.0, true).get(0);
+
+        assertThat(c.clipEnd()).isGreaterThan(c.clipStart());
+        assertThat(c.clipDuration()).isPositive();
+    }
+
+    @Test
     void defaultCutStaysUnderTargetAndIsInMatchOrder() {
         List<RallyFacts> rallies = new ArrayList<>();
         for (int i = 1; i <= 40; i++) {

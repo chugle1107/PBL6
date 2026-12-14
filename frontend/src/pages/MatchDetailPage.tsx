@@ -7,6 +7,7 @@ import {
 import { CameraCourt } from '../components/court/CameraCourt';
 import { StartScoreForm } from '../components/match/StartScoreForm';
 import { StepIndicator } from '../components/match/StepIndicator';
+import { EditMatchInfo } from '../components/match/EditMatchInfo';
 import { attachYoutubeVideo, getMatch, getMatchVideo, updateMatch, uploadMatchVideo } from '../api/matches';
 import { cancelAnalysis, dispatchAnalysis, getAnalysisStatus, retryAnalysis } from '../api/analysis';
 import { errorMessage, isNetworkError } from '../api/errors';
@@ -371,6 +372,7 @@ export const MatchDetailPage: React.FC = () => {
             {subtitle && <> · {subtitle}</>}
           </p>
         </div>
+        {!analyzing && <EditMatchInfo match={match} onSaved={setMatch} />}
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

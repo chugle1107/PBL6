@@ -4,7 +4,7 @@ import { Camera, Save, User as UserIcon } from 'lucide-react';
 import { Notice } from '../components/ui/Notice';
 import { toast } from '../components/ui/toastBus';
 import { getMyProfile, updateMyProfile, uploadAvatar } from '../api/auth';
-import { errorMessage, errorStatus } from '../api/errors';
+import { errorMessage, errorStatus, fieldErrors } from '../api/errors';
 import { updateSessionUser } from '../auth/session';
 import type { UserAccount } from '../types/admin';
 
@@ -74,7 +74,8 @@ export const ProfilePage: React.FC = () => {
       updateSessionUser(saved);
       toast.success('Đã lưu hồ sơ.');
     } catch (err) {
-      setErrorMsg(errorMessage(err, 'Cập nhật thất bại. Vui lòng thử lại.'));
+      // Say which field was refused; the message itself only says that the data is not valid.
+      setErrorMsg(Object.values(fieldErrors(err)).join('. ') || errorMessage(err, 'Cập nhật thất bại. Vui lòng thử lại.'));
     } finally {
       setSaving(false);
     }

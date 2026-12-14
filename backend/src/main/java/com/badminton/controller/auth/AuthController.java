@@ -9,7 +9,10 @@ import com.badminton.dto.auth.RegisterRequest;
 import com.badminton.dto.auth.ResetPasswordRequest;
 import com.badminton.dto.auth.TokenResponse;
 import com.badminton.dto.auth.UserResponse;
+import com.badminton.common.exception.ApiException;
 import com.badminton.service.auth.AuthService;
+import com.badminton.service.auth.LoginAttemptService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final LoginAttemptService loginAttempts;
 
     @PostMapping("/register")
     public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
@@ -33,9 +37,19 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-        AuthResponse response = authService.login(request);
-        return ResponseEntity.ok(response);
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        String address = http.getRemoteAddr();
+        loginAttempts.checkAllowed(request.getEmail(), address);
+        try {
+            AuthResponse response = authService.login(request);
+            loginAttempts.recordSuccess(request.getEmail());
+            return ResponseEntity.ok(response);
+        } catch (ApiException e) {
+            if (e.getStatus() == HttpStatus.UNAUTHORIZED) {
+                loginAttempts.recordFailure(request.getEmail(), address);
+            }
+            throw e;
+        }
     }
 
     @PostMapping("/google")

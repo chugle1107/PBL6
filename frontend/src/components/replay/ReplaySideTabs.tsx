@@ -1,18 +1,19 @@
 import React from 'react';
-import { AlertTriangle, Layers, Target, Trophy, MapPin } from 'lucide-react';
+import { AlertTriangle, Layers, Target, Trophy, MapPin, MessageSquare } from 'lucide-react';
 
-export type ReplaySideTab = 'STROKES' | 'RALLIES' | 'POINTS' | 'TACTICS' | 'COURT';
+export type ReplaySideTab = 'STROKES' | 'RALLIES' | 'POINTS' | 'TACTICS' | 'COURT' | 'NOTES';
 
 interface ReplaySideTabsProps {
   activeTab: ReplaySideTab;
   setActiveTab: (tab: ReplaySideTab) => void;
   ralliesCount: number;
   strokesCount: number;
+  notesCount: number;
 }
 
-/** The tab strip of the panel beside the video: rallies, lost points, strokes, tactics, court. */
-export const ReplaySideTabs: React.FC<ReplaySideTabsProps> = ({ activeTab, setActiveTab, ralliesCount, strokesCount }) => (
-    <div className="grid grid-cols-5 gap-1 p-1 bg-ink/[0.04] rounded-lg border border-ink/10 mb-3 text-xs">
+/** The tab strip of the panel beside the video: rallies, lost points, strokes, tactics, court, the viewer's notes. */
+export const ReplaySideTabs: React.FC<ReplaySideTabsProps> = ({ activeTab, setActiveTab, ralliesCount, strokesCount, notesCount }) => (
+    <div className="flex [&>button]:flex-auto gap-0.5 p-1 bg-ink/[0.04] rounded-lg border border-ink/10 mb-3 text-xs">
       <button
         type="button"
         onClick={() => setActiveTab('RALLIES')}
@@ -77,6 +78,19 @@ export const ReplaySideTabs: React.FC<ReplaySideTabsProps> = ({ activeTab, setAc
       >
         <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
         <span className="truncate max-w-full">Sân</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setActiveTab('NOTES')}
+        className={`py-1.5 px-0.5 rounded-md font-semibold transition-all flex flex-col items-center justify-center gap-0.5 min-w-0 text-[11px] leading-tight whitespace-nowrap ${
+          activeTab === 'NOTES'
+            ? 'bg-pitch text-white '
+            : 'text-ink/70 hover:text-ink hover:bg-ink/[0.04]'
+        }`}
+        title={`Ghi chú của bạn (${notesCount})`}
+      >
+        <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+        <span className="truncate max-w-full">Ghi chú</span>
       </button>
     </div>
 );

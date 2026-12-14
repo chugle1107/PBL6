@@ -13,7 +13,8 @@ export const LoginPage: React.FC = () => {
   const isRegisteredSuccess = queryParams.get('registered') === 'true';
   const wasLocked = queryParams.get('locked') === '1';
 
-  const [email, setEmail] = useState('');
+  // Arriving from sign-up when the automatic sign-in failed: the email is already known.
+  const [email, setEmail] = useState((location.state as { email?: string } | null)?.email ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);

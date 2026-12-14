@@ -237,6 +237,9 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
                 ref={isCurrentTimeInRally ? activeRallyRef : null}
                 onClick={() => onPlayRally(rally)}
                 aria-current={isCurrentTimeInRally ? 'true' : undefined}
+                title={rally.winnerUncertain
+                  ? 'AI đoán có người ghi điểm nhưng bảng điểm trong video không đổi, nên pha này không được tính vào tỉ số và thống kê.'
+                  : undefined}
                 className={`w-full text-left flex items-center gap-3 px-2 py-2.5 rounded-md transition-colors group ${
                   isActive ? 'bg-pitch-soft' : 'hover:bg-ink/[0.04]'
                 }`}
@@ -249,7 +252,15 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
                   <span className="flex items-baseline gap-2">
                     <span className="text-xs text-ink/65 tabular-nums w-10 shrink-0">Pha {rally.rallyNumber}</span>
                     <span className="text-sm font-semibold text-ink truncate">
-                      {outside ? 'Không tính điểm' : pending ? 'Đang xác định người ghi điểm' : noPoint ? 'Không ai ghi điểm' : `${winnerName} ghi điểm`}
+                      {outside
+                        ? 'Không tính điểm'
+                        : pending
+                          ? 'Đang xác định người ghi điểm'
+                          : rally.winnerUncertain
+                            ? 'Chưa chắc ai ghi điểm'
+                            : noPoint
+                              ? 'Không ai ghi điểm'
+                              : `${winnerName} ghi điểm`}
                     </span>
                   </span>
                   <span className="flex items-baseline gap-2 text-xs text-ink/70">

@@ -69,11 +69,10 @@ export const RallyCourt: React.FC = () => {
         </div>
         <div className="hidden sm:flex flex-col justify-end items-end">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            AI Live Vision
+            Minh họa
           </span>
           <p className="mt-1 text-xs text-slate-500 text-right">
-            Pha 37 • Nhận diện 6 cú đánh
+            Một pha cầu, 6 cú đánh
           </p>
         </div>
       </div>

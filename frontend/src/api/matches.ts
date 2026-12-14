@@ -18,6 +18,16 @@ export type UpdateMatchInput = Partial<Pick<Match,
   'playerAName' | 'playerBName' | 'upperPlayer' | 'lowerPlayer' | 'matchDate' | 'title' | 'description'
   | 'startGame' | 'startScoreA' | 'startScoreB'>>;
 
+/** Every published match: the home page counts the library's real totals from them. */
+export const listAllPublicMatches = async (): Promise<Match[]> => {
+  const size = 100;
+  const first = await listPublicMatches({ page: 0, size });
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, first.pagination.totalPages - 1) }, (_, i) => listPublicMatches({ page: i + 1, size })),
+  );
+  return [first, ...rest].flatMap((page) => page.data);
+};
+
 export const getMatch = async (id: string | number) => (await apiClient.get<Match>(`/matches/${id}`)).data;
 
 export const listMyMatches = async (params: { page: number; size: number; status?: string }) =>

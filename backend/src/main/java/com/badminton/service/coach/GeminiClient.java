@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -83,7 +84,8 @@ public class GeminiClient {
 
     /**
      * Streams one generateContent call: each server-sent chunk (a GenerateContentResponse) goes to onChunk as it
-     * arrives. Returns when the answer is complete.
+     * arrives. Returns when the answer is complete. An overloaded model can fail after HTTP 200, part way through
+     * the answer: that throws too, so half an answer is never taken for a whole one.
      */
     public void streamGenerate(String model, JsonNode body, Consumer<JsonNode> onChunk) {
         requireKey();
@@ -106,13 +108,25 @@ public class GeminiClient {
             if (response.statusCode() != 200) {
                 throw new GeminiException(model + " HTTP " + response.statusCode() + ": " + truncate(String.join("\n", lines.toList())));
             }
+            boolean finished = false;
             Iterator<String> it = lines.iterator();
             while (it.hasNext()) {
                 String line = it.next();
                 if (line.startsWith("data:")) {
-                    onChunk.accept(read(line.substring(5).trim()));
+                    JsonNode chunk = read(line.substring(5).trim());
+                    if (chunk.has("error")) {
+                        throw new GeminiException(model + " failed mid-answer: " + truncate(chunk.get("error").toString()));
+                    }
+                    finished |= chunk.path("candidates").path(0).hasNonNull("finishReason")
+                            || chunk.path("promptFeedback").hasNonNull("blockReason");
+                    onChunk.accept(chunk);
                 }
             }
+            if (!finished) {
+                throw new GeminiException(model + " ended the stream before finishing the answer");
+            }
+        } catch (UncheckedIOException e) {
+            throw new GeminiException(model + " connection lost mid-answer: " + e.getMessage(), e);
         }
     }
 

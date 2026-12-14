@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   UploadCloud,
-  Cpu,
+  ClipboardList,
+  UserRound,
   Film,
   ArrowRight,
   Play,
@@ -17,32 +18,35 @@ import {
 import { PublicMatchCard } from '../components/match/PublicMatchCard';
 import { RallyRibbon } from '../components/home/RallyRibbon';
 import { RallyCourt } from '../components/home/RallyCourt';
-import { listPublicMatches } from '../api/matches';
+import { listAllPublicMatches } from '../api/matches';
 import { isSignedIn } from '../auth/session';
 import type { Match } from '../types/match';
 
-/** What a coach/player does, step by step */
+/** The same four steps the pages themselves follow (AnalysisFlow). */
 const STEPS = [
   {
-    icon: UploadCloud,
-    step: '01',
-    title: 'Tải video trận đấu lên',
-    text: 'Tải video MP4 trận đấu từ máy tính hoặc điện thoại. Hệ thống hỗ trợ xử lý video dung lượng lớn qua S3 Presigned URL bảo mật, an toàn.',
-    badge: 'Tải lên trực tiếp',
+    icon: Play,
+    step: '1',
+    title: 'Xem trận',
+    text: 'Dán link YouTube hoặc tải video lên. AI tách từng pha cầu, gọi tên cú đánh và ghi người thắng điểm để bạn xem đúng pha cần xem.',
   },
   {
-    icon: Cpu,
-    step: '02',
-    title: 'AI tự động bóc tách',
-    text: 'Thị giác máy tính nhận diện tuyển thủ, tự động tách riêng từng pha cầu (rallies), định danh 20+ kỹ thuật đánh và cập nhật tỉ số theo thời gian thực.',
-    badge: 'Xử lý bất đồng bộ',
+    icon: Target,
+    step: '2',
+    title: 'Tìm điểm yếu',
+    text: 'Điểm mất được gom theo cách kết thúc pha cầu. Bấm vào một nhóm để xem liền các pha trong nhóm đó.',
   },
   {
-    icon: Film,
-    step: '03',
-    title: 'Xem chiến thuật & Tải Highlight',
-    text: 'Khám phá chính xác nguyên nhân mất điểm, tra cứu bản đồ nhiệt tiếp đất của cầu và tải về video highlight hoàn chỉnh có bảng điểm sắc nét.',
-    badge: 'Xuất file MP4 chất lượng cao',
+    icon: UserRound,
+    step: '3',
+    title: 'Mở hồ sơ vận động viên',
+    text: 'Gộp các trận của một người: lối chơi, cú ghi điểm, vùng hay mất điểm và điểm yếu nào đang lộ rõ hơn.',
+  },
+  {
+    icon: ClipboardList,
+    step: '4',
+    title: 'Lập kế hoạch đấu',
+    text: 'Chọn đối thủ sắp gặp để có báo cáo: đánh vào đâu, phòng cú nào, kéo dài hay kết thúc sớm. In ra hoặc gửi link cho học trò.',
   },
 ];
 
@@ -50,8 +54,8 @@ const FEATURES = [
   {
     badge: 'Phân tích điểm thua',
     badgeIcon: Target,
-    title: 'Biết chính xác vì sao mất điểm',
-    text: 'Các điểm mất được hệ thống tự động gom nhóm thông minh: tự đánh hỏng ở lưới, hay bị đối thủ đập ăn điểm ngay sau một cú nâng cầu non. Bấm vào từng nhóm để xem ngay các pha tương ứng mà không phải tua video.',
+    title: 'Thấy vì sao mất điểm',
+    text: 'Các điểm mất được gom thành nhóm: tự đánh hỏng ở lưới, hay bị đối thủ đập ăn điểm ngay sau một cú nâng cầu non. Bấm vào từng nhóm để xem ngay các pha tương ứng mà không phải tua video.',
     image: '/landing/points.webp',
     alt: 'Mục Vì sao mất điểm: Chou Tien Chen mất 20 điểm, 6 điểm kết thúc bằng cú kéo lưới của chính anh',
     width: 720,
@@ -70,10 +74,10 @@ const FEATURES = [
     narrow: false,
   },
   {
-    badge: 'Smart Highlights',
+    badge: 'Highlight',
     badgeIcon: Film,
-    title: 'Video highlight dựng sẵn tức thì',
-    text: 'Mô hình AI tự động phát hiện và chọn lọc những pha cầu đỉnh cao: pha bền sức (long rallies), cứu điểm game kịch tính, hoặc điểm kết thúc ván. Tuỳ chỉnh thêm bớt pha cầu và xuất video MP4 kèm scoreboard chuyên nghiệp.',
+    title: 'Cắt các pha hay thành video',
+    text: 'AI gợi ý các pha đáng xem: pha dài, pha cứu điểm ván, pha kết thúc ván. Bạn thêm bớt tuỳ ý rồi xuất một video MP4 có tỉ số.',
     image: '/landing/highlight.webp',
     alt: 'Danh sách pha cầu AI gợi ý cho video highlight, kèm tỉ số và độ dài từng pha',
     width: 1000,
@@ -92,8 +96,8 @@ export const HomePage: React.FC = () => {
   const startLink = isLoggedIn ? '/matches/create' : '/register';
 
   useEffect(() => {
-    listPublicMatches({ page: 0, size: 12 })
-      .then((page) => setMatches(page.data || []))
+    listAllPublicMatches()
+      .then(setMatches)
       .catch((err) => console.error('Lỗi khi tải trận đấu tiêu biểu:', err))
       .finally(() => setLoading(false));
   }, []);
@@ -103,6 +107,15 @@ export const HomePage: React.FC = () => {
     (best, m) => ((m.totalRallies ?? 0) > (best?.totalRallies ?? 0) ? m : best),
     null,
   );
+
+  // Counted from the library itself; a figure that is not known yet is not shown.
+  const sum = (pick: (m: Match) => number | null | undefined) => matches.reduce((n, m) => n + (pick(m) ?? 0), 0);
+  const figures = [
+    { label: 'Trận trong thư viện', value: matches.length },
+    { label: 'Vận động viên', value: new Set(matches.flatMap((m) => [m.playerAName, m.playerBName]).map((n) => n.trim().toLowerCase())).size },
+    { label: 'Pha cầu đã phân tích', value: sum((m) => m.totalRallies) },
+    { label: 'Cú đánh đã nhận diện', value: sum((m) => m.totalStrokes) },
+  ].filter((f) => f.value > 0);
 
   return (
     <div className="font-vn -mt-6 -mb-6 bg-slate-50 text-slate-800">
@@ -121,19 +134,18 @@ export const HomePage: React.FC = () => {
             <div className="lg:col-span-5">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-emerald-200/80 shadow-xs mb-6 text-xs sm:text-sm font-semibold text-emerald-800">
                 <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span>Nền tảng Phân Tích Cầu Lông AI Thế Hệ Mới</span>
+                <span>Dành cho huấn luyện viên và người phân tích</span>
               </div>
 
               <h1 className="font-vn font-bold text-4xl sm:text-5xl lg:text-[3.4rem] leading-[1.12] tracking-tight text-slate-900 text-balance">
-                Phân tích từng pha cầu, thấu hiểu{' '}
+                Phân tích chiến thuật cầu lông{' '}
                 <span className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 bg-clip-text text-transparent">
-                  vì sao mất điểm
-                </span>{' '}
-                với AI.
+                  từ video trận đấu
+                </span>
               </h1>
 
               <p className="mt-5 text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
-                Tải lên video trận đấu. Thị giác máy tính tự động tách riêng từng pha cầu (rallies), định danh 20+ kỹ thuật đánh, vẽ bản đồ nhiệt và trích xuất highlight tức thì — giúp huấn luyện viên và vận động viên tiết kiệm hàng giờ xem lại.
+                AI đọc từng pha cầu, chỉ ra vận động viên mất điểm vì đâu và gợi ý cách đánh khi gặp họ. Nhận định nào cũng kèm số liệu làm căn cứ để bạn tự kiểm chứng.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -142,7 +154,7 @@ export const HomePage: React.FC = () => {
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 px-6 h-12 text-[15px] font-semibold text-white shadow-lg shadow-emerald-600/25 transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   <UploadCloud className="w-5 h-5" />
-                  <span>Phân tích trận của bạn</span>
+                  <span>Phân tích một trận</span>
                   <ArrowRight className="w-4 h-4 ml-0.5" />
                 </Link>
                 <Link
@@ -158,11 +170,11 @@ export const HomePage: React.FC = () => {
               <div className="mt-8 flex flex-wrap items-center gap-y-2 gap-x-5 text-xs sm:text-sm text-slate-500 font-medium">
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  Xử lý bất đồng bộ, xem ngay khi tải
+                  Xem được kết quả trong lúc AI còn đang phân tích
                 </span>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  Thư viện trận xem ngay không cần tài khoản
+                  Xem thử thư viện không cần tài khoản
                 </span>
               </div>
             </div>
@@ -177,12 +189,8 @@ export const HomePage: React.FC = () => {
                       <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-600 ml-1">Mô phỏng quỹ đạo pha cầu thực tế</span>
+                    <span className="text-xs font-semibold text-slate-600 ml-1">Cách hệ thống đọc một pha cầu</span>
                   </div>
-                  <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60 font-semibold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    LIVE AI TRACKING
-                  </span>
                 </div>
                 <RallyCourt />
               </div>
@@ -192,45 +200,37 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Metrics Banner */}
-      <div className="max-w-6xl mx-auto -mt-6 sm:-mt-8 relative z-20 px-4">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 bg-white rounded-2xl border border-slate-200/90 shadow-xl shadow-slate-200/60 p-5 sm:p-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
-          <div className="text-center p-2">
-            <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-vn tracking-tight">10,000+</div>
-            <div className="text-xs sm:text-sm text-slate-500 font-medium mt-1">Pha cầu đã phân tích</div>
-          </div>
-          <div className="text-center p-2">
-            <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 font-vn tracking-tight">20+</div>
-            <div className="text-xs sm:text-sm text-slate-500 font-medium mt-1">Kỹ thuật đánh nhận diện</div>
-          </div>
-          <div className="text-center p-2">
-            <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-vn tracking-tight">&lt; 200ms</div>
-            <div className="text-xs sm:text-sm text-slate-500 font-medium mt-1">Phản hồi API điều phối AI</div>
-          </div>
-          <div className="text-center p-2">
-            <div className="text-2xl sm:text-3xl font-extrabold text-teal-600 font-vn tracking-tight">100%</div>
-            <div className="text-xs sm:text-sm text-slate-500 font-medium mt-1">Tự động hoá thống kê</div>
-          </div>
+      {/* The library in numbers, counted from its matches */}
+      {figures.length > 0 && (
+        <div className="max-w-6xl mx-auto -mt-6 sm:-mt-8 relative z-20 px-4">
+          <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 bg-white rounded-2xl border border-slate-200/90 shadow-xl shadow-slate-200/60 p-5 sm:p-6">
+            {figures.map((f) => (
+              <div key={f.label} className="flex flex-col-reverse text-center p-2">
+                <dt className="text-xs sm:text-sm text-slate-500 font-medium mt-1">{f.label}</dt>
+                <dd className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight tabular-nums">{f.value.toLocaleString('vi-VN')}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-      </div>
+      )}
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         
-        {/* How it works: 3 clear steps */}
+        {/* How it works: the four steps */}
         <section className="mt-20 sm:mt-28" aria-label="Quy trình sử dụng">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <span className="text-xs uppercase font-bold tracking-wider text-emerald-700 bg-emerald-100/70 px-3 py-1 rounded-full border border-emerald-200/60">
-              Quy trình tối ưu
+              Cách làm việc
             </span>
             <h2 className="mt-3 text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight font-vn">
-              3 bước đơn giản từ video đến insight chiến thuật
+              Bốn bước từ video đến kế hoạch đấu
             </h2>
             <p className="mt-3 text-slate-600 text-base">
-              Không cần cài đặt phức tạp. Hệ thống xử lý toàn diện mọi công đoạn bóc tách dữ liệu video.
+              Mỗi trang đều có nút sang bước tiếp theo, nên bạn cứ đi lần lượt từ trận đấu đến báo cáo.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {STEPS.map((step) => {
               const Icon = step.icon;
               return (
@@ -253,11 +253,6 @@ export const HomePage: React.FC = () => {
                     <p className="mt-2 text-sm text-slate-600 leading-relaxed">
                       {step.text}
                     </p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-slate-100">
-                    <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
-                      {step.badge}
-                    </span>
                   </div>
                 </div>
               );
@@ -320,9 +315,8 @@ export const HomePage: React.FC = () => {
                         <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
                         <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                        <span className="ml-2 text-xs text-slate-400 font-mono hidden sm:inline">badminton-analyzer // {feature.badge.toLowerCase()}</span>
+                        <span className="ml-2 text-xs text-slate-400 font-mono hidden sm:inline">badminton-analyzer / {feature.badge.toLowerCase()}</span>
                       </div>
-                      <span className="text-[11px] font-medium text-slate-400">AI PRO MODULE</span>
                     </div>
 
                     <div
@@ -358,13 +352,13 @@ export const HomePage: React.FC = () => {
         <section className="mt-24 sm:mt-32" aria-label="So sánh hiệu quả">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <span className="text-xs uppercase font-bold tracking-wider text-emerald-700 bg-emerald-100/70 px-3 py-1 rounded-full border border-emerald-200/60">
-              Giá trị vượt trội
+              So với cách làm cũ
             </span>
             <h2 className="mt-3 text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight font-vn">
-              Tại sao nên chuyển sang phân tích cùng AI?
+              Bớt thời gian tua video, thêm thời gian nghĩ chiến thuật
             </h2>
             <p className="mt-3 text-slate-600 text-base">
-              So sánh cách thức ghi nhận truyền thống với giải pháp ứng dụng Trí tuệ Nhân tạo hiện đại.
+              AI làm phần đếm và tìm pha. Kết luận cuối cùng vẫn là của huấn luyện viên.
             </p>
           </div>
 
@@ -383,11 +377,11 @@ export const HomePage: React.FC = () => {
               <ul className="space-y-4 text-sm text-slate-600">
                 <li className="flex items-start gap-3">
                   <X className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
-                  <span>Mất cả buổi tối (60 - 90 phút) để tua đi tua lại tìm pha cầu quan trọng.</span>
+                  <span>Phải tua đi tua lại cả trận để tìm pha cầu quan trọng.</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <X className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
-                  <span>Khó thống kê chính xác vận động viên thường hỏng ở kỹ thuật nào.</span>
+                  <span>Khó thống kê vận động viên thường mất điểm ở cú nào.</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <X className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
@@ -403,7 +397,7 @@ export const HomePage: React.FC = () => {
             {/* AI Badminton Platform */}
             <div className="rounded-2xl bg-gradient-to-br from-emerald-50/70 to-teal-50/50 border-2 border-emerald-500/70 p-6 sm:p-8 shadow-md relative">
               <span className="absolute -top-3 right-6 bg-emerald-600 text-white text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
-                Khuyên dùng
+                Cùng AI
               </span>
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold">
@@ -411,25 +405,25 @@ export const HomePage: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-lg">BadmintonAI Platform</h3>
-                  <p className="text-xs text-emerald-700 font-semibold">Tự động hoá phân tích toàn diện</p>
+                  <p className="text-xs text-emerald-700 font-semibold">AI thống kê, bạn kiểm chứng bằng video</p>
                 </div>
               </div>
               <ul className="space-y-4 text-sm text-slate-700">
                 <li className="flex items-start gap-3">
                   <Check className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Tiết kiệm 80% thời gian:</strong> AI tách tự động 50-80 pha cầu chỉ sau vài phút tải lên.</span>
+                  <span><strong>Tách sẵn từng pha cầu:</strong> bấm vào pha nào là xem ngay pha đó.</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <Check className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Gom nhóm lỗi thông minh:</strong> Bấm vào một nhóm là xem liền các pha đánh hỏng.</span>
+                  <span><strong>Gom điểm mất theo nhóm:</strong> xem liền các pha mất điểm cùng một kiểu.</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <Check className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Bản đồ nhiệt 2D:</strong> Định vị chính xác từng vị trí tiếp đất và thế đứng của tuyển thủ.</span>
+                  <span><strong>Bản đồ nhiệt 2D:</strong> ước lượng chỗ cầu rơi và chỗ đứng khi ra đòn.</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <Check className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Xuất Highlight 1-chạm:</strong> Tự động dựng video kèm tỉ số ván đấu để chia sẻ ngay.</span>
+                  <span><strong>Kế hoạch đấu có căn cứ:</strong> mỗi ý ghi rõ dựa trên bao nhiêu trận, bao nhiêu pha.</span>
                 </li>
               </ul>
             </div>
@@ -446,7 +440,7 @@ export const HomePage: React.FC = () => {
               <h2 id="sample-title" className="mt-3 font-vn text-3xl sm:text-4xl font-bold text-slate-900 leading-none">
                 Trận đấu tiêu biểu trong thư viện
               </h2>
-              <p className="text-base text-slate-600 mt-2">Các trận đấu quốc tế đỉnh cao đã phân tích, xem thử miễn phí không cần tài khoản.</p>
+              <p className="text-base text-slate-600 mt-2">Mở một trận đã phân tích để xem thử, không cần tài khoản.</p>
             </div>
             <Link
               to="/public-matches"
@@ -501,13 +495,13 @@ export const HomePage: React.FC = () => {
             <div className="max-w-2xl">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-emerald-200 text-xs font-semibold mb-4 backdrop-blur-xs">
                 <Sparkles className="w-3.5 h-3.5" />
-                Bắt đầu ngay hôm nay
+                Chuẩn bị cho trận tới
               </span>
               <h2 className="font-vn text-3xl sm:text-5xl font-bold leading-tight text-balance">
-                Trận tới, xem lại trong vài phút thay vì cả buổi tối.
+                Biết đối thủ hay mất điểm ở đâu trước khi ra sân.
               </h2>
               <p className="mt-4 text-base sm:text-lg text-emerald-100/80 max-w-lg leading-relaxed">
-                Tải một video lên, các pha cầu sẽ hiện ra tức thì ngay khi AI phân tích xong từng đoạn.
+                Thêm một trận của họ, các pha cầu hiện dần khi AI phân tích xong từng đoạn.
               </p>
               <div className="mt-8 flex flex-wrap gap-3.5">
                 <Link
@@ -515,7 +509,7 @@ export const HomePage: React.FC = () => {
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-900 font-bold px-6 h-12 text-[15px] shadow-lg transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <UploadCloud className="w-5 h-5 text-emerald-700" />
-                  <span>Phân tích trận của bạn</span>
+                  <span>Phân tích một trận</span>
                 </Link>
                 <Link
                   to="/public-matches"

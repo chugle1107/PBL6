@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { validAccessToken } from '../../api/client';
 import { 
   Send, Bot, Play, Minimize2, History, Plus, ChevronLeft, 
   Mic, MicOff, Volume2, VolumeX, Scale, Loader2,
@@ -98,6 +99,13 @@ const PACE_OPTIONS = [
   { id: 'fast', label: '⚡ Tiết tấu nhanh gọn, kết thúc dứt khoát' },
 ];
 
+/** The page the user is on, for the coach: the tab title without the site name, only on pages about a person. */
+const pageContext = (): string | undefined => {
+  if (!/^\/(scouting|players)\/./.test(window.location.pathname)) return undefined;
+  const title = document.title.replace(/\s*·\s*BadmintonAI\s*$/, '').trim();
+  return title ? title.slice(0, 300) : undefined;
+};
+
 export const ChatWidget: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -179,7 +187,7 @@ export const ChatWidget: React.FC = () => {
     if (availableMatches.length > 0) return;
     setLoadingMatches(true);
     try {
-      const token = localStorage.getItem('access_token');
+      const token = await validAccessToken();
       const headers: Record<string, string> = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -293,7 +301,7 @@ export const ChatWidget: React.FC = () => {
   // Tải chi tiết tin nhắn của một Session cụ thể (bảo vệ quyền riêng tư qua browserKey và JWT)
   const loadSessionMessages = useCallback(async (sid: string, restoring = false) => {
     try {
-      const token = localStorage.getItem('access_token');
+      const token = await validAccessToken();
       const headers: Record<string, string> = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -329,7 +337,7 @@ export const ChatWidget: React.FC = () => {
   // Tải danh sách tất cả các phiên chat của riêng người dùng từ Database
   const fetchSessions = useCallback(async () => {
     try {
-      const token = localStorage.getItem('access_token');
+      const token = await validAccessToken();
       const headers: Record<string, string> = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -495,7 +503,7 @@ export const ChatWidget: React.FC = () => {
     setShowRecommendModal(false);
 
     try {
-      const token = localStorage.getItem('access_token');
+      const token = await validAccessToken();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -506,7 +514,10 @@ export const ChatWidget: React.FC = () => {
           message: query,
           match_id: currentMatchId,
           session_id: sessionId || undefined,
-          browser_key: browserKey
+          browser_key: browserKey,
+          // Outside a match (a scouting report, a player's profile) the page title tells the coach who
+          // "cô ấy"/"báo cáo này" is, e.g. "Trinh sát Han Yue".
+          page_context: currentMatchId ? undefined : pageContext()
         })
       });
 
@@ -532,7 +543,8 @@ export const ChatWidget: React.FC = () => {
           if (trimmed.startsWith('data:')) {
             try {
               const data = JSON.parse(trimmed.slice(5));
-              if (data.text) {
+              if (data.reset) accumulatedText = '';
+              if (data.text || data.reset) {
                 accumulatedText += data.text;
                 setMessages(prev =>
                   prev.map(m =>
@@ -852,13 +864,14 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
     });
   };
 
+  // z-40: below dialogs (z-50), so the coach button never covers a dialog's own buttons.
   return (
-    <div className="fixed bottom-6 right-6 z-50 font-sans" ref={chatWindowRef}>
+    <div className="fixed bottom-6 right-6 z-40 font-sans" ref={chatWindowRef}>
       {/* NÚT BẬT/TẮT CHAT FLOATING (CHỈ ICON, KHÔNG CHỮ, GIAO DIỆN SÁNG GỌN) */}
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="group relative flex items-center justify-center w-14 h-14 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl shadow-emerald-900/20 border-2 border-white hover:border-emerald-200 transition-all duration-300 hover:scale-110 active:scale-95"
+          className="coach-button group relative flex items-center justify-center w-14 h-14 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl shadow-emerald-900/20 border-2 border-white hover:border-emerald-200 transition-all duration-300 hover:scale-110 active:scale-95"
           aria-label="Mở trợ lý ảo AI"
           title="Mở trợ lý ảo AI"
         >

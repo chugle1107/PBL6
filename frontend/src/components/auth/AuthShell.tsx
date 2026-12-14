@@ -90,10 +90,12 @@ type FieldProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'className'>
   icon: LucideIcon;
   aside?: React.ReactNode;
   hint?: string;
+  /** A message about this field's value; shown under it in red and announced to screen readers. */
+  error?: string;
 };
 
 /** Labelled text input with a leading icon; password fields get a show/hide toggle. */
-export const AuthField: React.FC<FieldProps> = ({ id, label, icon: Icon, aside, hint, type, ...input }) => {
+export const AuthField: React.FC<FieldProps> = ({ id, label, icon: Icon, aside, hint, error, type, ...input }) => {
   const [revealed, setRevealed] = useState(false);
   const isPassword = type === 'password';
   return (
@@ -104,13 +106,14 @@ export const AuthField: React.FC<FieldProps> = ({ id, label, icon: Icon, aside, 
         </label>
         {aside}
       </div>
-      <div className={boxClass}>
+      <div className={error ? `${boxClass} border-loss hover:border-loss focus-within:border-loss focus-within:ring-loss/20` : boxClass}>
         <Icon className="h-4 w-4 shrink-0 text-ink/35 transition-colors group-focus-within:text-pitch" aria-hidden />
         <input
           id={id}
           type={isPassword && revealed ? 'text' : type}
-          className="w-full bg-transparent text-[15px] text-ink placeholder:text-ink/35 focus:outline-none"
-          aria-describedby={hint ? `${id}-hint` : undefined}
+          className="field-ring-input w-full bg-transparent text-[15px] text-ink placeholder:text-ink/35 focus:outline-none"
+          aria-describedby={[error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(' ') || undefined}
+          aria-invalid={error ? true : undefined}
           {...input}
         />
         {isPassword && (
@@ -125,7 +128,12 @@ export const AuthField: React.FC<FieldProps> = ({ id, label, icon: Icon, aside, 
           </button>
         )}
       </div>
-      {hint && (
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-loss">
+          {error}
+        </p>
+      )}
+      {hint && !error && (
         <p id={`${id}-hint`} className="text-xs text-ink/55">
           {hint}
         </p>
@@ -152,6 +160,7 @@ export const AuthChoice: React.FC<{
             name={name}
             value={o.value}
             checked={value === o.value}
+            aria-label={o.label}
             onChange={() => onChange(o.value)}
             className="peer sr-only"
           />

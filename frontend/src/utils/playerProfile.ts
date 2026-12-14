@@ -75,11 +75,16 @@ export interface Insight {
   tone: 'strength' | 'weakness' | 'info';
   title: string;
   detail: string;
+  /** The matches, rallies or strokes the claim was counted on. */
+  basis: string;
 }
 
 /** Plain-language reading of the profile; only claims with enough data behind them are made. */
 export const buildInsights = (p: PlayerProfile): Insight[] => {
   const insights: Insight[] = [];
+  const { ralliesWon, ralliesLost } = p.totals;
+  const inMatches = `trong ${p.analyzedMatchCount} trận`;
+  const radarBasis = `${p.matches.filter(m => m.analyzed && hasRadar(m.radar)).length} trận có chỉ số lối chơi`;
 
   const axes = RADAR_AXES
     .map(axis => ({ ...axis, value: p.radar[axis.key] }))
@@ -92,7 +97,8 @@ export const buildInsights = (p: PlayerProfile): Insight[] => {
       insights.push({
         tone: 'strength',
         title: `Nổi bật về ${best.label.toLowerCase()}`,
-        detail: `Đạt ${best.value}/100, cao nhất trong 6 chỉ số lối chơi, tính trung bình qua ${p.analyzedMatchCount} trận.`,
+        detail: `Đạt ${best.value}/100, cao nhất trong 6 chỉ số lối chơi, tính trung bình các trận.`,
+        basis: radarBasis,
       });
     }
     if (worst.value <= 50 && worst.key !== best.key) {
@@ -100,6 +106,7 @@ export const buildInsights = (p: PlayerProfile): Insight[] => {
         tone: 'weakness',
         title: `${worst.label} là mặt yếu nhất`,
         detail: `Chỉ đạt ${worst.value}/100, thấp nhất trong 6 chỉ số lối chơi.`,
+        basis: radarBasis,
       });
     }
   }
@@ -110,6 +117,7 @@ export const buildInsights = (p: PlayerProfile): Insight[] => {
       tone: 'strength',
       title: `Vũ khí ghi điểm: ${strokeLabelLower(bestWeapon.stroke)}`,
       detail: `${bestWeapon.winners} pha cầu kết thúc có lợi bằng cú ${strokeLabelLower(bestWeapon.stroke)}, nhiều nhất trong các loại cú.`,
+      basis: `${bestWeapon.winners}/${ralliesWon} điểm thắng ${inMatches}`,
     });
   }
 
@@ -119,6 +127,7 @@ export const buildInsights = (p: PlayerProfile): Insight[] => {
       tone: 'weakness',
       title: `Hay mất điểm sau cú ${strokeLabelLower(errorProne.stroke)}`,
       detail: `${errorProne.errors} lần pha cầu kết thúc bất lợi ngay sau cú ${strokeLabelLower(errorProne.stroke)} của VĐV.`,
+      basis: `${errorProne.errors}/${ralliesLost} điểm mất ${inMatches}`,
     });
   }
 
@@ -133,6 +142,7 @@ export const buildInsights = (p: PlayerProfile): Insight[] => {
       tone: 'info',
       title: `Hiệu quả hơn ở ${RALLY_BUCKETS[best.bucket].label.toLowerCase()}`,
       detail: `Thắng ${best.rate}% các ${RALLY_BUCKETS[best.bucket].label.toLowerCase()} (${RALLY_BUCKETS[best.bucket].range}), so với ${worst.rate}% ở ${RALLY_BUCKETS[worst.bucket].label.toLowerCase()}.`,
+      basis: `${best.won + best.lost} ${RALLY_BUCKETS[best.bucket].label.toLowerCase()} và ${worst.won + worst.lost} ${RALLY_BUCKETS[worst.bucket].label.toLowerCase()} ${inMatches}`,
     });
   }
 
@@ -142,6 +152,7 @@ export const buildInsights = (p: PlayerProfile): Insight[] => {
       tone: 'weakness',
       title: `Bị ghi điểm nhiều bởi cú ${strokeLabelLower(threat.label)}`,
       detail: `${threat.count} điểm mất do đối thủ kết thúc bằng ${strokeLabel(threat.label).toLowerCase()}.`,
+      basis: `${threat.count}/${ralliesLost} điểm mất ${inMatches}`,
     });
   }
 
@@ -151,6 +162,7 @@ export const buildInsights = (p: PlayerProfile): Insight[] => {
       tone: 'weakness',
       title: `Khoảng trống ở ${conceded.name}`,
       detail: `${conceded.share}% cú kết thúc của đối thủ rơi vào vùng này.`,
+      basis: `${conceded.count}/${p.zones.conceded.reduce((sum, c) => sum + c.count, 0)} cú kết thúc có vị trí ${inMatches}`,
     });
   }
 
@@ -163,6 +175,7 @@ export const buildInsights = (p: PlayerProfile): Insight[] => {
       tone: 'info',
       title: backShare >= 40 ? 'Trái tay được dùng nhiều' : 'Thiên về thuận tay',
       detail: `${backShare}% cú đánh bằng trái tay, ${100 - backShare}% thuận tay (gồm cú qua đầu).`,
+      basis: `${(fore + back).toLocaleString('vi-VN')} cú xác định được tay đánh ${inMatches}`,
     });
   }
 
