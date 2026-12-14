@@ -70,7 +70,11 @@ export const ShortcutsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
             <span className="text-ink/70">Đổi tốc độ phát</span>
             <kbd className="px-2 py-0.5 rounded bg-ink/[0.06] border border-ink/15 tabular-nums text-[11px] text-pitch font-bold">&lt; / &gt;</kbd>
           </div>
-          <div className="p-2.5 rounded-xl bg-ink/[0.04] border border-ink/10 flex items-center justify-between col-span-2">
+          <div className="p-2.5 rounded-xl bg-ink/[0.04] border border-ink/10 flex items-center justify-between">
+            <span className="text-ink/70">Ghi chú tại đây</span>
+            <kbd className="px-2 py-0.5 rounded bg-ink/[0.06] border border-ink/15 tabular-nums text-[11px] text-pitch font-bold">N</kbd>
+          </div>
+          <div className="p-2.5 rounded-xl bg-ink/[0.04] border border-ink/10 flex items-center justify-between">
             <span className="text-ink/70">Mở bảng hướng dẫn này</span>
             <kbd className="px-2 py-0.5 rounded bg-ink/[0.06] border border-ink/15 tabular-nums text-[11px] text-pitch font-bold">?</kbd>
           </div>

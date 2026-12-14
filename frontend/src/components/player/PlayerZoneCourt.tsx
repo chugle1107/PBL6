@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { PlayerProfile, ZoneCell } from '../../api/players';
+import { Evidence } from '../ui/Evidence';
 import { CourtLines } from '../court/CourtLines';
 import { COURT_RECT, COURT_VIEWBOX } from '../court/courtGeometry';
 import { topZones, zoneName } from '../../utils/playerProfile';
@@ -172,6 +173,7 @@ export const PlayerZoneCourt: React.FC<{ profile: PlayerProfile }> = ({ profile 
                 <div className="mt-2 h-1.5 rounded-full bg-ink/[0.06] overflow-hidden">
                   <div className="h-full rounded-full transition-all duration-500" style={{ width: `${zone.share}%`, background: meta.color }} />
                 </div>
+                <Evidence className="mt-2">{zone.count}/{total} {meta.unit} có vị trí</Evidence>
               </li>
             ))}
           </ol>

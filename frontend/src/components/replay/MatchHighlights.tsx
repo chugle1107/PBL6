@@ -17,6 +17,8 @@ interface MatchHighlightsProps {
 interface Highlight {
   key: string;
   count: number;
+  /** All points the player lost, the base of a "loss" highlight. */
+  lostTotal?: number;
   title: string;
   detailLines: string[];
   tone: 'loss' | 'neutral';
@@ -25,6 +27,13 @@ interface Highlight {
 
 /** A pattern needs at least this many rallies to be called out at the top of the page. */
 const MIN_PATTERN_RALLIES = 2;
+/**
+ * "2 trên 4 điểm thua" is noise, not a pattern: a player must have lost at least this many points before
+ * the most common way they lost is called out.
+ */
+const MIN_LOST_POINTS = 6;
+/** Below this many decided rallies the notes carry a reminder that the sample is still small. */
+const RELIABLE_RALLIES = 15;
 
 /**
  * "Điều đáng chú ý": the answers a coach opens the replay for, before any detail. The
@@ -46,13 +55,15 @@ export const MatchHighlights: React.FC<MatchHighlightsProps> = ({
     const decided = rallies.filter(r => r.winnerSide === 'UPPER' || r.winnerSide === 'LOWER');
     const items: Highlight[] = [];
     for (const side of ['UPPER', 'LOWER'] as CourtSide[]) {
-      const top = analyzeLostPoints(decided, events, side, nameOf).groups[0];
-      if (top && top.rallies.length >= MIN_PATTERN_RALLIES) {
+      const { groups, lost } = analyzeLostPoints(decided, events, side, nameOf);
+      const top = groups[0];
+      if (top && top.rallies.length >= MIN_PATTERN_RALLIES && lost.length >= MIN_LOST_POINTS) {
         items.push({
           key: `loss-${side}`,
           count: top.rallies.length,
+          lostTotal: lost.length,
           title: top.title,
-          detailLines: [`${top.rallies.length} điểm thua của ${nameOf(side)}`, top.hint],
+          detailLines: [`${top.rallies.length} trên ${lost.length} điểm thua của ${nameOf(side)}`, top.hint],
           tone: 'loss',
           rallies: top.rallies,
         });
@@ -72,6 +83,8 @@ export const MatchHighlights: React.FC<MatchHighlightsProps> = ({
     }
     return items.slice(0, 3);
   }, [rallies, events]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const decidedCount = rallies.filter(r => r.winnerSide === 'UPPER' || r.winnerSide === 'LOWER').length;
 
   if (highlights.length === 0 && !isAnalysisLive) return null;
 
@@ -104,7 +117,7 @@ export const MatchHighlights: React.FC<MatchHighlightsProps> = ({
                     item.tone === 'loss' ? 'bg-loss/10 text-loss' : 'bg-ink/[0.06] text-ink/70'
                   }`}
                 >
-                  {item.tone === 'loss' ? `${item.count} điểm thua` : `pha ${item.rallies[0].rallyNumber}`}
+                  {item.tone === 'loss' ? `${item.count}/${item.lostTotal} điểm thua` : `pha ${item.rallies[0].rallyNumber}`}
                 </span>
               </button>
               <div
@@ -121,6 +134,11 @@ export const MatchHighlights: React.FC<MatchHighlightsProps> = ({
             </div>
           );
         })
+      )}
+      {!isAnalysisLive && decidedCount > 0 && decidedCount < RELIABLE_RALLIES && (
+        <span className="text-xs text-ink/55" title="Nhận định dựa trên ít pha cầu nên có thể chưa phản ánh đúng lối chơi.">
+          Mới có {decidedCount} pha tính điểm, nhận định còn ít căn cứ
+        </span>
       )}
       <button
         type="button"

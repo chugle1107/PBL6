@@ -1,9 +1,11 @@
 package com.badminton.controller.player;
 
 import com.badminton.dto.player.PlayerProfileResponse;
+import com.badminton.dto.player.PlayerProgressResponse;
 import com.badminton.dto.player.PlayerSummaryResponse;
 import com.badminton.dto.player.TrainingFocusResponse;
 import com.badminton.service.player.PlayerProfileService;
+import com.badminton.service.player.PlayerProgressService;
 import com.badminton.service.player.TrainingFocusService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +28,7 @@ public class PlayerController {
 
     private final PlayerProfileService playerProfileService;
     private final TrainingFocusService trainingFocusService;
+    private final PlayerProgressService playerProgressService;
 
     @GetMapping
     public ResponseEntity<List<PlayerSummaryResponse>> listPlayers(
@@ -51,6 +54,16 @@ public class PlayerController {
             @AuthenticationPrincipal Object principal
     ) {
         return ResponseEntity.ok(trainingFocusService.forViewer(email(principal), name));
+    }
+
+    /** The latest match against the earlier ones; opponent limits both to matches against that player. */
+    @GetMapping("/progress")
+    public ResponseEntity<PlayerProgressResponse> getProgress(
+            @RequestParam String name,
+            @RequestParam(required = false) String opponent,
+            @AuthenticationPrincipal Object principal
+    ) {
+        return ResponseEntity.ok(playerProgressService.forViewer(email(principal), name, opponent));
     }
 
     private static String email(Object principal) {

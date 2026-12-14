@@ -145,6 +145,8 @@ public class AnalysisMapper {
                 .scoreA(game.aAfter())
                 .scoreB(game.bAfter())
                 .winnerPlayer(game.aWon() ? "PLAYER_A" : game.bWon() ? "PLAYER_B" : null)
+                .winnerUncertain(game.winnerUncertain() ? Boolean.TRUE : null)
+                .aiWinnerSide(game.winnerUncertain() ? r.getWinnerSide() : null)
                 .upperPlayer(game.aOnUpper() ? "PLAYER_A" : "PLAYER_B")
                 .afterMatch(game.afterMatch())
                 .beforeMatch(game.beforeMatch())
@@ -162,6 +164,9 @@ public class AnalysisMapper {
     private static String winnerSide(Rally r, HighlightSelector.GameContext game) {
         if (game.aWon() || game.bWon()) {
             return game.aWon() == game.aOnUpper() ? "UPPER" : "LOWER";
+        }
+        if (game.winnerUncertain()) {
+            return "UNKNOWN";
         }
         return r.getWinnerSide();
     }

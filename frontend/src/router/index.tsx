@@ -4,6 +4,7 @@ import { MainLayout } from '../components/layout/MainLayout';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { AuthGuard } from '../components/guard/AuthGuard';
 import { RoleGuard } from '../components/guard/RoleGuard';
+import { GuestGuard } from '../components/guard/GuestGuard';
 
 import { HomePage } from '../pages/HomePage';
 import { PublicMatchesPage } from '../pages/PublicMatchesPage';
@@ -22,6 +23,7 @@ import { PlayerProfilePage } from '../pages/PlayerProfilePage';
 import { ScoutingListPage } from '../pages/ScoutingListPage';
 import { ScoutingReportPage } from '../pages/ScoutingReportPage';
 import { HighlightsPage } from '../pages/HighlightsPage';
+import { SharedNotesPage } from '../pages/SharedNotesPage';
 import { RouteTitle } from './RouteTitle';
 
 /**
@@ -62,6 +64,7 @@ export const AppRouter: React.FC = () => {
         <Route path="public-matches/:id/replay" element={<ReplayRoute />} />
         <Route path="players" element={<PlayersPage />} />
         <Route path="players/:name" element={<PlayerProfilePage />} />
+        <Route path="notes/shared/:token" element={<SharedNotesPage />} />
         <Route path="scouting/shared/:token" element={<ScoutingReportPage />} />
         <Route
           path="scouting"
@@ -87,9 +90,9 @@ export const AppRouter: React.FC = () => {
             </AuthGuard>
           }
         />
-        <Route path="login" element={<LoginPage />} />
-        <Route path="register" element={<RegisterPage />} />
-        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="login" element={<GuestGuard><LoginPage /></GuestGuard>} />
+        <Route path="register" element={<GuestGuard><RegisterPage /></GuestGuard>} />
+        <Route path="forgot-password" element={<GuestGuard><ForgotPasswordPage /></GuestGuard>} />
         <Route path="reset-password" element={<ResetPasswordPage />} />
 
         {/* Protected User Routes */}

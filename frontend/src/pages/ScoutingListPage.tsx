@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { ArrowRight, ClipboardList, Link2, Loader2, Sparkles, Target } from 'lucide-react';
 import { createReport, listReports, type ScoutingReport } from '../api/scouting';
+import { playerPath } from '../api/players';
+import { AnalysisFlow } from '../components/flow/AnalysisFlow';
 import { PlayerPicker } from '../components/player/PlayerPicker';
 import { PlayerMonogram } from '../components/player/PlayerMonogram';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -48,6 +50,8 @@ export const ScoutingListPage: React.FC = () => {
         </p>
       </header>
 
+      <AnalysisFlow current={4} links={{ 1: '/public-matches', 3: opponent ? playerPath(opponent) : '/players' }} />
+
       <form onSubmit={submit} className="relative rounded-2xl bg-ink text-white p-6 sm:p-8">
         {/* The glow is clipped in its own layer so the player dropdowns can spill past the card. */}
         <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none" aria-hidden>
@@ -79,7 +83,8 @@ export const ScoutingListPage: React.FC = () => {
             maxLength={200}
             placeholder="Tiêu đề (tuỳ chọn), ví dụ: Chung kết giải CLB tháng 12"
             aria-label="Tiêu đề báo cáo"
-            className="flex-1 h-11 px-3 rounded-lg bg-white/10 border border-white/15 text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/40"
+            // shrink-0 + sm:flex-1: in the stacked (column) layout flex-1 would squeeze the field to a sliver.
+            className="w-full shrink-0 sm:flex-1 sm:w-auto h-11 px-3 rounded-lg bg-white/10 border border-white/15 text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/40"
           />
           <button
             type="submit"

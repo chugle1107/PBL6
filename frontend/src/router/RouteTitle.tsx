@@ -12,6 +12,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/players/, 'Vận động viên'],
   [/^\/scouting\/.+/, 'Báo cáo trinh sát'],
   [/^\/scouting/, 'Trinh sát đối thủ'],
+  [/^\/notes\/shared/, 'Ghi chú của huấn luyện viên'],
   [/^\/highlights/, 'Video highlight'],
   [/^\/my-matches/, 'Trận của tôi'],
   [/^\/matches\/create/, 'Thêm trận'],

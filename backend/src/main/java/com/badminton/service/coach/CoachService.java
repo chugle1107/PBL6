@@ -64,7 +64,7 @@ public class CoachService {
                - Trình bày: (a) "Điểm yếu chính": mỗi điểm yếu một dòng kèm số điểm mất, % trên tổng điểm mất và xu hướng qua các trận (đang khắc phục / lộ rõ hơn, dẫn tỷ lệ các trận trước và trận gần nhất); (b) "Cách khai thác": với mỗi điểm yếu, đối thủ nên làm gì cụ thể (ép tay vợt phải đánh cú dễ hỏng, tạo cơ hội cho cú dứt điểm mà họ khó chống đỡ, chọn vùng và nhịp độ); (c) "Cần để ý": điểm yếu nào đang được khắc phục nên đừng trông chờ.
                - Dẫn chứng TỪNG điểm yếu bằng chính các pha trong example_rallies của nó: cuối dòng điểm yếu ghi 2-4 mốc [Trận #M - Pha cầu #X - mm:ss] (M = match_id, X = rally_number, mm:ss = start_clock, chép nguyên văn). Không dùng thẻ [Xem trận đấu #X] để thay cho các pha này.
                - Nếu chưa đủ dữ liệu, nói rõ, không suy đoán.
-               - Muốn bản đầy đủ để in hoặc chia sẻ thì gợi ý người dùng lập báo cáo trinh sát (nút ở trang hồ sơ tay vợt).
+               - Chỉ khi người dùng hỏi cách có bản đầy đủ để in hoặc chia sẻ thì mới gợi ý lập báo cáo trinh sát (nút ở trang hồ sơ tay vợt); không gợi ý khi họ đang xem chính báo cáo đó.
             8. Ghi nhớ mạch hội thoại: "trận đó", "pha vừa rồi"... là nói về trận/pha trong các lượt trước.
             9. Trận riêng tư của người khác: công cụ sẽ báo lỗi quyền riêng tư; hãy lịch sự từ chối, không đoán số liệu.
             10. Không nhắc tên công cụ nội bộ hay cơ sở dữ liệu với người dùng; nói bằng lời tự nhiên.
@@ -87,18 +87,25 @@ public class CoachService {
      *
      * @param history earlier messages of the conversation, oldest first
      * @param matchId the match being watched, or null
+     * @param pageContext title of the page the user is on when there is no match, or null
+     * @param onRestart the model failed part way: drop the text so far, another model answers from the start
      * @throws CoachUnavailableException when no model could answer
      */
-    public void answer(String question, Long matchId, List<ChatMessage> history, CoachCaller caller,
-                       Consumer<String> onText) {
+    public void answer(String question, Long matchId, String pageContext, List<ChatMessage> history, CoachCaller caller,
+                       Consumer<String> onText, Runnable onRestart) {
         if (!gemini.isConfigured()) {
             throw new CoachUnavailableException("GEMINI_API_KEY is not set", null);
         }
         RuntimeException last = null;
+        boolean restart = false;
         for (String model : gemini.chatModels()) {
+            if (restart) {
+                onRestart.run();
+                restart = false;
+            }
             boolean[] sentText = {false};
             try {
-                run(model, question, matchId, history, caller, text -> {
+                run(model, question, matchId, pageContext, history, caller, text -> {
                     sentText[0] = true;
                     onText.accept(text);
                 });
@@ -107,14 +114,17 @@ public class CoachService {
                 last = e;
                 log.warn("Coach model {} failed: {}", model, e.getMessage());
                 if (sentText[0]) {
-                    break; // part of an answer is on screen already; another model would start over
+                    if (!(e instanceof GeminiClient.GeminiException)) {
+                        break; // not the model's fault (e.g. the browser closed the stream)
+                    }
+                    restart = true;
                 }
             }
         }
         throw new CoachUnavailableException(last != null ? last.getMessage() : "no model configured", last);
     }
 
-    private void run(String model, String question, Long matchId, List<ChatMessage> history, CoachCaller caller,
+    private void run(String model, String question, Long matchId, String pageContext, List<ChatMessage> history, CoachCaller caller,
                      Consumer<String> onText) {
         ArrayNode contents = objectMapper.createArrayNode();
         for (ChatMessage m : history) {
@@ -123,7 +133,7 @@ public class CoachService {
         addText(contents, "user", question);
 
         ObjectNode body = objectMapper.createObjectNode();
-        body.putObject("systemInstruction").putArray("parts").addObject().put("text", systemPrompt(matchId));
+        body.putObject("systemInstruction").putArray("parts").addObject().put("text", systemPrompt(matchId, pageContext));
         body.set("contents", contents);
         body.putArray("tools").addObject().set("functionDeclarations", tools.declarations());
         body.putObject("generationConfig").put("temperature", 0.3);
@@ -179,9 +189,20 @@ public class CoachService {
         }
     }
 
-    private static String systemPrompt(Long matchId) {
-        return matchId == null ? SYSTEM_PROMPT : SYSTEM_PROMPT
-                + "\nNGỮ CẢNH: Người dùng đang xem trận đấu match_id=" + matchId + ". \"Trận này\" là trận #" + matchId + ".\n";
+    private static String systemPrompt(Long matchId, String pageContext) {
+        if (matchId != null) {
+            return SYSTEM_PROMPT
+                    + "\nNGỮ CẢNH: Người dùng đang xem trận đấu match_id=" + matchId + ". \"Trận này\" là trận #" + matchId + ".\n";
+        }
+        String page = pageContext == null ? "" : pageContext.replaceAll("[\\r\\n]+", " ").strip();
+        if (page.isEmpty()) {
+            return SYSTEM_PROMPT;
+        }
+        // The page is only a hint about what "này/đó/cô ấy/anh ấy" refers to; data still comes from the tools.
+        return SYSTEM_PROMPT
+                + "\nNGỮ CẢNH: Người dùng đang ở trang \"" + page + "\". Khi câu hỏi nhắc tới người/báo cáo trên trang này,"
+                + " hãy dùng công cụ để lấy đúng số liệu của họ (ví dụ get_scouting_report, get_training_focus) thay vì trả lời chung chung,"
+                + " và đừng khuyên người dùng tạo lại thứ họ đang xem.\n";
     }
 
     private static void addText(ArrayNode contents, String role, String text) {

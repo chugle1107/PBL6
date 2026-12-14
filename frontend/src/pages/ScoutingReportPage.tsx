@@ -7,9 +7,11 @@ import {
 } from 'lucide-react';
 import {
   clipPath, deleteReport, getReport, getSharedReport, regenerateReport, shareReport, sharedReportUrl,
-  unshareReport, updateReport, type KeyCategory, type ScoutingReport,
+  unshareReport, updateReport, type KeyCategory, type ScoutingKeyPoint, type ScoutingPlan, type ScoutingReport,
 } from '../api/scouting';
 import { playerPath } from '../api/players';
+import { AnalysisFlow } from '../components/flow/AnalysisFlow';
+import { Evidence } from '../components/ui/Evidence';
 import { PlayerMonogram } from '../components/player/PlayerMonogram';
 import { PlayerRadarChart } from '../components/player/PlayerRadarChart';
 import { ScoutingCourt } from '../components/player/ScoutingCourt';
@@ -31,6 +33,20 @@ const QUALITY = {
   HIGH: { label: 'Dữ liệu tốt', tone: 'bg-emerald-400/15 text-emerald-300 border-emerald-300/30' },
   MEDIUM: { label: 'Dữ liệu vừa đủ', tone: 'bg-amber-300/15 text-amber-200 border-amber-200/30' },
   LOW: { label: 'Ít dữ liệu', tone: 'bg-rose-400/15 text-rose-200 border-rose-200/30' },
+};
+
+/** What a key point was counted on; mirrors the rules of ScoutingPlanBuilder. */
+const keyBasis = (key: ScoutingKeyPoint, plan: ScoutingPlan) => {
+  const { analyzedMatchCount, ralliesWon, ralliesLost } = plan.opponent;
+  const matches = `${analyzedMatchCount} trận`;
+  if (key.category === 'TARGET') return `${matches}, ${plan.targetZones.reduce((sum, z) => sum + z.count, 0)} điểm mất có vị trí cầu rơi`;
+  if (key.category === 'EXPLOIT') return `${matches}, ${ralliesLost} điểm đối thủ mất`;
+  if (key.category === 'TEMPO') return `${matches}, ${plan.quality.decidedRallies} pha có người thắng`;
+  if (key.category === 'STYLE') return `trung bình ${matches}`;
+  // Two kinds of threat: where the opponent's shots land (a share of shots), or their finishing stroke.
+  return key.evidence.endsWith('% số cú')
+    ? `${matches}, ${plan.threatZones.reduce((sum, z) => sum + z.count, 0).toLocaleString('vi-VN')} cú có vị trí`
+    : `${matches}, ${ralliesWon} điểm đối thủ thắng`;
 };
 
 const Card: React.FC<{ icon: React.FC<{ className?: string }>; title: string; subtitle?: string; className?: string; children: React.ReactNode }> = ({
@@ -79,7 +95,7 @@ export const ScoutingReportPage: React.FC = () => {
   }, [id, token]);
 
   useEffect(() => {
-    if (report) document.title = `${report.title} · Trinh sát`;
+    if (report) document.title = `${report.title} · BadmintonAI`;
   }, [report]);
 
   if (error) {
@@ -201,6 +217,8 @@ export const ScoutingReportPage: React.FC = () => {
         </div>
       )}
 
+      {isOwner && <AnalysisFlow current={4} links={{ 3: playerPath(opp.name) }} />}
+
       {/* ---------------- COVER ---------------- */}
       <section className="relative overflow-hidden rounded-2xl bg-ink text-white print:rounded-none">
         <div className="absolute inset-y-0 left-0 w-1.5 bg-pitch" aria-hidden />
@@ -279,6 +297,7 @@ export const ScoutingReportPage: React.FC = () => {
                       <span className="font-score text-lg font-bold text-ink/70 tabular-nums whitespace-nowrap">{k.evidence}</span>
                     </div>
                     <p className="text-sm text-ink/65 mt-1 leading-relaxed">{k.detail}</p>
+                    <Evidence className="mt-2">{keyBasis(k, plan)}</Evidence>
                     {k.clips.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 mt-3 print:hidden">
                         {k.clips.map((c, j) => (
@@ -329,7 +348,7 @@ export const ScoutingReportPage: React.FC = () => {
         </Card>
 
         <div className="space-y-5">
-          <Card icon={Swords} title="Vũ khí ghi điểm của đối thủ">
+          <Card icon={Swords} title="Vũ khí ghi điểm của đối thủ" subtitle={`Trên ${opp.ralliesWon} điểm thắng trong ${opp.analyzedMatchCount} trận`}>
             {plan.threats.length === 0 ? <p className="text-sm text-ink/70">Chưa có dữ liệu.</p> : (
               <ul className="space-y-2">
                 {plan.threats.slice(0, 5).map(t => (
@@ -343,7 +362,7 @@ export const ScoutingReportPage: React.FC = () => {
               </ul>
             )}
           </Card>
-          <Card icon={Wand2} title="Đối thủ hay mất điểm sau cú">
+          <Card icon={Wand2} title="Đối thủ hay mất điểm sau cú" subtitle={`Trên ${opp.ralliesLost} điểm mất trong ${opp.analyzedMatchCount} trận`}>
             {plan.weaknesses.length === 0 ? <p className="text-sm text-ink/70">Chưa có dữ liệu.</p> : (
               <ul className="space-y-2">
                 {plan.weaknesses.slice(0, 5).map(t => (
@@ -361,7 +380,7 @@ export const ScoutingReportPage: React.FC = () => {
       </div>
 
       {/* ---------------- RALLY LENGTH ---------------- */}
-      <Card icon={Timer} title="Đối thủ theo độ dài pha cầu" subtitle="Tỉ lệ thắng điểm của đối thủ">
+      <Card icon={Timer} title="Đối thủ theo độ dài pha cầu" subtitle={`Tỉ lệ thắng điểm của đối thủ, ${plan.quality.decidedRallies} pha trong ${opp.analyzedMatchCount} trận`}>
         <div className="grid sm:grid-cols-3 gap-3">
           {(['SHORT', 'MEDIUM', 'LONG'] as const).map(b => {
             const row = plan.rallyLength.find(r => r.bucket === b) ?? { won: 0, lost: 0 };

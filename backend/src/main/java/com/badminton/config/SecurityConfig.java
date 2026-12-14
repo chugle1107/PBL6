@@ -56,6 +56,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/players", "/api/players/**").permitAll()
                 // Báo cáo trinh sát được chia sẻ qua link
                 .requestMatchers(HttpMethod.GET, "/api/scouting-reports/shared/*").permitAll()
+                // Ghi chú của HLV được chia sẻ qua link
+                .requestMatchers(HttpMethod.GET, "/api/shared-notes/*").permitAll()
                 // Video stream public (có giới hạn preview 5p cho guest)
                 .requestMatchers("/api/videos/*/stream").permitAll()
                 // AI Coach RAG (mở cho cả khách vãng lai và người dùng đã đăng nhập)

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Play, Pause, Volume2, Volume1, VolumeX, RotateCcw, RotateCw, SkipBack, SkipForward, Gauge, Maximize, Keyboard, Scissors } from 'lucide-react';
 import { PLAYBACK_RATES } from './playback';
 
@@ -60,11 +60,25 @@ export const VideoControlBar: React.FC<VideoControlBarProps> = ({
   view,
   segmentToggle,
 }) => {
+  // On a phone the floating AI Coach button would cover these controls: index.css hides it while they are behind it.
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!barRef.current) return;
+    const mark = (covered: boolean) => document.body.classList.toggle('controls-under-coach', covered);
+    // Only the bottom 12% of the screen counts, where the button floats.
+    const observer = new IntersectionObserver(([entry]) => mark(entry.isIntersecting), { rootMargin: '-88% 0px 0px 0px' });
+    observer.observe(barRef.current);
+    return () => {
+      observer.disconnect();
+      mark(false);
+    };
+  }, []);
   const start = view?.start ?? 0;
   const end = view && view.end > view.start ? view.end : duration || 100;
   const played = Math.max(0, Math.min(100, ((currentTime - start) / (end - start)) * 100));
   return (
-    <div 
+    <div
+      ref={barRef}
       className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/80 to-transparent pt-8 pb-3 px-4 space-y-2.5 transition-all duration-300 ${
         isControlsVisible || !isPlaying
           ? 'opacity-100 translate-y-0 pointer-events-auto'
@@ -90,10 +104,10 @@ export const VideoControlBar: React.FC<VideoControlBarProps> = ({
       </div>
 
       {/* Hàng nút chức năng điều hướng & Tốc độ phát */}
-      <div className="flex items-center justify-between text-white text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-y-1 text-white text-xs">
 
         {/* Cụm nút Play / Pause / Tua 5s / Cú đánh trước & sau */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-0.5 sm:gap-2">
           {/* Cú đánh trước */}
           <button
             type="button"
@@ -120,7 +134,7 @@ export const VideoControlBar: React.FC<VideoControlBarProps> = ({
             type="button"
             onClick={togglePlay}
             title={isPlaying ? "Tạm dừng (Space / K)" : "Phát (Space / K)"}
-            className="w-9 h-9 rounded-full bg-pitch hover:bg-pitch-deep text-white flex items-center justify-center transition-transform hover:scale-105"
+            className="w-9 h-9 shrink-0 rounded-full bg-pitch hover:bg-pitch-deep text-white flex items-center justify-center transition-transform hover:scale-105"
           >
             {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
           </button>
@@ -181,14 +195,14 @@ export const VideoControlBar: React.FC<VideoControlBarProps> = ({
           </div>
 
           {/* Bộ đếm thời gian */}
-          <div className="text-[11px] font-mono text-white/80 ml-1.5">
+          <div className="text-[11px] font-mono text-white/80 ml-1.5 whitespace-nowrap">
             <span className="text-white font-bold">{formatTime(currentTime)}</span>
-            <span className="text-white/40"> / {formatTime(end)}</span>
+            <span className="text-white/40 hidden sm:inline"> / {formatTime(end)}</span>
           </div>
         </div>
 
         {/* Cụm nút Tốc độ phát (Speed), Hướng dẫn phím tắt & Toàn màn hình */}
-        <div className="flex items-center gap-1.5 sm:gap-2 relative">
+        <div className="flex items-center gap-1.5 sm:gap-2 relative ml-auto">
 
           {/* Thanh tua: chỉ đoạn AI đã phân tích, hoặc cả video YouTube */}
           {segmentToggle && (
