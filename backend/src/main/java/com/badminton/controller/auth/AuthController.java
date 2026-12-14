@@ -52,6 +52,13 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/google")
+    public ResponseEntity<AuthResponse> googleLogin(
+            @Valid @RequestBody com.badminton.dto.auth.GoogleLoginRequest request
+    ) {
+        return ResponseEntity.ok(authService.loginWithGoogle(request));
+    }
+
     @PostMapping("/refresh-token")
     public ResponseEntity<TokenResponse> refreshToken(
             @Valid @RequestBody RefreshTokenRequest request

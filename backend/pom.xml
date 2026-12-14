@@ -65,6 +65,12 @@
             <artifactId>flyway-core</artifactId>
         </dependency>
 
+        <!-- Spring Mail (gửi email quên mật khẩu qua Gmail SMTP) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Spring RabbitMQ (Message Broker) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

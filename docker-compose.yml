@@ -85,6 +85,12 @@ services:
       S3_PATH_STYLE_ACCESS: ${S3_PATH_STYLE_ACCESS:-true}
       S3_BUCKET_VIDEOS: ${S3_BUCKET_VIDEOS:-badminton-videos}
       S3_BUCKET_AVATARS: ${S3_BUCKET_AVATARS:-badminton-avatars}
+      # Client ID không phải bí mật (công khai trong code frontend) nên đặt mặc định để ai pull về cũng thấy nút Google
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-747547865093-ouafa4nd0ofjpam4a9oablarph5n7b9f.apps.googleusercontent.com}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SSL_TRUST: ${MAIL_SSL_TRUST:-}
+      APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost:5173}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - "8080:8080"
@@ -100,6 +106,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-747547865093-ouafa4nd0ofjpam4a9oablarph5n7b9f.apps.googleusercontent.com}
     container_name: badminton_frontend
     restart: unless-stopped
     depends_on:

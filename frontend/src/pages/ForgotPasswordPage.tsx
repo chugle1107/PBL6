@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Mail, ArrowLeft } from 'lucide-react';
 import { AuthShell, AuthField, AuthAlert, AuthSubmit, authLinkClass } from '../components/auth/AuthShell';
 import { requestPasswordReset } from '../api/auth';
-import { errorMessage } from '../api/errors';
+import { errorMessage, errorStatus } from '../api/errors';
 
 export const ForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -20,7 +20,7 @@ export const ForgotPasswordPage: React.FC = () => {
       await requestPasswordReset(email);
       setSuccess(true);
     } catch (err) {
-      setError(errorMessage(err, 'Không thể gửi yêu cầu đặt lại mật khẩu. Vui lòng kiểm tra lại email.'));
+      setError(errorStatus(err) === 404 ? 'Gmail chưa tồn tại.' : errorMessage(err, 'Không thể gửi yêu cầu đặt lại mật khẩu. Vui lòng kiểm tra lại email.'));
     } finally {
       setLoading(false);
     }

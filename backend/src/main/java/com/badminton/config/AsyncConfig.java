@@ -25,6 +25,17 @@ public class AsyncConfig {
         return executor;
     }
 
+    @Bean(name = "mailTaskExecutor")
+    public Executor mailTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("Mail-Async-Worker-");
+        executor.initialize();
+        return executor;
+    }
+
     /** AI Coach answers: each one waits on Gemini for several seconds while streaming to the browser. */
     @Bean(name = "coachExecutor")
     public Executor coachExecutor() {

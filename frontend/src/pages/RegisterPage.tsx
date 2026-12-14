@@ -5,6 +5,7 @@ import { AuthShell, AuthField, AuthChoice, AuthAlert, AuthSubmit, authLinkClass 
 import { login, register } from '../api/auth';
 import { errorMessage, fieldErrors } from '../api/errors';
 import { toast } from '../components/ui/toastBus';
+import { GoogleSignInButton } from '../components/auth/GoogleSignInButton';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -124,6 +125,10 @@ export const RegisterPage: React.FC = () => {
           <AuthSubmit loading={loading}>{loading ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}</AuthSubmit>
         </div>
       </form>
+
+      <div className="mt-5">
+        <GoogleSignInButton onError={setError} />
+      </div>
     </AuthShell>
   );
 };

@@ -4,6 +4,7 @@ import { Lock, Mail } from 'lucide-react';
 import { AuthShell, AuthField, AuthAlert, AuthSubmit, authLinkClass } from '../components/auth/AuthShell';
 import { login } from '../api/auth';
 import { errorMessage } from '../api/errors';
+import { GoogleSignInButton } from '../components/auth/GoogleSignInButton';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -78,6 +79,10 @@ export const LoginPage: React.FC = () => {
           <AuthSubmit loading={loading}>{loading ? 'Đang đăng nhập…' : 'Đăng nhập'}</AuthSubmit>
         </div>
       </form>
+
+      <div className="mt-5">
+        <GoogleSignInButton onError={setError} />
+      </div>
     </AuthShell>
   );
 };
