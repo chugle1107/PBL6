@@ -12,6 +12,7 @@ import com.badminton.dto.video.VideoUploadUrlResponse;
 import com.badminton.dto.video.YoutubeVideoRequest;
 import com.badminton.entity.match.Match;
 import com.badminton.entity.video.Video;
+import com.badminton.repository.analysis.AiAnalysisRepository;
 import com.badminton.repository.match.MatchRepository;
 import com.badminton.repository.video.VideoRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
@@ -29,6 +31,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
@@ -46,6 +50,7 @@ public class VideoService {
 
     private final MatchRepository matchRepository;
     private final VideoRepository videoRepository;
+    private final AiAnalysisRepository aiAnalysisRepository;
     private final MatchAccessService matchAccess;
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -61,6 +66,7 @@ public class VideoService {
     public VideoService(
             MatchRepository matchRepository,
             VideoRepository videoRepository,
+            AiAnalysisRepository aiAnalysisRepository,
             MatchAccessService matchAccess,
             S3Client s3Client,
             S3Presigner s3Presigner,
@@ -69,6 +75,7 @@ public class VideoService {
     ) {
         this.matchRepository = matchRepository;
         this.videoRepository = videoRepository;
+        this.aiAnalysisRepository = aiAnalysisRepository;
         this.matchAccess = matchAccess;
         this.s3Client = s3Client;
         this.s3Presigner = s3Presigner;
@@ -80,6 +87,59 @@ public class VideoService {
         return (s3Properties.bucket() != null && s3Properties.bucket().videos() != null)
                 ? s3Properties.bucket().videos()
                 : "badminton-videos";
+    }
+
+    /** An MP4 starts with a box whose type, bytes 4 to 7, is "ftyp"; a renamed file of another kind does not. */
+    static boolean looksLikeMp4(byte[] head) {
+        return head != null && head.length >= 12
+                && head[4] == 'f' && head[5] == 't' && head[6] == 'y' && head[7] == 'p';
+    }
+
+    private static ApiException notAnMp4() {
+        return ApiException.badRequest("ERR_INVALID_VIDEO_FILE",
+                "File này bị hỏng hoặc không phải video MP4. Hãy chọn file khác.");
+    }
+
+    /** The key getPresignedUploadUrl hands out for this match. The client sends it back, so it is not trusted. */
+    static boolean isUploadPathOf(Long matchId, String storagePath) {
+        return storagePath != null
+                && storagePath.matches("matches/" + matchId + "/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.mp4");
+    }
+
+    private static void requireNotAnalyzing(Match match) {
+        if ("ANALYZING".equals(match.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorType.VALIDATION, "ERR_MATCH_ANALYZING",
+                    "Trận đang được phân tích, không thể đổi video lúc này.");
+        }
+    }
+
+    /**
+     * Points the match at an uploaded file. What the previous video left on the row (a YouTube link and its
+     * segment, the length, the thumbnail) goes, and so does its analysis: an old failure is not the new video's.
+     */
+    private Video saveUploadedVideo(Match match, String fileName, String storagePath, Long fileSize) {
+        Video video = videoRepository.findByMatchId(match.getId()).orElse(Video.builder().match(match).build());
+        video.setVideoSourceType("MINIO_UPLOAD");
+        video.setYoutubeUrl(null);
+        video.setYoutubeVideoId(null);
+        video.setSegmentStartSeconds(null);
+        video.setSegmentEndSeconds(null);
+        video.setFileName(fileName);
+        video.setStoragePath(storagePath);
+        video.setFileSize(fileSize);
+        return saveReadyVideo(match, video);
+    }
+
+    private Video saveReadyVideo(Match match, Video video) {
+        video.setDurationSeconds(null);
+        video.setThumbnailPath(null);
+        video.setStatus("READY");
+        Video saved = videoRepository.saveAndFlush(video);
+        match.setStatus("READY");
+        matchRepository.saveAndFlush(match);
+        // Last: the bulk update clears the persistence context.
+        aiAnalysisRepository.demoteAllCurrentByMatchId(match.getId());
+        return saved;
     }
 
     private String getPublicUrl() {
@@ -117,6 +177,7 @@ public class VideoService {
     @Transactional
     public VideoUploadUrlResponse getPresignedUploadUrl(Long matchId, VideoUploadUrlRequest request, String userEmail) {
         Match match = matchAccess.requireOwnerOr(matchId, userEmail, Permission.ADMIN_MATCH_EDIT);
+        requireNotAnalyzing(match);
 
         // 1–2. Kiểm tra dung lượng 500MB (NFR-VID-01) và định dạng file
         String ext = validateVideoFile(matchId, request.getFileName(), request.getFileSize());
@@ -148,18 +209,17 @@ public class VideoService {
             );
         }
 
-        // 5. Khởi tạo/cập nhật bản ghi video ở trạng thái UPLOADING
-        Video video = videoRepository.findByMatchId(matchId)
-                .orElse(Video.builder()
-                        .match(match)
-                        .build());
-
-        video.setFileName(request.getFileName());
-        video.setStoragePath(storagePath);
-        video.setFileSize(request.getFileSize());
-        video.setMimeType(request.getMimeType() != null ? request.getMimeType() : "video/mp4");
-        video.setStatus("UPLOADING");
-        videoRepository.save(video);
+        // 5. Tạo bản ghi video ở trạng thái UPLOADING. Khi đổi video, giữ video cũ tới lúc file mới tải xong.
+        Optional<Video> existing = videoRepository.findByMatchId(matchId);
+        if (existing.isEmpty() || !"READY".equals(existing.get().getStatus())) {
+            Video video = existing.orElse(Video.builder().match(match).build());
+            video.setFileName(request.getFileName());
+            video.setStoragePath(storagePath);
+            video.setFileSize(request.getFileSize());
+            video.setMimeType(request.getMimeType() != null ? request.getMimeType() : "video/mp4");
+            video.setStatus("UPLOADING");
+            videoRepository.save(video);
+        }
 
         log.info("Đã sinh Presigned Upload URL cho match ID={}: storagePath={}", matchId, storagePath);
 
@@ -174,18 +234,26 @@ public class VideoService {
     public VideoResponse completeVideoUpload(Long matchId, VideoCompleteRequest request, String userEmail) {
         Match match = matchAccess.requireOwnerOr(matchId, userEmail, Permission.ADMIN_MATCH_EDIT);
 
+        requireNotAnalyzing(match);
+
+        String storagePath = request.getStoragePath().trim();
+        if (!isUploadPathOf(matchId, storagePath)) {
+            log.warn("Đường dẫn video không thuộc trận: matchId={}, path={}", matchId, storagePath);
+            throw ApiException.badRequest("ERR_INVALID_STORAGE_PATH", "File video không thuộc trận đấu này.");
+        }
+
         // 1. Kiểm tra sự tồn tại thực tế của file trên S3
         HeadObjectResponse stat;
         try {
             stat = s3Client.headObject(
                     HeadObjectRequest.builder()
                             .bucket(getVideoBucket())
-                            .key(request.getStoragePath())
+                            .key(storagePath)
                             .build()
             );
         } catch (Exception e) {
             log.error("Kiểm tra file trên S3 thất bại: bucket={}, path={}, err={}",
-                    getVideoBucket(), request.getStoragePath(), e.getMessage());
+                    getVideoBucket(), storagePath, e.getMessage());
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     ErrorType.VALIDATION,
@@ -194,21 +262,11 @@ public class VideoService {
             );
         }
 
-        // 2. Cập nhật bản ghi video sang trạng thái READY
-        Video video = videoRepository.findByMatchId(matchId)
-                .orElse(Video.builder()
-                        .match(match)
-                        .build());
+        requireStoredMp4(storagePath, stat.contentLength());
 
-        video.setFileName(request.getFileName().trim());
-        video.setStoragePath(request.getStoragePath().trim());
-        video.setFileSize(stat.contentLength() != null ? stat.contentLength() : request.getFileSize());
-        video.setStatus("READY");
-        Video savedVideo = videoRepository.save(video);
-
-        // 3. Chuyển trạng thái trận đấu sang READY
-        match.setStatus("READY");
-        matchRepository.save(match);
+        // 2. Video và trận chuyển sang READY
+        Video savedVideo = saveUploadedVideo(match, request.getFileName().trim(), storagePath,
+                stat.contentLength() != null ? stat.contentLength() : request.getFileSize());
 
         log.info("Xác nhận hoàn tất upload video cho match ID={}: size={} bytes", matchId, stat.contentLength());
         mediaJobs.requestThumbnailAfterCommit(matchId, savedVideo.getStoragePath());
@@ -216,13 +274,53 @@ public class VideoService {
         return mapToVideoResponse(savedVideo);
     }
 
+    /** The browser wrote this file straight to storage, so its content is checked here; a bad one is removed. */
+    private void requireStoredMp4(String storagePath, Long size) {
+        if (size != null && size > MAX_VIDEO_SIZE) {
+            deleteUpload(storagePath);
+            throw ApiException.badRequest("ERR_VIDEO_TOO_LARGE", "Dung lượng video không được vượt quá 500MB.");
+        }
+        byte[] head = new byte[0];
+        if (size == null || size >= 12) {
+            try {
+                head = s3Client.getObjectAsBytes(GetObjectRequest.builder()
+                        .bucket(getVideoBucket()).key(storagePath).range("bytes=0-11").build()).asByteArray();
+            } catch (Exception e) {
+                log.error("Không đọc được đầu file video: path={}, err={}", storagePath, e.getMessage());
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, ErrorType.SYSTEM, "ERR_S3_READ_FAILED",
+                        "Chưa kiểm tra được file video. Vui lòng thử lại.");
+            }
+        }
+        if (!looksLikeMp4(head)) {
+            deleteUpload(storagePath);
+            throw notAnMp4();
+        }
+    }
+
+    private void deleteUpload(String storagePath) {
+        try {
+            s3Client.deleteObject(DeleteObjectRequest.builder().bucket(getVideoBucket()).key(storagePath).build());
+        } catch (Exception e) {
+            log.warn("Không xóa được file video không hợp lệ {}: {}", storagePath, e.getMessage());
+        }
+    }
+
     @Transactional
     public VideoResponse uploadVideoDirectly(Long matchId, MultipartFile file, String userEmail) {
         Match match = matchAccess.requireOwnerOr(matchId, userEmail, Permission.ADMIN_MATCH_EDIT);
 
+        requireNotAnalyzing(match);
+
         // Đường dự phòng phải chặn giống Presigned URL, nếu không file sai định dạng vẫn lọt qua
         String fileName = file.getOriginalFilename();
         String ext = validateVideoFile(matchId, fileName, file.getSize());
+        try (InputStream in = file.getInputStream()) {
+            if (!looksLikeMp4(in.readNBytes(12))) {
+                throw notAnMp4();
+            }
+        } catch (IOException e) {
+            throw notAnMp4();
+        }
 
         String storagePath = "matches/" + matchId + "/" + UUID.randomUUID() + ext;
 
@@ -243,19 +341,7 @@ public class VideoService {
             );
         }
 
-        Video video = videoRepository.findByMatchId(matchId)
-                .orElse(Video.builder()
-                        .match(match)
-                        .build());
-
-        video.setFileName(fileName != null ? fileName : "video.mp4");
-        video.setStoragePath(storagePath);
-        video.setFileSize(file.getSize());
-        video.setStatus("READY");
-        Video savedVideo = videoRepository.save(video);
-
-        match.setStatus("READY");
-        matchRepository.save(match);
+        Video savedVideo = saveUploadedVideo(match, fileName != null ? fileName : "video.mp4", storagePath, file.getSize());
 
         log.info("Xác nhận tải video trực tiếp thành công cho match ID={}: storagePath={}, size={}",
                 matchId, storagePath, file.getSize());
@@ -308,10 +394,7 @@ public class VideoService {
     public VideoResponse attachYoutubeVideo(Long matchId, YoutubeVideoRequest request, String userEmail) {
         Match match = matchAccess.requireOwnerOr(matchId, userEmail, Permission.ADMIN_MATCH_EDIT);
 
-        if ("ANALYZING".equals(match.getStatus())) {
-            throw new ApiException(HttpStatus.CONFLICT, ErrorType.VALIDATION, "ERR_MATCH_ANALYZING",
-                    "Trận đang được phân tích, không thể đổi video lúc này.");
-        }
+        requireNotAnalyzing(match);
         String videoId = parseYoutubeId(request.url()).orElseThrow(() -> new ApiException(
                 HttpStatus.BAD_REQUEST, ErrorType.VALIDATION, "ERR_INVALID_YOUTUBE_URL",
                 "Link không phải video YouTube. Hãy dán link dạng youtube.com/watch?v=… hoặc youtu.be/…"));
@@ -328,11 +411,7 @@ public class VideoService {
         video.setFileName("youtube-" + videoId + ".mp4");
         video.setStoragePath("youtube/" + videoId);
         video.setFileSize(null);
-        video.setStatus("READY");
-        Video saved = videoRepository.save(video);
-
-        match.setStatus("READY");
-        matchRepository.save(match);
+        Video saved = saveReadyVideo(match, video);
 
         log.info("Gắn video YouTube cho match ID={}: videoId={}, segment={}-{}",
                 matchId, videoId, segment.start(), segment.end());
