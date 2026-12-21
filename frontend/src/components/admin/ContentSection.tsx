@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, Film, Link2, Link2Off, Play, Trash2 } from 'lucide-react';
 import { deleteHighlightAsAdmin, listAdminHighlights, listSharedReports, revokeSharedReport } from '../../api/admin';
 import { errorMessage } from '../../api/errors';
+import { can } from '../../auth/session';
 import type { AdminHighlight, AdminSharedReport } from '../../types/admin';
 import type { AdminOutletContext } from '../layout/AdminLayout';
 import { EmptyState } from '../ui/EmptyState';
@@ -156,10 +157,12 @@ const SharedReports: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
                         >
                           <ExternalLink className="w-4 h-4" />
                         </a>
-                        <TextAction onClick={() => setToRevoke(r)} className="hover:!border-loss hover:!text-loss">
-                          <Link2Off className="w-3.5 h-3.5" aria-hidden />
-                          Tắt link
-                        </TextAction>
+                        {can('ADMIN_CONTENT_MANAGE') && (
+                          <TextAction onClick={() => setToRevoke(r)} className="hover:!border-loss hover:!text-loss">
+                            <Link2Off className="w-3.5 h-3.5" aria-hidden />
+                            Tắt link
+                          </TextAction>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -336,9 +339,11 @@ const Highlights: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
                               Xem
                             </a>
                           )}
-                          <IconAction label={`Xóa video ${r.title}`} danger onClick={() => setToDelete(r)}>
-                            <Trash2 className="w-4 h-4" />
-                          </IconAction>
+                          {can('ADMIN_CONTENT_MANAGE') && (
+                            <IconAction label={`Xóa video ${r.title}`} danger onClick={() => setToDelete(r)}>
+                              <Trash2 className="w-4 h-4" />
+                            </IconAction>
+                          )}
                         </div>
                       </td>
                     </tr>

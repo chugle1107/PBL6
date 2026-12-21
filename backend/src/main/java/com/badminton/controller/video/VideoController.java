@@ -1,5 +1,6 @@
 package com.badminton.controller.video;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.badminton.dto.video.VideoCompleteRequest;
 import com.badminton.dto.video.VideoResponse;
 import com.badminton.dto.video.VideoUploadUrlRequest;
@@ -21,6 +22,8 @@ public class VideoController {
 
     private final VideoService videoService;
 
+    @PreAuthorize("hasAnyAuthority('VIDEO_UPLOAD', 'ADMIN_MATCH_EDIT')")
+
     @PostMapping("/videos/upload-url")
     public ResponseEntity<VideoUploadUrlResponse> getPresignedUploadUrl(
             @PathVariable Long id,
@@ -30,6 +33,8 @@ public class VideoController {
         VideoUploadUrlResponse response = videoService.getPresignedUploadUrl(id, request, email);
         return ResponseEntity.ok(response);
     }
+
+    @PreAuthorize("hasAnyAuthority('VIDEO_UPLOAD', 'ADMIN_MATCH_EDIT')")
 
     @PostMapping("/videos/complete")
     public ResponseEntity<VideoResponse> completeVideoUpload(
@@ -41,6 +46,8 @@ public class VideoController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAnyAuthority('VIDEO_UPLOAD', 'ADMIN_MATCH_EDIT')")
+
     @PostMapping(value = "/videos/direct-upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<VideoResponse> uploadVideoDirectly(
             @PathVariable Long id,
@@ -50,6 +57,8 @@ public class VideoController {
         VideoResponse response = videoService.uploadVideoDirectly(id, file, email);
         return ResponseEntity.ok(response);
     }
+
+    @PreAuthorize("hasAnyAuthority('VIDEO_UPLOAD', 'ADMIN_MATCH_EDIT')")
 
     @PostMapping("/videos/youtube")
     public ResponseEntity<VideoResponse> attachYoutubeVideo(

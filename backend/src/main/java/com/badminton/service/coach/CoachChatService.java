@@ -20,6 +20,8 @@ import com.badminton.repository.coach.ChatSessionRepository;
 import com.badminton.repository.coach.CoachQueryRepository;
 import com.badminton.repository.match.MatchRepository;
 import com.badminton.repository.user.UserRepository;
+import com.badminton.common.security.Permission;
+import com.badminton.service.user.RoleService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -71,12 +73,13 @@ public class CoachChatService {
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
     private final Executor coachExecutor;
+    private final RoleService roleService;
 
     public CoachChatService(CoachService coachService, ChatSessionRepository sessionRepository,
                             ChatMessageRepository messageRepository, CoachQueryRepository coachQueryRepository,
                             MatchRepository matchRepository, MatchResultService matchResultService,
                             UserRepository userRepository, ObjectMapper objectMapper,
-                            @Qualifier("coachExecutor") Executor coachExecutor) {
+                            @Qualifier("coachExecutor") Executor coachExecutor, RoleService roleService) {
         this.coachService = coachService;
         this.sessionRepository = sessionRepository;
         this.messageRepository = messageRepository;
@@ -86,6 +89,7 @@ public class CoachChatService {
         this.userRepository = userRepository;
         this.objectMapper = objectMapper;
         this.coachExecutor = coachExecutor;
+        this.roleService = roleService;
     }
 
     /** The caller from the JWT set by JwtAuthenticationFilter; anyone else is a guest. */
@@ -94,7 +98,7 @@ public class CoachChatService {
             return CoachCaller.GUEST;
         }
         return userRepository.findByEmail(email)
-                .map(u -> new CoachCaller(email, u.getId(), "ROLE_ADMIN".equals(u.getRole())))
+                .map(u -> new CoachCaller(email, u.getId(), roleService.allows(u.getRole(), Permission.ADMIN_MATCH_VIEW)))
                 .orElse(CoachCaller.GUEST);
     }
 

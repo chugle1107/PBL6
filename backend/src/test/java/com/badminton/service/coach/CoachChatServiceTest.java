@@ -8,6 +8,7 @@ import com.badminton.repository.coach.ChatSessionRepository;
 import com.badminton.repository.coach.CoachQueryRepository;
 import com.badminton.repository.match.MatchRepository;
 import com.badminton.repository.user.UserRepository;
+import com.badminton.service.user.RoleService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,8 @@ class CoachChatServiceTest {
     private MatchResultService matchResultService;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private RoleService roleService;
     private CoachChatService chats;
 
     private final UUID guestSession = UUID.randomUUID();
@@ -49,7 +52,7 @@ class CoachChatServiceTest {
     @BeforeEach
     void setUp() {
         chats = new CoachChatService(coachService, sessionRepository, messageRepository, coachQueryRepository,
-                matchRepository, matchResultService, userRepository, new ObjectMapper(), Runnable::run);
+                matchRepository, matchResultService, userRepository, new ObjectMapper(), Runnable::run, roleService);
     }
 
     private static int status(ApiException e) {

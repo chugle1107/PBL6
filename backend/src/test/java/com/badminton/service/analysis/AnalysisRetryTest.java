@@ -1,5 +1,6 @@
 package com.badminton.service.analysis;
 
+import com.badminton.common.security.Permission;
 import com.badminton.service.match.MatchAccessService;
 import com.badminton.common.exception.ApiException;
 import com.badminton.config.RabbitMQConfig;
@@ -77,7 +78,7 @@ class AnalysisRetryTest {
     @Test
     void retryQueuesANewAnalysisAndSendsItToTheWorker() {
         runTransactionsInline();
-        when(matchAccess.requireOwnerOrAdmin(5L, OWNER)).thenReturn(match);
+        when(matchAccess.requireOwnerOr(5L, OWNER, Permission.ADMIN_AI_MANAGE)).thenReturn(match);
         when(aiAnalysisRepository.findById(40L)).thenReturn(Optional.of(failedOnYoutube()));
         when(aiAnalysisRepository.saveAndFlush(any())).thenAnswer(inv -> {
             AiAnalysis created = inv.getArgument(0);
@@ -100,7 +101,7 @@ class AnalysisRetryTest {
         runTransactionsInline();
         AiAnalysis completed = failedOnYoutube();
         completed.setStatus("COMPLETED");
-        when(matchAccess.requireOwnerOrAdmin(5L, OWNER)).thenReturn(match);
+        when(matchAccess.requireOwnerOr(5L, OWNER, Permission.ADMIN_AI_MANAGE)).thenReturn(match);
         when(aiAnalysisRepository.findById(40L)).thenReturn(Optional.of(completed));
 
         assertThatThrownBy(() -> analysisService.retryAnalysis(5L, 40L, OWNER))

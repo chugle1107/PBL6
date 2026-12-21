@@ -2,6 +2,7 @@ package com.badminton.service.admin;
 
 import com.badminton.service.analysis.AnalysisMapper;
 import com.badminton.common.dto.PaginationMeta;
+import com.badminton.dto.admin.AdminMatchActivityResponse;
 import com.badminton.dto.admin.PagedAnalysisResponse;
 import com.badminton.entity.analysis.AiAnalysis;
 import com.badminton.repository.analysis.AiAnalysisRepository;
@@ -19,6 +20,15 @@ public class AdminAnalysisService {
 
     private final AiAnalysisRepository aiAnalysisRepository;
     private final AnalysisMapper mapper;
+    private final AdminAuditService auditService;
+
+    /** The match drawer: its analyses and its admin history. */
+    @Transactional(readOnly = true)
+    public AdminMatchActivityResponse activityOf(Long matchId) {
+        return new AdminMatchActivityResponse(
+                aiAnalysisRepository.findByMatchIdOrderByCreatedAtDesc(matchId).stream().map(mapper::toAdminResponse).toList(),
+                auditService.historyOf(AdminAuditService.MATCH, matchId));
+    }
 
     @Transactional(readOnly = true)
     public PagedAnalysisResponse getAllAnalyses(String status, int page, int size) {

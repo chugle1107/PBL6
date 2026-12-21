@@ -1,5 +1,6 @@
 package com.badminton.controller.match;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.badminton.dto.match.MatchNoteDtos.CreateNote;
 import com.badminton.dto.match.MatchNoteDtos.MyNotes;
 import com.badminton.dto.match.MatchNoteDtos.Note;
@@ -25,6 +26,8 @@ public class MatchNoteController {
         return ResponseEntity.ok(matchNoteService.list(matchId, email));
     }
 
+    @PreAuthorize("hasAuthority('NOTE_WRITE')")
+
     @PostMapping("/matches/{matchId}/notes")
     public ResponseEntity<Note> create(
             @PathVariable Long matchId,
@@ -33,6 +36,8 @@ public class MatchNoteController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED).body(matchNoteService.create(matchId, email, request));
     }
+
+    @PreAuthorize("hasAuthority('NOTE_WRITE')")
 
     @DeleteMapping("/matches/{matchId}/notes/{noteId}")
     public ResponseEntity<Void> delete(
@@ -44,10 +49,14 @@ public class MatchNoteController {
         return ResponseEntity.noContent().build();
     }
 
+    @PreAuthorize("hasAuthority('SHARE_LINK')")
+
     @PostMapping("/matches/{matchId}/notes/share")
     public ResponseEntity<MyNotes> share(@PathVariable Long matchId, @AuthenticationPrincipal String email) {
         return ResponseEntity.ok(matchNoteService.share(matchId, email));
     }
+
+    @PreAuthorize("hasAuthority('SHARE_LINK')")
 
     @DeleteMapping("/matches/{matchId}/notes/share")
     public ResponseEntity<Void> unshare(@PathVariable Long matchId, @AuthenticationPrincipal String email) {

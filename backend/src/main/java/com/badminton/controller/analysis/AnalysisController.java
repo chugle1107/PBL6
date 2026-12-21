@@ -1,5 +1,6 @@
 package com.badminton.controller.analysis;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.badminton.dto.analysis.AiEventResponse;
 import com.badminton.dto.analysis.AnalysisDispatchResponse;
 import com.badminton.dto.analysis.AnalysisFocusRequest;
@@ -28,6 +29,7 @@ public class AnalysisController {
     /**
      * NFR-PER-02, NFR-AI-01: Bắt đầu phân tích AI, trả về 202 Accepted ngay lập tức (< 200ms)
      */
+    @PreAuthorize("hasAuthority('ANALYSIS_RUN')")
     @PostMapping("/dispatch")
     public ResponseEntity<AnalysisDispatchResponse> dispatchAnalysis(
             @PathVariable Long id,
@@ -88,6 +90,7 @@ public class AnalysisController {
     /**
      * VS-13: Thử lại phiên phân tích AI bị FAILED
      */
+    @PreAuthorize("hasAnyAuthority('ANALYSIS_RUN', 'ADMIN_AI_MANAGE')")
     @PostMapping("/retry")
     public ResponseEntity<AnalysisDispatchResponse> retryAnalysis(
             @PathVariable Long id,
@@ -114,6 +117,7 @@ public class AnalysisController {
     /**
      * VS-13: Hủy phiên phân tích AI đang chạy (QUEUED hoặc PROCESSING)
      */
+    @PreAuthorize("hasAnyAuthority('ANALYSIS_RUN', 'ADMIN_AI_MANAGE')")
     @PostMapping("/cancel")
     public ResponseEntity<AnalysisStatusResponse> cancelAnalysis(
             @PathVariable Long id,

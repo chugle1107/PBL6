@@ -18,6 +18,7 @@ import com.badminton.entity.user.User;
 import com.badminton.repository.auth.PasswordResetRepository;
 import com.badminton.repository.auth.RefreshTokenRepository;
 import com.badminton.repository.user.UserRepository;
+import com.badminton.service.user.RoleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -41,6 +42,7 @@ public class AuthService {
     private final PasswordResetRepository passwordResetRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final RoleService roleService;
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
@@ -358,6 +360,8 @@ public class AuthService {
                 .id(user.getId())
                 .email(user.getEmail())
                 .role(user.getRole())
+                .roleName(roleService.nameOf(user.getRole()))
+                .permissions(roleService.permissionsOf(user.getRole()).stream().sorted().toList())
                 .fullName(user.getFullName())
                 .avatarUrl(user.getAvatarUrl())
                 .age(user.getAge())

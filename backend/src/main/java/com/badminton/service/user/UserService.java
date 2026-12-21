@@ -9,6 +9,7 @@ import com.badminton.dto.admin.PagedUserResponse;
 import com.badminton.dto.auth.UserResponse;
 import com.badminton.dto.user.AvatarResponse;
 import com.badminton.dto.user.UpdateProfileRequest;
+import com.badminton.entity.user.Role;
 import com.badminton.entity.user.User;
 import com.badminton.repository.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final AuthService authService;
+    private final RoleService roleService;
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final S3Properties s3Properties;
@@ -188,21 +190,23 @@ public class UserService {
                 ));
     }
 
-    @Transactional(readOnly = true)
-    public PagedUserResponse getAllUsersForAdmin(String search, String status, int page, int size) {
-        Pageable pageable = PageRequest.of(
-                page,
-                size,
-                Sort.by(Sort.Direction.DESC, "createdAt")
-        );
-        String cleanSearch = (search != null) ? search.trim() : "";
+    /** What the admin account list may be sorted by: newest first unless the admin picks a column. */
+    private static final java.util.Map<String, String> ADMIN_USER_SORT = java.util.Map.of(
+            "createdAt", "createdAt",
+            "name", "fullName",
+            "email", "email");
 
-        Page<User> userPage;
-        if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
-            userPage = userRepository.searchUsersByStatus(status.trim().toUpperCase(), cleanSearch, pageable);
-        } else {
-            userPage = userRepository.searchUsers(cleanSearch, pageable);
-        }
+    @Transactional(readOnly = true)
+    public PagedUserResponse getAllUsersForAdmin(String search, String status, String sort, String dir, boolean hideTest,
+                                                 int page, int size) {
+        String column = ADMIN_USER_SORT.getOrDefault(sort == null ? "" : sort, "createdAt");
+        Sort.Direction direction = "asc".equalsIgnoreCase(dir) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Pageable pageable = PageRequest.of(page, size, Sort.by(direction, column).and(Sort.by(direction, "id")));
+        String cleanSearch = (search != null) ? search.trim() : "";
+        boolean anyStatus = status == null || status.isBlank() || "ALL".equalsIgnoreCase(status);
+
+        Page<User> userPage = userRepository.adminList(cleanSearch, anyStatus ? null : status.trim().toUpperCase(),
+                hideTest, pageable);
 
         List<UserResponse> data = userPage.getContent().stream()
                 .map(authService::mapToUserResponse)
@@ -254,6 +258,7 @@ public class UserService {
                         "Không tìm thấy người dùng với ID: " + id
                 ));
 
+        requireAdminToTouchAdmin(user, adminEmail);
         if (user.getEmail().equalsIgnoreCase(adminEmail) && "LOCKED".equals(normalizedStatus)) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
@@ -268,5 +273,48 @@ public class UserService {
         log.info("Admin {} đã cập nhật trạng thái tài khoản userId={} ({}) thành {}", adminEmail, id, user.getEmail(), normalizedStatus);
 
         return authService.mapToUserResponse(saved);
+    }
+
+    /**
+     * Gives the account another role; returns it with the old role's name in previousRoleName for the admin log.
+     * Nobody changes their own role, only a Quản trị viên hands out or takes away that role, and the last one
+     * keeps it, so the system always has someone who can manage it.
+     */
+    @Transactional
+    public RoleChange changeUserRoleForAdmin(Long id, String roleCode, String adminEmail) {
+        Role role = roleService.find(roleCode);
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("ERR_USER_NOT_FOUND", "Không tìm thấy người dùng với ID: " + id));
+        String previous = user.getRole();
+        if (previous.equals(role.getCode())) {
+            return new RoleChange(authService.mapToUserResponse(user), roleService.nameOf(previous));
+        }
+        if (user.getEmail().equalsIgnoreCase(adminEmail)) {
+            throw ApiException.badRequest("ERR_CANNOT_CHANGE_OWN_ROLE", "Bạn không tự đổi vai trò của mình được.");
+        }
+        requireAdminToTouchAdmin(user, adminEmail);
+        if (Role.ADMIN.equals(role.getCode())) requireAdminToTouchAdmin(Role.ADMIN, adminEmail);
+        if (Role.ADMIN.equals(previous) && userRepository.countByRole(Role.ADMIN) <= 1) {
+            throw ApiException.badRequest("ERR_LAST_ADMIN", "Đây là Quản trị viên cuối cùng, không đổi vai trò được.");
+        }
+        user.setRole(role.getCode());
+        User saved = userRepository.save(user);
+        log.info("Admin {} đổi vai trò userId={} ({}) từ {} sang {}", adminEmail, id, user.getEmail(), previous, role.getCode());
+        return new RoleChange(authService.mapToUserResponse(saved), roleService.nameOf(previous));
+    }
+
+    public record RoleChange(UserResponse user, String previousRoleName) {
+    }
+
+    /** An admin account is locked or demoted only by another admin, not by a role that was given those switches. */
+    private void requireAdminToTouchAdmin(User target, String adminEmail) {
+        if (Role.ADMIN.equals(target.getRole())) requireAdminToTouchAdmin(Role.ADMIN, adminEmail);
+    }
+
+    private void requireAdminToTouchAdmin(String roleCode, String adminEmail) {
+        boolean actorIsAdmin = userRepository.findByEmail(adminEmail).map(u -> Role.ADMIN.equals(u.getRole())).orElse(false);
+        if (Role.ADMIN.equals(roleCode) && !actorIsAdmin) {
+            throw ApiException.forbidden("Chỉ Quản trị viên mới thao tác được trên tài khoản hoặc vai trò Quản trị viên.");
+        }
     }
 }

@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Lock, Mail } from 'lucide-react';
 import { AuthShell, AuthField, AuthAlert, AuthSubmit, authLinkClass } from '../components/auth/AuthShell';
 import { login } from '../api/auth';
+import { can } from '../auth/session';
 import { errorMessage } from '../api/errors';
 
 export const LoginPage: React.FC = () => {
@@ -24,11 +25,11 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
 
     try {
-      const user = await login(email, password);
+      await login(email, password);
 
       // A guest sent here by the route guard goes back to the page they asked for.
       const from = (location.state as { from?: { pathname: string; search?: string } } | null)?.from;
-      if (user.role === 'ROLE_ADMIN') {
+      if (can('ADMIN_ACCESS')) {
         navigate('/admin');
       } else if (from && from.pathname !== '/login') {
         navigate(from.pathname + (from.search ?? ''), { replace: true });

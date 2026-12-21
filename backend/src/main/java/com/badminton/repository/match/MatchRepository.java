@@ -17,23 +17,9 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
     Optional<Match> findByIdAndDeletedAtIsNull(Long id);
 
-    /** Every match, deleted or not, with its owner (admin list). */
-    @Override
-    @EntityGraph(attributePaths = "owner")
-    Page<Match> findAll(Pageable pageable);
-
     /** The match with its owner in one query, for access checks. */
     @EntityGraph(attributePaths = "owner")
     Optional<Match> findWithOwnerByIdAndDeletedAtIsNull(Long id);
-
-    @EntityGraph(attributePaths = "owner")
-    Page<Match> findByDeletedAtIsNull(Pageable pageable);
-
-    @EntityGraph(attributePaths = "owner")
-    Page<Match> findByDeletedAtIsNotNull(Pageable pageable);
-
-    @EntityGraph(attributePaths = "owner")
-    Page<Match> findByStatus(String status, Pageable pageable);
 
     @EntityGraph(attributePaths = "owner")
     Page<Match> findByOwnerIdAndDeletedAtIsNull(Long ownerId, Pageable pageable);
@@ -58,11 +44,73 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
             Pageable pageable
     );
 
+    /**
+     * The admin match list: live matches, the bin or both; optionally one status; a search over player names,
+     * title and the owner's email and name ("" matches all); test accounts left out when hideTest.
+     */
+    @EntityGraph(attributePaths = "owner")
+    @Query("SELECT m FROM Match m JOIN m.owner o WHERE "
+            + "((:live = true AND m.deletedAt IS NULL) OR (:bin = true AND m.deletedAt IS NOT NULL)) "
+            + "AND (:status IS NULL OR m.status = :status) "
+            + "AND (LOWER(m.playerAName) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(m.playerBName) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(COALESCE(m.title, '')) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(COALESCE(o.fullName, '')) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(o.email) LIKE LOWER(CONCAT('%', :search, '%'))) "
+            + "AND (:hideTest = false OR (LOWER(o.email) NOT LIKE 'e2e%' AND LOWER(o.email) NOT LIKE '%test%@%'))")
+    Page<Match> adminList(
+            @Param("search") String search,
+            @Param("status") String status,
+            @Param("live") boolean live,
+            @Param("bin") boolean bin,
+            @Param("hideTest") boolean hideTest,
+            Pageable pageable
+    );
+
     long countByDeletedAtIsNull();
 
     long countByDeletedAtIsNotNull();
 
     long countByStatusAndDeletedAtIsNull(String status);
+
+    /** Every figure of the admin dashboard in one round trip (the database is remote, so each query costs a network hop). */
+    interface DashboardCounts {
+        long getTotalUsers(); long getActiveUsers(); long getLockedUsers();
+        long getTotalMatches(); long getPublishedMatches(); long getAnalyzedMatches(); long getReadyMatches();
+        long getAnalyzingMatches(); long getDraftMatches(); long getDeletedMatches();
+        long getTotalAi(); long getCompletedAi(); long getFailedAi(); long getUnsupportedAi();
+        long getProcessingAi(); long getQueuedAi(); long getCancelledAi();
+        long getSharedReports(); long getHighlightReels();
+    }
+
+    @Query(nativeQuery = true, value = "SELECT "
+            + "u.total AS \"totalUsers\", u.active AS \"activeUsers\", u.locked AS \"lockedUsers\", "
+            + "m.total AS \"totalMatches\", m.published AS \"publishedMatches\", m.analyzed AS \"analyzedMatches\", "
+            + "m.ready AS \"readyMatches\", m.analyzing AS \"analyzingMatches\", m.draft AS \"draftMatches\", "
+            + "m.deleted AS \"deletedMatches\", "
+            + "a.total AS \"totalAi\", a.completed AS \"completedAi\", a.failed AS \"failedAi\", "
+            + "a.unsupported AS \"unsupportedAi\", a.processing AS \"processingAi\", a.queued AS \"queuedAi\", "
+            + "a.cancelled AS \"cancelledAi\", "
+            + "(SELECT COUNT(*) FROM scouting_reports WHERE share_token IS NOT NULL) AS \"sharedReports\", "
+            + "(SELECT COUNT(*) FROM highlight_reels) AS \"highlightReels\" "
+            + "FROM (SELECT COUNT(*) AS total, "
+            + "  COUNT(*) FILTER (WHERE status = 'ACTIVE') AS active, "
+            + "  COUNT(*) FILTER (WHERE status = 'LOCKED') AS locked FROM users) u, "
+            + "(SELECT COUNT(*) FILTER (WHERE deleted_at IS NULL) AS total, "
+            + "  COUNT(*) FILTER (WHERE deleted_at IS NULL AND status = 'PUBLISHED') AS published, "
+            + "  COUNT(*) FILTER (WHERE deleted_at IS NULL AND status = 'ANALYZED') AS analyzed, "
+            + "  COUNT(*) FILTER (WHERE deleted_at IS NULL AND status = 'READY') AS ready, "
+            + "  COUNT(*) FILTER (WHERE deleted_at IS NULL AND status = 'ANALYZING') AS analyzing, "
+            + "  COUNT(*) FILTER (WHERE deleted_at IS NULL AND status = 'DRAFT') AS draft, "
+            + "  COUNT(*) FILTER (WHERE deleted_at IS NOT NULL) AS deleted FROM matches) m, "
+            + "(SELECT COUNT(*) AS total, "
+            + "  COUNT(*) FILTER (WHERE UPPER(status) = 'COMPLETED') AS completed, "
+            + "  COUNT(*) FILTER (WHERE UPPER(status) = 'FAILED') AS failed, "
+            + "  COUNT(*) FILTER (WHERE UPPER(status) = 'UNSUPPORTED') AS unsupported, "
+            + "  COUNT(*) FILTER (WHERE UPPER(status) = 'PROCESSING') AS processing, "
+            + "  COUNT(*) FILTER (WHERE UPPER(status) = 'QUEUED') AS queued, "
+            + "  COUNT(*) FILTER (WHERE UPPER(status) = 'CANCELLED') AS cancelled FROM ai_analyses) a")
+    DashboardCounts dashboardCounts();
 
     /**
      * Matches left in ANALYZING with no analysis still queued or running (the worker failed, a job was

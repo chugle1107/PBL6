@@ -17,18 +17,26 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
-    @Query("SELECT u FROM User u WHERE LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%')) " +
-            "OR LOWER(COALESCE(u.fullName, '')) LIKE LOWER(CONCAT('%', :search, '%'))")
-    Page<User> searchUsers(@Param("search") String search, Pageable pageable);
-
-    @Query("SELECT u FROM User u WHERE u.status = :status " +
+    /**
+     * The admin account list: a search over email and name ("" matches all), optionally one status, and test
+     * accounts (email starting with e2e, or test before the @) left out when hideTest.
+     */
+    @Query("SELECT u FROM User u WHERE (:status IS NULL OR u.status = :status) " +
             "AND (LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%')) " +
-            "OR LOWER(COALESCE(u.fullName, '')) LIKE LOWER(CONCAT('%', :search, '%')))")
-    Page<User> searchUsersByStatus(
-            @Param("status") String status,
+            "OR LOWER(COALESCE(u.fullName, '')) LIKE LOWER(CONCAT('%', :search, '%'))) " +
+            "AND (:hideTest = false OR (LOWER(u.email) NOT LIKE 'e2e%' AND LOWER(u.email) NOT LIKE '%test%@%'))")
+    Page<User> adminList(
             @Param("search") String search,
+            @Param("status") String status,
+            @Param("hideTest") boolean hideTest,
             Pageable pageable
     );
 
     long countByStatus(String status);
+
+    long countByRole(String role);
+
+    /** How many accounts carry each role, for the role list. Rows of [role, count]. */
+    @Query("SELECT u.role, COUNT(u) FROM User u GROUP BY u.role")
+    java.util.List<Object[]> countPerRole();
 }

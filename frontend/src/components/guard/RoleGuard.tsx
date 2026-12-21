@@ -1,17 +1,17 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { getSessionUser, isSignedIn } from '../../auth/session';
+import { can, isSignedIn } from '../../auth/session';
 
 interface RoleGuardProps {
   children: React.ReactNode;
-  allowedRoles: string[];
+  /** The permission the page needs, from the permission catalog. */
+  permission: string;
 }
 
-export const RoleGuard: React.FC<RoleGuardProps> = ({ children, allowedRoles }) => {
-  const user = getSessionUser();
+export const RoleGuard: React.FC<RoleGuardProps> = ({ children, permission }) => {
   const location = useLocation();
   const signedIn = isSignedIn();
-  const allowed = signedIn && !!user && allowedRoles.includes(user.role);
+  const allowed = signedIn && can(permission);
 
   if (!signedIn) {
     return <Navigate to="/login" state={{ from: location }} replace />;

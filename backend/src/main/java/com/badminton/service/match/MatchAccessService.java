@@ -4,7 +4,8 @@ import com.badminton.common.exception.ApiException;
 import com.badminton.common.exception.ErrorCodes;
 import com.badminton.entity.match.Match;
 import com.badminton.repository.match.MatchRepository;
-import com.badminton.repository.user.UserRepository;
+import com.badminton.common.security.Permission;
+import com.badminton.service.user.RoleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -16,10 +17,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class MatchAccessService {
 
-    private static final String ROLE_ADMIN = "ROLE_ADMIN";
-
     private final MatchRepository matchRepository;
-    private final UserRepository userRepository;
+    private final RoleService roleService;
 
     /** A match that is not deleted, or 404. */
     public Match findActive(Long matchId) {
@@ -37,10 +36,19 @@ public class MatchAccessService {
         return match;
     }
 
-    /** The owner or an admin: reading, editing and deleting the match and its analysis. */
+    /** The owner or someone allowed to see every match: reading the match and its analysis. */
     public Match requireOwnerOrAdmin(Long matchId, String email) {
         Match match = findActive(matchId);
         requireOwnerOrAdmin(match, email);
+        return match;
+    }
+
+    /** The owner, or someone whose role allows this on any match: editing, deleting, rerunning its analysis. */
+    public Match requireOwnerOr(Long matchId, String email, Permission permission) {
+        Match match = findActive(matchId);
+        if (!isOwner(match, email) && !roleService.userMay(email, permission)) {
+            throw ApiException.forbidden("Bạn không có quyền thao tác trên trận đấu này.");
+        }
         return match;
     }
 
@@ -54,9 +62,8 @@ public class MatchAccessService {
         return email != null && match.getOwner() != null && email.equalsIgnoreCase(match.getOwner().getEmail());
     }
 
+    /** Whoever may see every match in the admin console may open any of them. */
     private boolean isAdmin(String email) {
-        return email != null && userRepository.findByEmail(email)
-                .map(u -> ROLE_ADMIN.equals(u.getRole()))
-                .orElse(false);
+        return roleService.userMay(email, Permission.ADMIN_MATCH_VIEW);
     }
 }

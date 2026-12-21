@@ -27,7 +27,17 @@ export const getSessionUser = (): SessionUser | null => {
   }
 };
 
-export const isAdmin = () => getSessionUser()?.role === 'ROLE_ADMIN';
+/**
+ * Whether the signed-in user's role allows this (a name from the permission catalog). Only for what the
+ * page shows: the server checks every request itself.
+ */
+export const can = (permission: string) => {
+  const user = getSessionUser();
+  if (!user) return false;
+  return user.role === 'ROLE_ADMIN' || Boolean(user.permissions?.includes(permission));
+};
+
+export const isAdmin = () => can('ADMIN_ACCESS');
 
 export const saveSession = (accessToken: string, refreshToken: string | undefined, user: SessionUser) => {
   localStorage.setItem(ACCESS_TOKEN, accessToken);

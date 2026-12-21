@@ -1,5 +1,6 @@
 package com.badminton.controller.user;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.badminton.dto.auth.UserResponse;
 import com.badminton.dto.user.AvatarResponse;
 import com.badminton.dto.user.UpdateProfileRequest;
@@ -24,6 +25,8 @@ public class UserController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('PROFILE_EDIT')")
+
     @PutMapping("/me")
     public ResponseEntity<UserResponse> updateCurrentUserProfile(
             @AuthenticationPrincipal String email,
@@ -32,6 +35,8 @@ public class UserController {
         UserResponse response = userService.updateCurrentUserProfile(email, request);
         return ResponseEntity.ok(response);
     }
+
+    @PreAuthorize("hasAuthority('PROFILE_EDIT')")
 
     @PostMapping("/me/avatar")
     public ResponseEntity<AvatarResponse> uploadAvatar(

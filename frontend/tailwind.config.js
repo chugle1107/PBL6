@@ -86,6 +86,11 @@ export default {
           to: { opacity: '1', transform: 'scale(1)' },
         },
         // A running analysis: light sweeps along the progress bar.
+        // Admin detail panel: slides in from the right edge it is anchored to.
+        'drawer-in': {
+          from: { transform: 'translateX(24px)', opacity: '0' },
+          to: { transform: 'translateX(0)', opacity: '1' },
+        },
         shimmer: {
           from: { backgroundPosition: '-40% 0' },
           to: { backgroundPosition: '140% 0' },
@@ -95,6 +100,7 @@ export default {
         trace: 'trace 560ms cubic-bezier(0.45, 0, 0.55, 1) both',
         pop: 'pop 260ms cubic-bezier(0.2, 0.8, 0.2, 1.2) both',
         'fade-in': 'fade-in 200ms ease-out both',
+        'drawer-in': 'drawer-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both',
         'ribbon-grow': 'ribbon-grow 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both',
       },
     },

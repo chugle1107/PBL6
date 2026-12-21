@@ -56,6 +56,10 @@ export interface UserAccount {
   id: number;
   email: string;
   role: 'ROLE_USER' | 'ROLE_ADMIN' | string;
+  /** The role's display name, e.g. "Kiểm duyệt viên". */
+  roleName?: string;
+  /** What the role allows: names from the permission catalog. */
+  permissions?: string[];
   fullName: string;
   avatarUrl?: string | null;
   age?: number | null;
@@ -84,4 +88,100 @@ export interface AdminAnalysis {
   errorMessage: string | null;
   isCurrent: boolean;
   createdAt: string;
+}
+
+/** Whether analyses can run right now (SystemHealthResponse). */
+export interface QueueState {
+  name: string;
+  messages: number;
+  consumers: number;
+}
+
+export interface SystemHealth {
+  brokerReachable: boolean;
+  brokerError: string | null;
+  aiQueue: QueueState | null;
+  mediaQueue: QueueState | null;
+  runningAnalyses: number;
+  queuedAnalyses: number;
+  oldestQueuedAt: string | null;
+  lastWorkerActivityAt: string | null;
+  medianAnalysisSeconds: number | null;
+  medianSecondsPerVideoMinute: number | null;
+  timedAnalyses: number;
+  storage: {
+    uploadedVideos: number;
+    uploadedVideoBytes: number;
+    youtubeVideos: number;
+    highlightReels: number;
+    highlightBytes: number;
+  };
+  checkedAt: string;
+}
+
+/** One Vietnamese day of activity (AdminTrendsResponse.Day). */
+export interface TrendDay {
+  date: string;
+  newUsers: number;
+  newMatches: number;
+  completedAnalyses: number;
+  failedAnalyses: number;
+  coachQuestions: number;
+}
+
+export interface AdminTrends {
+  days: number;
+  timeZone: string;
+  series: TrendDay[];
+}
+
+/** One line of the admin log (AdminAuditEntryResponse). */
+export interface AuditEntry {
+  id: number;
+  adminEmail: string;
+  action: string;
+  targetType: 'MATCH' | 'USER' | 'ANALYSIS' | 'REPORT' | 'HIGHLIGHT' | string;
+  targetId: number | null;
+  targetLabel: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface UserOverview {
+  user: UserAccount;
+  matches: number;
+  publishedMatches: number;
+  completedAnalyses: number;
+  failedAnalyses: number;
+  highlightReels: number;
+  sharedReports: number;
+  coachQuestions: number;
+  lastActiveAt: string | null;
+  recentMatches: import('./match').Match[];
+  adminHistory: AuditEntry[];
+}
+
+export interface MatchActivity {
+  analyses: AdminAnalysis[];
+  adminHistory: AuditEntry[];
+}
+
+/** One switch in the permission list. requires is turned on with it. */
+export interface PermissionInfo {
+  code: string;
+  group: 'USER' | 'ADMIN' | string;
+  label: string;
+  description: string;
+  requires: string | null;
+}
+
+/** A role. editable is false for ROLE_ADMIN, which always has every permission. */
+export interface RoleInfo {
+  code: string;
+  name: string;
+  description: string | null;
+  builtIn: boolean;
+  editable: boolean;
+  permissions: string[];
+  userCount: number;
 }

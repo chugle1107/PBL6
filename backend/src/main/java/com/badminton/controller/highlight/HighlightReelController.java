@@ -1,5 +1,6 @@
 package com.badminton.controller.highlight;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.badminton.dto.highlight.HighlightReelRequest;
 import com.badminton.dto.highlight.HighlightReelResponse;
 import com.badminton.dto.highlight.HighlightSuggestionsResponse;
@@ -45,12 +46,15 @@ public class HighlightReelController {
     }
 
     /** Queues a render on the media worker and returns at once (HTTP 202). */
+    @PreAuthorize("hasAuthority('HIGHLIGHT_CREATE')")
     @PostMapping("/matches/{matchId}/highlights")
     public ResponseEntity<HighlightReelResponse> create(@PathVariable Long matchId,
                                                         @Valid @RequestBody HighlightReelRequest.Create request,
                                                         @AuthenticationPrincipal String email) {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(highlightReelService.create(matchId, request, email));
     }
+
+    @PreAuthorize("hasAuthority('HIGHLIGHT_CREATE')")
 
     @DeleteMapping("/matches/{matchId}/highlights/{reelId}")
     public ResponseEntity<Void> delete(@PathVariable Long matchId, @PathVariable Long reelId,

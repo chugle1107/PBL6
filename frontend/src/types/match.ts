@@ -7,6 +7,7 @@ export interface Match {
   id: number;
   ownerId: number;
   ownerEmail?: string;
+  ownerName?: string | null;
   playerAName: string;
   playerBName: string;
   /** Who stands on the upper half of the court when the video starts. */

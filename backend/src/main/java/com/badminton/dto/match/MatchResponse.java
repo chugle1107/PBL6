@@ -17,6 +17,7 @@ public class MatchResponse {
     private Long id;
     private Long ownerId;
     private String ownerEmail;
+    private String ownerName;
     private String playerAName;
     private String playerBName;
     private String upperPlayer;
