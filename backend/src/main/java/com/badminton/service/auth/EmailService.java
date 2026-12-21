@@ -38,6 +38,45 @@ public class EmailService {
         return frontendUrl + "/reset-password?token=" + rawToken;
     }
 
+    /** Báo cho chủ trận biết phân tích đã xong hoặc thất bại. */
+    @Async("mailTaskExecutor")
+    public void sendAnalysisFinishedEmail(String to, String fullName, String matchTitle, Long matchId,
+                                          boolean succeeded, String errorMessage) {
+        if (username == null || username.isBlank()) {
+            log.warn("Chưa cấu hình MAIL_USERNAME/MAIL_PASSWORD, không gửi email báo phân tích trận {}", matchId);
+            return;
+        }
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
+            helper.setFrom(username, "BadmintonAI");
+            helper.setTo(to);
+            String headline = succeeded ? "Phân tích trận đấu đã xong" : "Phân tích trận đấu không thành công";
+            helper.setSubject(headline + ": " + matchTitle.replaceAll("[\\r\\n]+", " "));
+            String name = HtmlUtils.htmlEscape(fullName == null || fullName.isBlank() ? "bạn" : fullName);
+            String link = frontendUrl + "/matches/" + matchId + (succeeded ? "/replay" : "");
+            String detail = succeeded || errorMessage == null || errorMessage.isBlank()
+                    ? "" : "<p>" + HtmlUtils.htmlEscape(errorMessage) + "</p>";
+            helper.setText("""
+                    <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a">
+                      <h2 style="color:#007aff">BadmintonAI</h2>
+                      <p>Xin chào %s,</p>
+                      <p>%s: <b>%s</b>.</p>
+                      %s
+                      <p style="margin:24px 0">
+                        <a href="%s" style="background:#007aff;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:bold">%s</a>
+                      </p>
+                      <p style="font-size:13px;color:#64748b">Nếu nút không hoạt động, hãy dán liên kết này vào trình duyệt:<br>%s</p>
+                    </div>
+                    """.formatted(name, headline, HtmlUtils.htmlEscape(matchTitle), detail, link,
+                    succeeded ? "Xem kết quả" : "Mở trận đấu", link), true);
+            mailSender.send(message);
+            log.info("Đã gửi email báo phân tích trận {} tới {}", matchId, to);
+        } catch (Exception e) {
+            log.error("Gửi email báo phân tích trận {} thất bại: {}", matchId, e.getMessage());
+        }
+    }
+
     /** Gửi bất đồng bộ để request quên mật khẩu không phải chờ SMTP. */
     @Async("mailTaskExecutor")
     public void sendPasswordResetEmail(String to, String fullName, String resetLink) {
