@@ -79,7 +79,7 @@ export const VideoControlBar: React.FC<VideoControlBarProps> = ({
   return (
     <div
       ref={barRef}
-      className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/80 to-transparent pt-8 pb-3 px-4 space-y-2.5 transition-all duration-300 ${
+      className={`max-sm:relative max-sm:pt-3 max-sm:!opacity-100 max-sm:!translate-y-0 max-sm:!pointer-events-auto absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/80 to-transparent pt-8 pb-3 px-4 space-y-2.5 transition-all duration-300 ${
         isControlsVisible || !isPlaying
           ? 'opacity-100 translate-y-0 pointer-events-auto'
           : 'opacity-0 translate-y-2 pointer-events-none'

@@ -50,3 +50,9 @@ export const segmentLabel = (start?: number | null, end?: number | null): string
   if (!start && end == null) return null;
   return `${formatLongClock(start ?? 0)} – ${end != null ? formatLongClock(end) : 'hết video'}`;
 };
+
+/** Today on the user's own calendar as a date input wants it: 2026-05-31 (toISOString would give the UTC day). */
+export const todayInput = (): string => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};

@@ -22,6 +22,8 @@ export interface Match {
   description?: string | null;
   source?: string;
   status: MatchStatus | string;
+  /** Status of the current analysis; only in the admin's responses. */
+  analysisStatus?: string | null;
   thumbnailUrl?: string | null;
   youtubeVideoId?: string | null;
   durationSeconds?: number | null;

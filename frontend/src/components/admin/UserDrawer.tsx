@@ -197,7 +197,7 @@ export const UserDrawer: React.FC<UserDrawerProps> = ({ user: u, self, busy, onC
                       </span>
                       <span className="block text-xs text-ink/60">{formatDate(m.matchDate)}</span>
                     </span>
-                    <MatchStatusBadge status={m.status} deletedAt={m.deletedAt} />
+                    <MatchStatusBadge status={m.status} deletedAt={m.deletedAt} analysisStatus={m.analysisStatus} />
                     <ChevronRight className="w-4 h-4 text-ink/35 group-hover:text-pitch-deep shrink-0" aria-hidden />
                   </Link>
                 </li>

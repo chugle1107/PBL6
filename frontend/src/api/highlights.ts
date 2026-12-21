@@ -38,6 +38,8 @@ export interface HighlightReel {
   analysisId: number;
   title: string;
   status: HighlightStatus;
+  /** Queued while no media worker is running: nothing moves until one starts. */
+  workerOffline?: boolean;
   progressPercent: number;
   clipCount: number;
   durationSeconds: number | null;
@@ -54,6 +56,10 @@ export const INTRO_SECONDS = 3;
 
 export const getHighlightSuggestions = async (matchId: string | number) =>
   (await apiClient.get<HighlightSuggestions>(`/matches/${matchId}/highlights/suggestions`)).data;
+
+/** What a queued reel is waiting for. */
+export const queuedText = (reel: HighlightReel) =>
+  reel.workerOffline ? 'Máy dựng video chưa bật. Video sẽ được dựng khi máy bật lại.' : 'Đang chờ máy dựng…';
 
 export const isRendering = (reel: HighlightReel) => reel.status === 'QUEUED' || reel.status === 'RENDERING';
 

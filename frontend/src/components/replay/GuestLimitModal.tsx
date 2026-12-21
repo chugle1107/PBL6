@@ -9,7 +9,7 @@ export const GuestLimitModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   const from = { pathname: location.pathname, search: location.search };
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+      className="!m-0 fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 backdrop-blur-sm p-4 animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-label="Hết thời lượng xem thử"

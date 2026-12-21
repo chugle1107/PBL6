@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Download, Film, Loader2, X } from 'lucide-react';
-import { HighlightReel, isRendering } from '../../api/highlights';
+import { HighlightReel, isRendering, queuedText } from '../../api/highlights';
 import { useHighlightJobs } from './useHighlightJobs';
 
 /**
@@ -11,16 +11,21 @@ import { useHighlightJobs } from './useHighlightJobs';
 export const HighlightTray: React.FC = () => {
   const { trayReels, dismiss } = useHighlightJobs();
   // On a phone the open panel covers much of the page: start with the header only.
-  const [collapsed, setCollapsed] = useState(() => window.matchMedia('(max-width: 639px)').matches);
+  // On the profile page it would cover the Save button.
+  const onProfile = useLocation().pathname.startsWith('/profile');
+  const [collapsed, setCollapsed] = useState(() => onProfile || window.matchMedia('(max-width: 639px)').matches);
+  useEffect(() => {
+    if (onProfile) setCollapsed(true);
+  }, [onProfile]);
   const running = trayReels.filter(isRendering).length;
   const done = trayReels.filter(r => r.status === 'COMPLETED').length;
 
   // Open the panel again when a render finishes, so the result is not missed.
   const prevRunning = useRef(running);
   useEffect(() => {
-    if (running < prevRunning.current) setCollapsed(false);
+    if (running < prevRunning.current && !onProfile) setCollapsed(false);
     prevRunning.current = running;
-  }, [running]);
+  }, [running, onProfile]);
 
   if (trayReels.length === 0) return null;
 
@@ -31,6 +36,9 @@ export const HighlightTray: React.FC = () => {
       : 'Dựng video không thành công';
 
   return (
+    <>
+    {/* Lets the profile page scroll its last button clear of the panel. */}
+    {onProfile && <div className="h-20 shrink-0" aria-hidden />}
     <aside
       aria-label="Tiến độ dựng video highlight"
       className="fixed bottom-6 right-24 z-40 w-[22rem] max-w-[calc(100vw-7rem)] rounded-lg bg-sheet shadow-[0_12px_40px_-12px_rgba(22,32,27,0.45)] border border-ink/10 font-vn print:hidden"
@@ -67,6 +75,7 @@ export const HighlightTray: React.FC = () => {
         </ul>
       )}
     </aside>
+    </>
   );
 };
 
@@ -99,7 +108,7 @@ const TrayItem: React.FC<{ reel: HighlightReel; onDismiss: () => void }> = ({ re
       {rendering && (
         <div className="mt-2 pl-6">
           <div className="flex justify-between text-xs text-ink/60 tabular-nums">
-            <span>{reel.status === 'QUEUED' ? 'Đang chờ máy dựng…' : 'Đang dựng'}</span>
+            <span>{reel.status === 'QUEUED' ? queuedText(reel) : 'Đang dựng'}</span>
             <span>{reel.progressPercent}%</span>
           </div>
           <div className="mt-1 h-1.5 rounded-full bg-ink/10 overflow-hidden">

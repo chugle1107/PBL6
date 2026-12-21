@@ -243,7 +243,7 @@ export const MatchDrawer: React.FC<MatchDrawerProps> = ({ match: m, busy, onClos
                 </p>
               )}
               <div className="absolute left-3 top-3">
-                <MatchStatusBadge status={m.status} deletedAt={m.deletedAt} />
+                <MatchStatusBadge status={m.status} deletedAt={m.deletedAt} analysisStatus={m.analysisStatus} />
               </div>
               {m.youtubeVideoId && (
                 <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded bg-ink/80 px-2 py-0.5 text-xs text-white">

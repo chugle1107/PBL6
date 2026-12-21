@@ -110,7 +110,7 @@ const SharedReports: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
         ) : !loadError && reports.length === 0 ? (
           <EmptyState compact icon={Link2} title="Không có link trinh sát nào đang mở" description="Khi người dùng chia sẻ một báo cáo trinh sát, link sẽ hiện ở đây." />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className={tableClass}>
               <thead className={theadClass}>
                 <tr>
@@ -274,7 +274,7 @@ const Highlights: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
             action={status !== 'ALL' ? { label: 'Xem tất cả video', onClick: () => setStatus('ALL') } : undefined}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className={tableClass}>
               <thead className={theadClass}>
                 <tr>
