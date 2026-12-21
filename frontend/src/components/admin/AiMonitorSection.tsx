@@ -13,7 +13,7 @@ import {
   ConfirmDialog,
   FilterTabs,
   LoadError,
-  LoadMore,
+  AdminPager,
   SectionHeader,
   Sheet,
   SkeletonRows,
@@ -24,6 +24,7 @@ import {
   thClass,
   theadClass,
 } from './adminUi';
+import { usePage } from '../ui/Pagination';
 import { PAGE_SIZE, formatDateTime, formatSpan, loadErrorText, secondsBetween, timeAgo } from './adminFormat';
 
 /** The list refreshes itself this often while the page is open. */
@@ -43,7 +44,6 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [toCancel, setToCancel] = useState<AdminAnalysis | null>(null);
   /** Error messages opened in full; the rest stay at two lines. */
@@ -56,10 +56,12 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
       return next;
     });
 
-  const fetchAnalyses = async (s: string, showSpinner = true, size = PAGE_SIZE) => {
+  const [pageIndex, setPageIndex] = usePage(status);
+
+  const fetchAnalyses = async (s: string, showSpinner = true, pg = pageIndex) => {
     try {
       if (showSpinner) setLoading(true);
-      const page = await listAnalyses(s, size);
+      const page = await listAnalyses(s, PAGE_SIZE, pg);
       setAnalyses(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
@@ -72,31 +74,22 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
 
   useEffect(() => {
     fetchAnalyses(status, true);
-  }, [status]);  
+  }, [status, pageIndex]);  
 
   // Refresh while open, skipping hidden tabs.
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!document.hidden) fetchAnalyses(status, false, Math.max(PAGE_SIZE, analyses.length));
+      if (!document.hidden) fetchAnalyses(status, false);
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [status, analyses.length]);  
-
-  const loadMore = async () => {
-    setLoadingMore(true);
-    try {
-      await fetchAnalyses(status, false, analyses.length + PAGE_SIZE);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  }, [status, pageIndex]);  
 
   const retry = async (a: AdminAnalysis) => {
     setBusyId(a.id);
     try {
       const res = await retryAnalysisAsAdmin(a.id);
       toast.success(`Đã chạy lại phân tích trận #${a.matchId} (phiên mới #${res.analysisId}).`);
-      await fetchAnalyses(status, false, Math.max(PAGE_SIZE, analyses.length));
+      await fetchAnalyses(status, false);
       refreshMetrics();
     } catch (err) {
       toast.error(errorMessage(err, 'Không chạy lại được phiên phân tích.'));
@@ -111,7 +104,7 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
       await cancelAnalysisAsAdmin(a.id);
       toast.success(`Đã hủy phân tích trận #${a.matchId}. Chủ trận sẽ thấy quản trị viên đã hủy.`);
       setToCancel(null);
-      await fetchAnalyses(status, false, Math.max(PAGE_SIZE, analyses.length));
+      await fetchAnalyses(status, false);
       refreshMetrics();
     } catch (err) {
       toast.error(errorMessage(err, 'Không hủy được phiên phân tích.'));
@@ -264,7 +257,7 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
             </table>
           </div>
         )}
-        {!loading && total > analyses.length && <LoadMore shown={analyses.length} total={total} loading={loadingMore} onClick={loadMore} />}
+        {!loading && <AdminPager page={pageIndex} total={total} onChange={setPageIndex} />}
       </Sheet>
 
       {toCancel && (

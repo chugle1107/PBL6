@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Search, X, Play, Video } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { listPublicMatches } from '../api/matches';
+import { listAllPublicMatches } from '../api/matches';
 import { isSignedIn } from '../auth/session';
 import { PublicMatchCard, ScoreRows } from '../components/match/PublicMatchCard';
+import { Pagination, usePage } from '../components/ui/Pagination';
 import { formatDuration, eventLabel, matchEvent } from '../utils/matchLabels';
 import type { Match } from '../types/match';
+
+const PAGE_SIZE = 12;
 
 /** The match opened first: the one with the most analysed rallies. */
 const pickFeatured = (matches: Match[]) =>
@@ -82,8 +85,8 @@ export const PublicMatchesPage: React.FC = () => {
   useEffect(() => {
     const timer = setTimeout(() => {
       setLoading(true);
-      listPublicMatches({ page: 0, size: 48, search: search.trim() || undefined })
-        .then((page) => setMatches(page.data || []))
+      listAllPublicMatches(search.trim() || undefined)
+        .then(setMatches)
         .catch((err) => console.error('Lỗi khi tải danh sách trận đấu công khai:', err))
         .finally(() => setLoading(false));
     }, 300);
@@ -96,6 +99,9 @@ export const PublicMatchesPage: React.FC = () => {
   const featured = !search && !player && matches.length > 1 ? pickFeatured(matches) : null;
   const rest = featured ? shown.filter((m) => m.id !== featured.id) : shown;
   const filtering = Boolean(search || player);
+  const [page, setPage] = usePage(`${search}|${player}`);
+  const totalPages = Math.ceil(rest.length / PAGE_SIZE);
+  const pageItems = rest.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-20 pt-4 font-vn">
@@ -164,7 +170,7 @@ export const PublicMatchesPage: React.FC = () => {
         </div>
       ) : (
         <>
-          {featured && <FeaturedMatch match={featured} />}
+          {featured && page === 0 && <FeaturedMatch match={featured} />}
 
           {players.length > 2 && (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo vận động viên">
@@ -190,10 +196,11 @@ export const PublicMatchesPage: React.FC = () => {
 
           {filtering && <p className="text-sm text-ink/70">{shown.length} trận</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {rest.map((item) => (
+            {pageItems.map((item) => (
               <PublicMatchCard key={item.id} match={item} />
             ))}
           </div>
+          <Pagination page={page} totalPages={totalPages} onChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
         </>
       )}
     </div>

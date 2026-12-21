@@ -8,6 +8,9 @@ import { AnalysisFlow } from '../components/flow/AnalysisFlow';
 import { PlayerPicker } from '../components/player/PlayerPicker';
 import { PlayerMonogram } from '../components/player/PlayerMonogram';
 import { EmptyState } from '../components/ui/EmptyState';
+import { Pagination, usePage } from '../components/ui/Pagination';
+
+const PAGE_SIZE = 9;
 
 const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -16,6 +19,7 @@ export const ScoutingListPage: React.FC = () => {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [reports, setReports] = useState<ScoutingReport[] | null>(null);
+  const [page, setPage] = usePage('');
   const [opponent, setOpponent] = useState<string | null>(params.get('opponent'));
   const [ownPlayer, setOwnPlayer] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -112,7 +116,7 @@ export const ScoutingListPage: React.FC = () => {
           />
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {reports.map(r => (
+            {reports.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => (
               <Link
                 key={r.id}
                 to={`/scouting/${r.id}`}
@@ -140,6 +144,7 @@ export const ScoutingListPage: React.FC = () => {
             ))}
           </div>
         )}
+        {reports && <Pagination page={page} totalPages={Math.ceil(reports.length / PAGE_SIZE)} onChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
       </section>
     </div>
   );

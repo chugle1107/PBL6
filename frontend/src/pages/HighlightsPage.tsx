@@ -4,6 +4,9 @@ import { AlertTriangle, Download, Film, Loader2, Play, Trash2, X } from 'lucide-
 import { HighlightReel, isRendering } from '../api/highlights';
 import { useHighlightJobs } from '../components/highlight/useHighlightJobs';
 import { EmptyState } from '../components/ui/EmptyState';
+import { Pagination, usePage } from '../components/ui/Pagination';
+
+const PAGE_SIZE = 9;
 
 const formatDuration = (seconds: number) => {
   const s = Math.max(0, Math.round(seconds));
@@ -13,6 +16,7 @@ const formatDuration = (seconds: number) => {
 /** Every highlight video of the user, across matches; ?watch=<id> opens one in the player. */
 export const HighlightsPage: React.FC = () => {
   const { reels, loaded, loadError, remove, refresh } = useHighlightJobs();
+  const [page, setPage] = usePage('');
   const [params, setParams] = useSearchParams();
   const watchId = Number(params.get('watch')) || null;
   const watching = reels.find(r => r.id === watchId && r.status === 'COMPLETED') ?? null;
@@ -68,11 +72,14 @@ export const HighlightsPage: React.FC = () => {
           action={{ label: 'Đến Trận của tôi', to: '/my-matches' }}
         />
       ) : (
-        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {reels.map(reel => (
-            <ReelCard key={reel.id} reel={reel} onOpen={() => open(reel)} onDelete={() => handleDelete(reel)} />
-          ))}
-        </ul>
+        <>
+          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {reels.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(reel => (
+              <ReelCard key={reel.id} reel={reel} onOpen={() => open(reel)} onDelete={() => handleDelete(reel)} />
+            ))}
+          </ul>
+          <Pagination page={page} totalPages={Math.ceil(reels.length / PAGE_SIZE)} onChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+        </>
       )}
 
       {watching && watching.videoUrl && (

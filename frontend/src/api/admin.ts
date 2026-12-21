@@ -26,8 +26,8 @@ export const getTrends = async (days: number) =>
   (await apiClient.get<AdminTrends>('/admin/dashboard/trends', { params: { days } })).data;
 
 /** targetType: ALL, MATCH, USER, ANALYSIS, REPORT or HIGHLIGHT. */
-export const listAuditLog = async (targetType: string, size: number) =>
-  (await apiClient.get<Paged<AuditEntry>>('/admin/audit-log', { params: { targetType, page: 0, size } })).data;
+export const listAuditLog = async (targetType: string, size: number, page = 0) =>
+  (await apiClient.get<Paged<AuditEntry>>('/admin/audit-log', { params: { targetType, page, size } })).data;
 
 /** How an admin list is ordered and whether test accounts are left out. sort is a column key the server knows. */
 export interface ListOptions {
@@ -36,8 +36,8 @@ export interface ListOptions {
   hideTest?: boolean;
 }
 
-const listParams = (size: number, search: string, { sort, dir, hideTest }: ListOptions) => {
-  const params: Record<string, string | number | boolean> = { page: 0, size };
+const listParams = (size: number, search: string, { sort, dir, hideTest }: ListOptions, page = 0) => {
+  const params: Record<string, string | number | boolean> = { page, size };
   if (search.trim()) params.search = search.trim();
   if (sort) {
     params.sort = sort;
@@ -48,8 +48,8 @@ const listParams = (size: number, search: string, { sort, dir, hideTest }: ListO
 };
 
 /** status: 'ALL', a match status, or 'DELETED' for the recycle bin. */
-export const listAdminMatches = async (status: string, size: number, search = '', options: ListOptions = {}) => {
-  const params = listParams(size, search, options);
+export const listAdminMatches = async (status: string, size: number, search = '', options: ListOptions = {}, page = 0) => {
+  const params = listParams(size, search, options, page);
   if (status === 'DELETED') {
     params.status = 'DELETED';
     params.includeDeleted = true;
@@ -75,8 +75,8 @@ export const restoreMatch = async (id: number) => {
   await apiClient.post(`/admin/matches/${id}/restore`);
 };
 
-export const listUsers = async (search: string, status: string, size: number, options: ListOptions = {}) => {
-  const params = listParams(size, search, options);
+export const listUsers = async (search: string, status: string, size: number, options: ListOptions = {}, page = 0) => {
+  const params = listParams(size, search, options, page);
   if (status !== 'ALL') params.status = status;
   return (await apiClient.get<Paged<UserAccount>>('/admin/users', { params })).data;
 };
@@ -89,8 +89,8 @@ export const getAdminUser = async (id: number) => (await apiClient.get<UserAccou
 
 export const getUserOverview = async (id: number) => (await apiClient.get<UserOverview>(`/admin/users/${id}/overview`)).data;
 
-export const listAnalyses = async (status: string, size: number) => {
-  const params: Record<string, string | number> = { page: 0, size };
+export const listAnalyses = async (status: string, size: number, page = 0) => {
+  const params: Record<string, string | number> = { page, size };
   if (status !== 'ALL') params.status = status;
   return (await apiClient.get<Paged<AdminAnalysis>>('/admin/ai-analyses', { params })).data;
 };
@@ -103,8 +103,8 @@ export const cancelAnalysisAsAdmin = async (id: number) => {
 };
 
 /** Scouting reports that are open to anyone with the link. */
-export const listSharedReports = async (size: number) =>
-  (await apiClient.get<Paged<AdminSharedReport>>('/admin/content/shared-reports', { params: { page: 0, size } })).data;
+export const listSharedReports = async (size: number, page = 0) =>
+  (await apiClient.get<Paged<AdminSharedReport>>('/admin/content/shared-reports', { params: { page, size } })).data;
 
 /** Turns the link off; the report stays with its owner. */
 export const revokeSharedReport = async (id: number) => {
@@ -112,8 +112,8 @@ export const revokeSharedReport = async (id: number) => {
 };
 
 /** status: ALL, ACTIVE (queued or rendering), COMPLETED or FAILED. */
-export const listAdminHighlights = async (status: string, size: number) =>
-  (await apiClient.get<Paged<AdminHighlight>>('/admin/content/highlights', { params: { status, page: 0, size } })).data;
+export const listAdminHighlights = async (status: string, size: number, page = 0) =>
+  (await apiClient.get<Paged<AdminHighlight>>('/admin/content/highlights', { params: { status, page, size } })).data;
 
 export const deleteHighlightAsAdmin = async (id: number) => {
   await apiClient.delete(`/admin/content/highlights/${id}`);

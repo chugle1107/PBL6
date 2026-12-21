@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronsUpDown, Download, Loader2, Search, X } from 'lucide-react';
 import { Notice } from '../ui/Notice';
+import { Pagination } from '../ui/Pagination';
 import { PAGE_SIZE } from './adminFormat';
 
 /**
@@ -72,27 +73,19 @@ export const LoadError: React.FC<{ message: string; onRetry: () => void }> = ({ 
   </Notice>
 );
 
-export const LoadMore: React.FC<{ shown: number; total: number; loading: boolean; onClick: () => void }> = ({
-  shown,
-  total,
-  loading,
-  onClick,
-}) => (
-  <div className="flex items-center justify-center gap-3 border-t border-ink/10 px-4 py-3 text-sm text-ink/70">
-    <span className="tabular-nums">
-      Đang hiện {shown}/{total}
-    </span>
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={loading}
-      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-ink/15 bg-sheet text-ink font-medium hover:border-pitch hover:text-pitch-deep disabled:opacity-60 transition-colors"
-    >
-      {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />}
-      Tải thêm {Math.min(PAGE_SIZE, total - shown)}
-    </button>
-  </div>
-);
+/** "51–100 / 230" and the page buttons under an admin table; nothing when one page holds it all. */
+export const AdminPager: React.FC<{ page: number; total: number; onChange: (page: number) => void }> = ({ page, total, onChange }) => {
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+  if (totalPages <= 1) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink/10 px-4 py-3 text-sm text-ink/70">
+      <span className="tabular-nums">
+        {page * PAGE_SIZE + 1}–{Math.min(total, (page + 1) * PAGE_SIZE)} / {total}
+      </span>
+      <Pagination page={page} totalPages={totalPages} onChange={onChange} />
+    </div>
+  );
+};
 
 /** The white sheet a list sits on. */
 export const Sheet: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (

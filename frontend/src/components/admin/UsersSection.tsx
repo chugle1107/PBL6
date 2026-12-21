@@ -15,7 +15,7 @@ import {
   FilterTabs,
   HideTestToggle,
   LoadError,
-  LoadMore,
+  AdminPager,
   Pill,
   SearchBox,
   SectionHeader,
@@ -31,6 +31,7 @@ import {
   theadClass,
   useHideTest,
 } from './adminUi';
+import { usePage } from '../ui/Pagination';
 import { EXPORT_LIMIT, PAGE_SIZE, downloadCsv, formatDate, getLevelLabel, loadErrorText } from './adminFormat';
 
 const STATUSES = ['ALL', 'ACTIVE', 'LOCKED'];
@@ -59,7 +60,6 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
   const [toLock, setToLock] = useState<UserAccount | null>(null);
@@ -71,13 +71,14 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
   const [sort, setSort] = useState<SortState>(null);
   const [hideTest, setHideTest] = useHideTest();
   const listOptions = { sort: sort?.key, dir: sort?.dir, hideTest };
+  const [pageIndex, setPageIndex] = usePage(JSON.stringify([search, status, sort, hideTest]));
   const me = getSessionUser();
   const isSelf = (u: UserAccount) => Boolean(me?.email && u.email?.toLowerCase() === me.email.toLowerCase());
 
-  const fetchUsers = async (q: string, s: string, size = PAGE_SIZE, showSpinner = true) => {
+  const fetchUsers = async (q: string, s: string, pg = pageIndex, showSpinner = true) => {
     try {
       if (showSpinner) setLoading(true);
-      const page = await listUsers(q, s, size, listOptions);
+      const page = await listUsers(q, s, PAGE_SIZE, listOptions, pg);
       setUsers(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
@@ -91,7 +92,7 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
   useEffect(() => {
     const timer = setTimeout(() => fetchUsers(search, status), search ? 250 : 0);
     return () => clearTimeout(timer);
-  }, [search, status, sort, hideTest]);  
+  }, [search, status, sort, hideTest, pageIndex]);  
 
   const listed = openId ? users.find((x) => x.id === openId) ?? null : null;
   const isListed = Boolean(listed);
@@ -114,15 +115,6 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
   const askLock = (u: UserAccount) => {
     setReason('');
     setToLock(u);
-  };
-
-  const loadMore = async () => {
-    setLoadingMore(true);
-    try {
-      await fetchUsers(search, status, users.length + PAGE_SIZE, false);
-    } finally {
-      setLoadingMore(false);
-    }
   };
 
   const changeStatus = async (u: UserAccount, next: 'ACTIVE' | 'LOCKED') => {
@@ -299,7 +291,7 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
             </table>
           </div>
         )}
-        {!loading && total > users.length && <LoadMore shown={users.length} total={total} loading={loadingMore} onClick={loadMore} />}
+        {!loading && <AdminPager page={pageIndex} total={total} onChange={setPageIndex} />}
       </Sheet>
 
       {drawerUser && (

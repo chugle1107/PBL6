@@ -5,7 +5,8 @@ import { listAuditLog } from '../../api/admin';
 import type { AuditEntry } from '../../types/admin';
 import { EmptyState } from '../ui/EmptyState';
 import { AuditFeed } from './AuditFeed';
-import { FilterTabs, LoadError, LoadMore, SectionHeader, Sheet, SkeletonRows } from './adminUi';
+import { FilterTabs, LoadError, AdminPager, SectionHeader, Sheet, SkeletonRows } from './adminUi';
+import { usePage } from '../ui/Pagination';
 import { PAGE_SIZE, loadErrorText } from './adminFormat';
 
 const TYPES = [
@@ -37,13 +38,14 @@ export const AuditSection: React.FC = () => {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchLog = async (t: string, size = PAGE_SIZE, spinner = true) => {
+  const [pageIndex, setPageIndex] = usePage(type);
+
+  const fetchLog = async (t: string, pg = pageIndex, spinner = true) => {
     try {
       if (spinner) setLoading(true);
-      const page = await listAuditLog(t, size);
+      const page = await listAuditLog(t, PAGE_SIZE, pg);
       setEntries(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setError(null);
@@ -56,16 +58,7 @@ export const AuditSection: React.FC = () => {
 
   useEffect(() => {
     fetchLog(type);
-  }, [type]);
-
-  const loadMore = async () => {
-    setLoadingMore(true);
-    try {
-      await fetchLog(type, entries.length + PAGE_SIZE, false);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  }, [type, pageIndex]);
 
   const days: { heading: string; entries: AuditEntry[] }[] = [];
   for (const e of entries) {
@@ -110,7 +103,7 @@ export const AuditSection: React.FC = () => {
             ))}
           </div>
         )}
-        {!loading && total > entries.length && <LoadMore shown={entries.length} total={total} loading={loadingMore} onClick={loadMore} />}
+        {!loading && <AdminPager page={pageIndex} total={total} onChange={setPageIndex} />}
       </Sheet>
     </div>
   );

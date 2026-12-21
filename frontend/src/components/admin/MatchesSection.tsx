@@ -16,7 +16,7 @@ import {
   HideTestToggle,
   IconAction,
   LoadError,
-  LoadMore,
+  AdminPager,
   MatchStatusBadge,
   SearchBox,
   Sheet,
@@ -32,6 +32,7 @@ import {
   theadClass,
   useHideTest,
 } from './adminUi';
+import { usePage } from '../ui/Pagination';
 import { EXPORT_LIMIT, PAGE_SIZE, downloadCsv, formatDate, formatDuration, loadErrorText, numberFormat } from './adminFormat';
 
 const STATUSES = ['ALL', 'ANALYZED', 'PUBLISHED', 'ANALYZING', 'READY', 'DRAFT', 'DELETED'];
@@ -72,7 +73,6 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [search, setSearch] = useState(() => params.get('q') ?? '');
@@ -83,11 +83,12 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
   const mayDelete = can('ADMIN_MATCH_DELETE');
   const [hideTest, setHideTest] = useHideTest();
   const listOptions = { sort: sort?.key, dir: sort?.dir, hideTest };
+  const [pageIndex, setPageIndex] = usePage(JSON.stringify([status, search, sort, hideTest]));
 
-  const fetchMatches = async (s: string, size = PAGE_SIZE, showSpinner = true, q = search) => {
+  const fetchMatches = async (s: string, pg = pageIndex, showSpinner = true, q = search) => {
     try {
       if (showSpinner) setLoading(true);
-      const page = await listAdminMatches(s, size, q, listOptions);
+      const page = await listAdminMatches(s, PAGE_SIZE, q, listOptions, pg);
       setMatches(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
@@ -99,9 +100,9 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
   };
 
   useEffect(() => {
-    const timer = setTimeout(() => fetchMatches(status, PAGE_SIZE, true, search), search ? 250 : 0);
+    const timer = setTimeout(() => fetchMatches(status, pageIndex, true, search), search ? 250 : 0);
     return () => clearTimeout(timer);
-  }, [status, search, sort, hideTest]);  
+  }, [status, search, sort, hideTest, pageIndex]);  
 
   // A drawer opened from a link fetches its match when the list does not hold it.
   const listed = openId ? matches.find((x) => x.id === openId) ?? null : null;
@@ -126,15 +127,6 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
   const index = listed ? matches.indexOf(listed) : -1;
   const prevMatch = index > 0 ? matches[index - 1] : null;
   const nextMatch = index >= 0 ? matches[index + 1] ?? null : null;
-
-  const loadMore = async () => {
-    setLoadingMore(true);
-    try {
-      await fetchMatches(status, matches.length + PAGE_SIZE, false);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
 
   /** A row whose state changed leaves a tab it no longer belongs to. */
   const replaceOrDrop = (updated: Match) => {
@@ -420,7 +412,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
             </table>
           </div>
         )}
-        {!loading && total > matches.length && <LoadMore shown={matches.length} total={total} loading={loadingMore} onClick={loadMore} />}
+        {!loading && <AdminPager page={pageIndex} total={total} onChange={setPageIndex} />}
       </Sheet>
 
       {drawerMatch && (
