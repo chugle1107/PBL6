@@ -27,6 +27,8 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/admin\/users/, 'Quản trị · Người dùng'],
   [/^\/admin\/ai-monitor/, 'Quản trị · Giám sát AI'],
   [/^\/admin\/content/, 'Quản trị · Nội dung'],
+  [/^\/admin\/audit/, 'Quản trị · Nhật ký'],
+  [/^\/admin\/roles/, 'Quản trị · Vai trò và quyền'],
   [/^\/admin/, 'Quản trị · Tổng quan'],
 ];
 

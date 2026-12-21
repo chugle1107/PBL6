@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, Film, Link2, Link2Off, Play, Trash2 } from 'lucide-react';
 import { deleteHighlightAsAdmin, listAdminHighlights, listSharedReports, revokeSharedReport } from '../../api/admin';
 import { errorMessage } from '../../api/errors';
+import { can } from '../../auth/session';
 import type { AdminHighlight, AdminSharedReport } from '../../types/admin';
 import type { AdminOutletContext } from '../layout/AdminLayout';
 import { EmptyState } from '../ui/EmptyState';
@@ -12,7 +13,7 @@ import {
   FilterTabs,
   IconAction,
   LoadError,
-  LoadMore,
+  AdminPager,
   Pill,
   SectionHeader,
   Sheet,
@@ -24,6 +25,7 @@ import {
   thClass,
   theadClass,
 } from './adminUi';
+import { usePage } from '../ui/Pagination';
 import { PAGE_SIZE, formatDateTime, formatDuration, formatSize, loadErrorText, timeAgo } from './adminFormat';
 
 /**
@@ -59,14 +61,15 @@ const SharedReports: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [toRevoke, setToRevoke] = useState<AdminSharedReport | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const fetchReports = async (size = PAGE_SIZE, showSpinner = true) => {
+  const [pageIndex, setPageIndex] = usePage('');
+
+  const fetchReports = async (pg = pageIndex, showSpinner = true) => {
     try {
       if (showSpinner) setLoading(true);
-      const page = await listSharedReports(size);
+      const page = await listSharedReports(PAGE_SIZE, pg);
       setReports(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
@@ -79,16 +82,7 @@ const SharedReports: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
 
   useEffect(() => {
     fetchReports();
-  }, []);
-
-  const loadMore = async () => {
-    setLoadingMore(true);
-    try {
-      await fetchReports(reports.length + PAGE_SIZE, false);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  }, [pageIndex]);
 
   const revoke = async () => {
     if (!toRevoke) return;
@@ -156,10 +150,12 @@ const SharedReports: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
                         >
                           <ExternalLink className="w-4 h-4" />
                         </a>
-                        <TextAction onClick={() => setToRevoke(r)} className="hover:!border-loss hover:!text-loss">
-                          <Link2Off className="w-3.5 h-3.5" aria-hidden />
-                          Tắt link
-                        </TextAction>
+                        {can('ADMIN_CONTENT_MANAGE') && (
+                          <TextAction onClick={() => setToRevoke(r)} className="hover:!border-loss hover:!text-loss">
+                            <Link2Off className="w-3.5 h-3.5" aria-hidden />
+                            Tắt link
+                          </TextAction>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -168,7 +164,7 @@ const SharedReports: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
             </table>
           </div>
         )}
-        {!loading && total > reports.length && <LoadMore shown={reports.length} total={total} loading={loadingMore} onClick={loadMore} />}
+        {!loading && <AdminPager page={pageIndex} total={total} onChange={setPageIndex} />}
       </Sheet>
 
       {toRevoke && (
@@ -202,14 +198,15 @@ const Highlights: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [toDelete, setToDelete] = useState<AdminHighlight | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const fetchReels = async (s: string, size = PAGE_SIZE, showSpinner = true) => {
+  const [pageIndex, setPageIndex] = usePage(status);
+
+  const fetchReels = async (s: string, pg = pageIndex, showSpinner = true) => {
     try {
       if (showSpinner) setLoading(true);
-      const page = await listAdminHighlights(s, size);
+      const page = await listAdminHighlights(s, PAGE_SIZE, pg);
       setReels(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
@@ -222,16 +219,7 @@ const Highlights: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
 
   useEffect(() => {
     fetchReels(status);
-  }, [status]);
-
-  const loadMore = async () => {
-    setLoadingMore(true);
-    try {
-      await fetchReels(status, reels.length + PAGE_SIZE, false);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  }, [status, pageIndex]);
 
   const remove = async () => {
     if (!toDelete) return;
@@ -336,9 +324,11 @@ const Highlights: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
                               Xem
                             </a>
                           )}
-                          <IconAction label={`Xóa video ${r.title}`} danger onClick={() => setToDelete(r)}>
-                            <Trash2 className="w-4 h-4" />
-                          </IconAction>
+                          {can('ADMIN_CONTENT_MANAGE') && (
+                            <IconAction label={`Xóa video ${r.title}`} danger onClick={() => setToDelete(r)}>
+                              <Trash2 className="w-4 h-4" />
+                            </IconAction>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -348,7 +338,7 @@ const Highlights: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
             </table>
           </div>
         )}
-        {!loading && total > reels.length && <LoadMore shown={reels.length} total={total} loading={loadingMore} onClick={loadMore} />}
+        {!loading && <AdminPager page={pageIndex} total={total} onChange={setPageIndex} />}
       </Sheet>
 
       {toDelete && (

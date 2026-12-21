@@ -1,16 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeft, ChevronDown, Film, LayoutDashboard, LogOut, Share2, User, Users } from 'lucide-react';
-import { logout } from '../../api/auth';
-import { getDashboardMetrics } from '../../api/admin';
-import { getSessionUser } from '../../auth/session';
+import { Activity, ArrowLeft, ChevronDown, Film, History, LayoutDashboard, LogOut, Share2, ShieldCheck, User, Users } from 'lucide-react';
+import { getMyProfile, logout } from '../../api/auth';
+import { getDashboardMetrics, getSystemHealth } from '../../api/admin';
+import { can, getSessionUser, updateSessionUser } from '../../auth/session';
 import { BrandLogo } from '../brand/BrandLogo';
 import { Toaster } from '../ui/Toast';
 import { loadErrorText } from '../admin/adminFormat';
-import type { DashboardMetrics } from '../../types/admin';
+import type { DashboardMetrics, SystemHealth } from '../../types/admin';
+import { workerState } from '../admin/SystemStatus';
 
 /** While analyses or reels are running, the numbers (and the nav marks) refresh this often. */
 const METRICS_POLL_MS = 5000;
+
+/** The worker check asks RabbitMQ, so it runs less often than the numbers. */
+const HEALTH_POLL_MS = 15000;
 
 /** What every admin page gets from the layout: the system numbers and a way to refresh them. */
 export interface AdminOutletContext {
@@ -18,6 +22,9 @@ export interface AdminOutletContext {
   metricsLoading: boolean;
   metricsError: string | null;
   refreshMetrics: () => void;
+  /** Whether the AI worker listens, what waits, how fast analyses run; null until the first answer. */
+  health: SystemHealth | null;
+  healthError: string | null;
 }
 
 /**
@@ -29,8 +36,22 @@ export interface AdminOutletContext {
 export const AdminLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const [, setProfileLoaded] = useState(false);
   const user = getSessionUser();
   const [accountOpen, setAccountOpen] = useState(false);
+
+  // The role may have changed since sign-in: fetch it again so the nav shows what the role allows now.
+  useEffect(() => {
+    getMyProfile()
+      .then((me) => {
+        updateSessionUser({ role: me.role, roleName: me.roleName, permissions: me.permissions });
+        if (!can('ADMIN_ACCESS')) {
+          navigate('/', { replace: true, state: { notice: 'Vai trò của bạn không còn quyền vào trang quản trị.' } });
+        }
+        setProfileLoaded(true);
+      })
+      .catch(() => undefined);
+  }, [navigate]);
   const accountRef = useRef<HTMLDivElement>(null);
 
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
@@ -52,6 +73,23 @@ export const AdminLayout: React.FC = () => {
   useEffect(() => {
     refreshMetrics();
   }, [refreshMetrics]);
+
+  const [health, setHealth] = useState<SystemHealth | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const refreshHealth = useCallback(async () => {
+    try {
+      setHealth(await getSystemHealth());
+      setHealthError(null);
+    } catch (err) {
+      setHealthError(loadErrorText(err, 'tình trạng máy phân tích'));
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshHealth();
+    const timer = setInterval(() => !document.hidden && refreshHealth(), HEALTH_POLL_MS);
+    return () => clearInterval(timer);
+  }, [refreshHealth]);
 
   const running = (metrics?.processingAiAnalyses ?? 0) > 0 || (metrics?.matchStatusBreakdown?.ANALYZING ?? 0) > 0;
   useEffect(() => {
@@ -97,19 +135,38 @@ export const AdminLayout: React.FC = () => {
   const processing = metrics?.processingAiAnalyses ?? 0;
   const waitingPublish = metrics?.analyzedMatches ?? 0;
 
-  const navItems: { to: string; label: string; icon: React.FC<{ className?: string }>; end?: boolean; mark?: React.ReactNode }[] = [
-    { to: '/admin', label: 'Tổng quan', icon: LayoutDashboard, end: true },
+  const worker = workerState(health);
+  const workerDown = worker === 'off' || worker === 'broker';
+
+  const allNavItems: {
+    to: string;
+    label: string;
+    icon: React.FC<{ className?: string }>;
+    end?: boolean;
+    mark?: React.ReactNode;
+    permission: string;
+  }[] = [
+    {
+      to: '/admin',
+      label: 'Tổng quan',
+      icon: LayoutDashboard,
+      end: true,
+      permission: 'ADMIN_ACCESS',
+      mark: workerDown && <NavMark tone="loss" title="Máy phân tích AI đang tắt hoặc mất kết nối">!</NavMark>,
+    },
     {
       to: '/admin/matches',
       label: 'Trận đấu',
       icon: Film,
+      permission: 'ADMIN_MATCH_VIEW',
       mark: waitingPublish > 0 && <NavMark tone="info" title={`${waitingPublish} trận đã phân tích, chưa công khai`}>{waitingPublish}</NavMark>,
     },
-    { to: '/admin/users', label: 'Người dùng', icon: Users },
+    { to: '/admin/users', label: 'Người dùng', icon: Users, permission: 'ADMIN_USER_VIEW' },
     {
       to: '/admin/ai-monitor',
       label: 'Phân tích AI',
       icon: Activity,
+      permission: 'ADMIN_AI_VIEW',
       mark:
         failed > 0 ? (
           <NavMark tone="loss" title={`${failed} phiên phân tích bị lỗi`}>{failed}</NavMark>
@@ -117,8 +174,12 @@ export const AdminLayout: React.FC = () => {
           <NavMark tone="progress" live title={`${processing} phiên đang chạy`}>{processing}</NavMark>
         ) : null,
     },
-    { to: '/admin/content', label: 'Chia sẻ & highlight', icon: Share2 },
+    { to: '/admin/content', label: 'Chia sẻ & highlight', icon: Share2, permission: 'ADMIN_CONTENT_VIEW' },
+    { to: '/admin/audit', label: 'Nhật ký quản trị', icon: History, permission: 'ADMIN_AUDIT_VIEW' },
+    { to: '/admin/roles', label: 'Vai trò và quyền', icon: ShieldCheck, permission: 'ADMIN_ROLE_MANAGE' },
   ];
+  // Only the sections the role may open.
+  const navItems = allNavItems.filter((item) => can(item.permission));
 
   const sideLink = ({ isActive }: { isActive: boolean }) =>
     `relative flex items-center gap-3 h-10 px-3 rounded-md text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
@@ -135,7 +196,7 @@ export const AdminLayout: React.FC = () => {
     }`;
 
   const initial = user?.fullName ? user.fullName.charAt(0).toUpperCase() : null;
-  const context: AdminOutletContext = { metrics, metricsLoading, metricsError, refreshMetrics };
+  const context: AdminOutletContext = { metrics, metricsLoading, metricsError, refreshMetrics, health, healthError };
 
   const avatar = (
     <span className="w-8 h-8 rounded-full overflow-hidden bg-white/15 flex items-center justify-center text-xs font-semibold text-white shrink-0">

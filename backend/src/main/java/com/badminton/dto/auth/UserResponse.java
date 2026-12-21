@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 @Data
 @Builder
@@ -16,6 +17,10 @@ public class UserResponse {
     private Long id;
     private String email;
     private String role;
+    /** The role's display name, e.g. "Kiểm duyệt viên". */
+    private String roleName;
+    /** What the role allows (Permission names); the frontend shows only what the user may use. */
+    private List<String> permissions;
     private String fullName;
     private String avatarUrl;
     private Integer age;

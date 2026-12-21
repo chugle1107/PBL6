@@ -75,11 +75,6 @@ public class JwtTokenProvider {
         return claims.get("userId", Long.class);
     }
 
-    public String getRoleFromToken(String token) {
-        Claims claims = parseClaims(token);
-        return claims.get("role", String.class);
-    }
-
     public boolean validateToken(String token) {
         try {
             Jwts.parser().verifyWith(secretKey).build().parseSignedClaims(token);

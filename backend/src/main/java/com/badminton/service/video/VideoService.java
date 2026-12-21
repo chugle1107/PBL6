@@ -1,5 +1,6 @@
 package com.badminton.service.video;
 
+import com.badminton.common.security.Permission;
 import com.badminton.service.match.MatchAccessService;
 import com.badminton.common.dto.ErrorType;
 import com.badminton.common.exception.ApiException;
@@ -115,7 +116,7 @@ public class VideoService {
 
     @Transactional
     public VideoUploadUrlResponse getPresignedUploadUrl(Long matchId, VideoUploadUrlRequest request, String userEmail) {
-        Match match = matchAccess.requireOwnerOrAdmin(matchId, userEmail);
+        Match match = matchAccess.requireOwnerOr(matchId, userEmail, Permission.ADMIN_MATCH_EDIT);
 
         // 1–2. Kiểm tra dung lượng 500MB (NFR-VID-01) và định dạng file
         String ext = validateVideoFile(matchId, request.getFileName(), request.getFileSize());
@@ -171,7 +172,7 @@ public class VideoService {
 
     @Transactional
     public VideoResponse completeVideoUpload(Long matchId, VideoCompleteRequest request, String userEmail) {
-        Match match = matchAccess.requireOwnerOrAdmin(matchId, userEmail);
+        Match match = matchAccess.requireOwnerOr(matchId, userEmail, Permission.ADMIN_MATCH_EDIT);
 
         // 1. Kiểm tra sự tồn tại thực tế của file trên S3
         HeadObjectResponse stat;
@@ -217,7 +218,7 @@ public class VideoService {
 
     @Transactional
     public VideoResponse uploadVideoDirectly(Long matchId, MultipartFile file, String userEmail) {
-        Match match = matchAccess.requireOwnerOrAdmin(matchId, userEmail);
+        Match match = matchAccess.requireOwnerOr(matchId, userEmail, Permission.ADMIN_MATCH_EDIT);
 
         // Đường dự phòng phải chặn giống Presigned URL, nếu không file sai định dạng vẫn lọt qua
         String fileName = file.getOriginalFilename();
@@ -305,7 +306,7 @@ public class VideoService {
      */
     @Transactional
     public VideoResponse attachYoutubeVideo(Long matchId, YoutubeVideoRequest request, String userEmail) {
-        Match match = matchAccess.requireOwnerOrAdmin(matchId, userEmail);
+        Match match = matchAccess.requireOwnerOr(matchId, userEmail, Permission.ADMIN_MATCH_EDIT);
 
         if ("ANALYZING".equals(match.getStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorType.VALIDATION, "ERR_MATCH_ANALYZING",

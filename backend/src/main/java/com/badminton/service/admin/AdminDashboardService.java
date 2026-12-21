@@ -1,11 +1,7 @@
 package com.badminton.service.admin;
 
 import com.badminton.dto.admin.AdminDashboardResponse;
-import com.badminton.repository.analysis.AiAnalysisRepository;
-import com.badminton.repository.highlight.HighlightReelRepository;
-import com.badminton.repository.scouting.ScoutingReportRepository;
 import com.badminton.repository.match.MatchRepository;
-import com.badminton.repository.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,33 +13,28 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AdminDashboardService {
 
-    private final UserRepository userRepository;
     private final MatchRepository matchRepository;
-    private final AiAnalysisRepository aiAnalysisRepository;
-    private final ScoutingReportRepository scoutingReportRepository;
-    private final HighlightReelRepository highlightReelRepository;
 
     @Transactional(readOnly = true)
     public AdminDashboardResponse getDashboardMetrics() {
-        long totalUsers = userRepository.count();
-        long activeUsers = userRepository.countByStatus("ACTIVE");
-        long lockedUsers = userRepository.countByStatus("LOCKED");
+        MatchRepository.DashboardCounts c = matchRepository.dashboardCounts();
+        long totalUsers = c.getTotalUsers();
+        long activeUsers = c.getActiveUsers();
+        long lockedUsers = c.getLockedUsers();
 
-        long totalMatches = matchRepository.countByDeletedAtIsNull();
-        long publishedMatches = matchRepository.countByStatusAndDeletedAtIsNull("PUBLISHED");
-        long analyzedMatches = matchRepository.countByStatusAndDeletedAtIsNull("ANALYZED");
-        long readyMatches = matchRepository.countByStatusAndDeletedAtIsNull("READY");
-        long analyzingMatches = matchRepository.countByStatusAndDeletedAtIsNull("ANALYZING");
-        long draftMatches = matchRepository.countByStatusAndDeletedAtIsNull("DRAFT");
-        long deletedMatches = matchRepository.countByDeletedAtIsNotNull();
+        long totalMatches = c.getTotalMatches();
+        long publishedMatches = c.getPublishedMatches();
+        long analyzedMatches = c.getAnalyzedMatches();
+        long readyMatches = c.getReadyMatches();
+        long analyzingMatches = c.getAnalyzingMatches();
+        long draftMatches = c.getDraftMatches();
+        long deletedMatches = c.getDeletedMatches();
 
-        long totalAiAnalyses = aiAnalysisRepository.count();
-        long completedAi = aiAnalysisRepository.countByStatusIgnoreCase("COMPLETED");
-        long failedAi = aiAnalysisRepository.countByStatusIgnoreCase("FAILED")
-                + aiAnalysisRepository.countByStatusIgnoreCase("UNSUPPORTED");
-        long processingAi = aiAnalysisRepository.countByStatusIgnoreCase("PROCESSING")
-                + aiAnalysisRepository.countByStatusIgnoreCase("QUEUED");
-        long cancelledAi = aiAnalysisRepository.countByStatusIgnoreCase("CANCELLED");
+        long totalAiAnalyses = c.getTotalAi();
+        long completedAi = c.getCompletedAi();
+        long failedAi = c.getFailedAi() + c.getUnsupportedAi();
+        long processingAi = c.getProcessingAi() + c.getQueuedAi();
+        long cancelledAi = c.getCancelledAi();
 
         long finishedOrFailed = completedAi + failedAi;
         double aiSuccessRate = finishedOrFailed > 0
@@ -61,6 +52,9 @@ public class AdminDashboardService {
         Map<String, Long> aiBreakdown = new LinkedHashMap<>();
         aiBreakdown.put("COMPLETED", completedAi);
         aiBreakdown.put("PROCESSING_OR_QUEUED", processingAi);
+        aiBreakdown.put("PROCESSING", c.getProcessingAi());
+        aiBreakdown.put("QUEUED", c.getQueuedAi());
+        aiBreakdown.put("UNSUPPORTED", c.getUnsupportedAi());
         aiBreakdown.put("FAILED", failedAi);
         aiBreakdown.put("CANCELLED", cancelledAi);
 
@@ -80,8 +74,8 @@ public class AdminDashboardService {
                 .aiSuccessRate(aiSuccessRate)
                 .matchStatusBreakdown(matchBreakdown)
                 .aiStatusBreakdown(aiBreakdown)
-                .sharedReports(scoutingReportRepository.countByShareTokenIsNotNull())
-                .highlightReels(highlightReelRepository.count())
+                .sharedReports(c.getSharedReports())
+                .highlightReels(c.getHighlightReels())
                 .build();
     }
 }

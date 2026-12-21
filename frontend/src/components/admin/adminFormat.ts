@@ -57,3 +57,65 @@ export const getLevelLabel = (level?: string | null) => {
       return level || 'Chưa khai báo';
   }
 };
+
+/** Bytes up to gigabytes, for the storage figures. */
+export const formatBytes = (bytes?: number | null) => {
+  if (!bytes) return '0 MB';
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1).replace('.', ',')} GB`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+};
+
+/** A span of work: "45 giây", "4 phút", "1 giờ 5 phút". */
+export const formatSpan = (seconds?: number | null) => {
+  if (seconds === null || seconds === undefined) return '';
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s} giây`;
+  const minutes = Math.round(s / 60);
+  if (minutes < 60) return `${minutes} phút`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} giờ ${m} phút` : `${h} giờ`;
+};
+
+/** Seconds between two instants, or null while one is missing. */
+export const secondsBetween = (from?: string | null, to?: string | null) =>
+  from && to ? (new Date(to).getTime() - new Date(from).getTime()) / 1000 : null;
+
+/** What each line of the admin log says the admin did, as a verb phrase. */
+export const AUDIT_ACTION: Record<string, { verb: string; tone: 'pitch' | 'loss' | 'neutral' | 'info' | 'progress' }> = {
+  MATCH_PUBLISH: { verb: 'công khai trận', tone: 'pitch' },
+  MATCH_UNPUBLISH: { verb: 'gỡ công khai trận', tone: 'neutral' },
+  MATCH_DELETE: { verb: 'chuyển vào thùng rác trận', tone: 'loss' },
+  MATCH_RESTORE: { verb: 'khôi phục trận', tone: 'info' },
+  USER_LOCK: { verb: 'khóa tài khoản', tone: 'loss' },
+  USER_UNLOCK: { verb: 'mở khóa tài khoản', tone: 'info' },
+  ANALYSIS_RETRY: { verb: 'chạy lại phân tích', tone: 'progress' },
+  ANALYSIS_CANCEL: { verb: 'hủy phân tích', tone: 'neutral' },
+  SHARE_REVOKE: { verb: 'tắt link chia sẻ báo cáo', tone: 'neutral' },
+  HIGHLIGHT_DELETE: { verb: 'xóa video highlight', tone: 'loss' },
+  USER_ROLE_CHANGE: { verb: 'đổi vai trò tài khoản', tone: 'info' },
+  ROLE_CREATE: { verb: 'tạo vai trò', tone: 'pitch' },
+  ROLE_UPDATE: { verb: 'sửa quyền của vai trò', tone: 'info' },
+  ROLE_DELETE: { verb: 'xóa vai trò', tone: 'loss' },
+};
+
+/** The part of an email before the @, so a log line reads "minh đã khóa tài khoản …". */
+export const shortName = (email?: string | null) => (email ? email.split('@')[0] : 'Không rõ');
+
+/** Rows a CSV export fetches at most: the server caps a page at 1000. */
+export const EXPORT_LIMIT = 1000;
+
+/**
+ * Saves rows as a CSV file Excel opens with Vietnamese intact (UTF-8 with a byte order mark).
+ * Every cell is quoted, so commas, quotes and line breaks in names stay inside their cell.
+ */
+export const downloadCsv = (fileName: string, header: string[], rows: (string | number | null | undefined)[][]) => {
+  const cell = (v: string | number | null | undefined) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const text = [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${fileName}-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+};

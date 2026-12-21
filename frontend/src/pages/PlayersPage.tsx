@@ -5,9 +5,12 @@ import { fetchPlayers, playerPath, type PlayerSummary } from '../api/players';
 import { PlayerMonogram } from '../components/player/PlayerMonogram';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Notice } from '../components/ui/Notice';
+import { Pagination, usePage } from '../components/ui/Pagination';
 import { PlayerRadarChart } from '../components/player/PlayerRadarChart';
 import { formatDate, hasRadar, playstyleLabel, playstyleTone, winRate } from '../utils/playerProfile';
 import { isSignedIn } from '../auth/session';
+
+const PAGE_SIZE = 12;
 
 const PlayerCard: React.FC<{ player: PlayerSummary }> = ({ player }) => {
   const rate = winRate(player.ralliesWon, player.ralliesLost);
@@ -77,6 +80,7 @@ export const PlayersPage: React.FC = () => {
   const [search, setSearch] = useState(queryParam);
   useEffect(() => setSearch(queryParam), [queryParam]);
   const isLoggedIn = isSignedIn();
+  const [page, setPage] = usePage(search);
 
   useEffect(() => {
     let cancelled = false;
@@ -158,10 +162,11 @@ export const PlayersPage: React.FC = () => {
         <>
           <p className="text-sm text-ink/70">{players.length} vận động viên</p>
           <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-            {players.map(player => (
+            {players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(player => (
               <PlayerCard key={player.name} player={player} />
             ))}
           </div>
+          <Pagination page={page} totalPages={Math.ceil(players.length / PAGE_SIZE)} onChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
         </>
       )}
     </div>

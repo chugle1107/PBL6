@@ -1,5 +1,6 @@
 package com.badminton.service.match;
 
+import com.badminton.common.security.Permission;
 import com.badminton.util.PlayerKey;
 import com.badminton.service.storage.StorageUrls;
 import com.badminton.common.dto.ErrorType;
@@ -142,7 +143,7 @@ public class MatchService {
     @Transactional
     @EvictsPublicReplay // public rallies depend on the starting score and the players' ends
     public MatchResponse updateMatch(Long id, UpdateMatchRequest request, String userEmail) {
-        Match match = matchAccess.requireOwnerOrAdmin(id, userEmail);
+        Match match = matchAccess.requireOwnerOr(id, userEmail, Permission.ADMIN_MATCH_EDIT);
 
         String nameA = request.getPlayerAName() != null && !request.getPlayerAName().isBlank()
                 ? request.getPlayerAName() : match.getPlayerAName();
@@ -203,7 +204,7 @@ public class MatchService {
     @Transactional
     @EvictsPublicReplay
     public MessageResponse softDeleteMatch(Long id, String userEmail) {
-        Match match = matchAccess.requireOwnerOrAdmin(id, userEmail);
+        Match match = matchAccess.requireOwnerOr(id, userEmail, Permission.ADMIN_MATCH_DELETE);
 
         match.setDeletedAt(OffsetDateTime.now());
         matchRepository.save(match);
@@ -312,6 +313,7 @@ public class MatchService {
                 .id(match.getId())
                 .ownerId(match.getOwner().getId())
                 .ownerEmail(match.getOwner().getEmail())
+                .ownerName(match.getOwner().getFullName())
                 .playerAName(match.getPlayerAName())
                 .playerBName(match.getPlayerBName())
                 .upperPlayer(match.getUpperPlayer())
@@ -447,25 +449,32 @@ public class MatchService {
         return mapToMatchResponse(saved);
     }
 
+    /** What the admin match list may be sorted by: newest first unless the admin picks a column. */
+    private static final Map<String, String> ADMIN_MATCH_SORT = Map.of(
+            "createdAt", "createdAt",
+            "matchDate", "matchDate",
+            "owner", "owner.email");
+
+    /**
+     * The admin match list. status DELETED is the bin; includeDeleted adds the bin to any other tab. sort is
+     * a column of {@link #ADMIN_MATCH_SORT}, dir asc or desc; hideTest leaves out test accounts' matches.
+     */
     @Transactional(readOnly = true)
-    public PagedMatchResponse getAllMatchesForAdmin(String status, boolean includeDeleted, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<Match> matchPage;
-        if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
-            if ("DELETED".equalsIgnoreCase(status)) {
-                matchPage = matchRepository.findByDeletedAtIsNotNull(pageable);
-            } else if (includeDeleted) {
-                matchPage = matchRepository.findByStatus(status.toUpperCase(), pageable);
-            } else {
-                matchPage = matchRepository.findByStatusAndDeletedAtIsNull(status.toUpperCase(), pageable);
-            }
-        } else {
-            if (includeDeleted) {
-                matchPage = matchRepository.findAll(pageable);
-            } else {
-                matchPage = matchRepository.findByDeletedAtIsNull(pageable);
-            }
-        }
+    public PagedMatchResponse getAllMatchesForAdmin(String status, boolean includeDeleted, String search, String sort,
+                                                    String dir, boolean hideTest, int page, int size) {
+        String column = ADMIN_MATCH_SORT.getOrDefault(sort == null ? "" : sort, "createdAt");
+        Sort.Direction direction = "asc".equalsIgnoreCase(dir) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        // The id breaks ties, so pages never repeat or skip a row of equal dates.
+        Pageable pageable = PageRequest.of(page, size, Sort.by(direction, column).and(Sort.by(direction, "id")));
+        boolean anyStatus = status == null || status.isBlank() || "ALL".equalsIgnoreCase(status);
+        boolean bin = "DELETED".equalsIgnoreCase(status);
+        Page<Match> matchPage = matchRepository.adminList(
+                search == null ? "" : search.trim(),
+                anyStatus || bin ? null : status.trim().toUpperCase(),
+                !bin,
+                bin || includeDeleted,
+                hideTest,
+                pageable);
 
         List<MatchResponse> data = mapToMatchResponses(matchPage.getContent());
 

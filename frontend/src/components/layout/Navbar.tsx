@@ -7,7 +7,7 @@ import { GlobalSearch } from '../search/GlobalSearch';
 import { useHighlightJobs } from '../highlight/useHighlightJobs';
 import { isRendering } from '../../api/highlights';
 import { logout } from '../../api/auth';
-import { getAccessToken, getSessionUser } from '../../auth/session';
+import { can, getAccessToken, getSessionUser } from '../../auth/session';
 
 /**
  * An ink strip in the language of a broadcast scoreboard: links follow the logo, the current
@@ -19,7 +19,7 @@ export const Navbar: React.FC = () => {
   const location = useLocation();
   const token = getAccessToken();
   const user = getSessionUser();
-  const isAdmin = user?.role === 'ROLE_ADMIN';
+  const isAdmin = Boolean(user) && can('ADMIN_ACCESS');
   const [accountOpen, setAccountOpen] = useState(false);
   // Below md the section links do not fit in the strip: they move into a menu under a hamburger button.
   const [mobileNavOpen, setMobileNavOpen] = useState(false);

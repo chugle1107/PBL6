@@ -72,6 +72,14 @@
 }
 
 @layer utilities {
+  /* Rows of tabs scroll sideways on narrow screens without showing a bar. */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
   /* BadPro+ Special Card & Glow Utilities */
   .card-light-blue {
     border-radius: 1rem;
@@ -181,7 +189,7 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 @media (prefers-reduced-motion: reduce) {
   .marker-arrive, .frontier-glow { animation: none; }
   /* Decorative motion stops; spinners keep turning since they signal work in progress. */
-  .animate-fade-in, .animate-pulse, .animate-ping, .animate-bounce { animation: none; }
+  .animate-fade-in, .animate-drawer-in, .animate-pulse, .animate-ping, .animate-bounce { animation: none; }
 }
 
 /* Video seek bar: played part in court green, white thumb. */

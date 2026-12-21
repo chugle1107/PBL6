@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
-import { Loader2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronsUpDown, Download, Loader2, Search, X } from 'lucide-react';
 import { Notice } from '../ui/Notice';
+import { Pagination } from '../ui/Pagination';
 import { PAGE_SIZE } from './adminFormat';
 
 /**
@@ -39,7 +40,7 @@ export const FilterTabs: React.FC<{
   /** False when the parent row already draws the bottom line (tabs with a search box beside them). */
   bordered?: boolean;
 }> = ({ tabs, value, onChange, label, bordered = true }) => (
-  <div className={`flex gap-1 overflow-x-auto ${bordered ? 'border-b border-ink/10' : ''}`} role="tablist" aria-label={label}>
+  <div className={`flex gap-1 overflow-x-auto scrollbar-none ${bordered ? 'border-b border-ink/10' : ''}`} role="tablist" aria-label={label}>
     {tabs.map((tab) => (
       <button
         key={tab.key}
@@ -72,27 +73,19 @@ export const LoadError: React.FC<{ message: string; onRetry: () => void }> = ({ 
   </Notice>
 );
 
-export const LoadMore: React.FC<{ shown: number; total: number; loading: boolean; onClick: () => void }> = ({
-  shown,
-  total,
-  loading,
-  onClick,
-}) => (
-  <div className="flex items-center justify-center gap-3 border-t border-ink/10 px-4 py-3 text-sm text-ink/70">
-    <span className="tabular-nums">
-      Đang hiện {shown}/{total}
-    </span>
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={loading}
-      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-ink/15 bg-sheet text-ink font-medium hover:border-pitch hover:text-pitch-deep disabled:opacity-60 transition-colors"
-    >
-      {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />}
-      Tải thêm {Math.min(PAGE_SIZE, total - shown)}
-    </button>
-  </div>
-);
+/** "51–100 / 230" and the page buttons under an admin table; nothing when one page holds it all. */
+export const AdminPager: React.FC<{ page: number; total: number; onChange: (page: number) => void }> = ({ page, total, onChange }) => {
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+  if (totalPages <= 1) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink/10 px-4 py-3 text-sm text-ink/70">
+      <span className="tabular-nums">
+        {page * PAGE_SIZE + 1}–{Math.min(total, (page + 1) * PAGE_SIZE)} / {total}
+      </span>
+      <Pagination page={page} totalPages={totalPages} onChange={onChange} />
+    </div>
+  );
+};
 
 /** The white sheet a list sits on. */
 export const Sheet: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
@@ -273,5 +266,213 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </div>
       </div>
     </div>
+  );
+};
+
+/** The search field of a list: tabs on the left, this on the right; clears with one click. */
+export const SearchBox: React.FC<{ value: string; onChange: (v: string) => void; placeholder: string; label: string }> = ({
+  value,
+  onChange,
+  placeholder,
+  label,
+}) => (
+  <label className="relative mb-2 w-full sm:w-72">
+    <span className="sr-only">{label}</span>
+    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink/45" aria-hidden />
+    <input
+      type="search"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      className="w-full h-9 pl-9 pr-8 rounded-md border border-ink/15 bg-sheet text-sm text-ink placeholder:text-ink/45 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20"
+    />
+    {value && (
+      <button
+        type="button"
+        onClick={() => onChange('')}
+        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-ink/45 hover:text-ink"
+        aria-label="Xóa từ khóa"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    )}
+  </label>
+);
+
+/**
+ * The detail panel that slides in from the right over a list, so the admin keeps their place in it.
+ * Escape or a click on the shade closes it; focus moves in on open and back to the row on close.
+ */
+export const Drawer: React.FC<{
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  onClose: () => void;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+  labelledBy: string;
+  /** Controls beside the close button, such as previous and next. */
+  headerActions?: React.ReactNode;
+}> = ({ title, subtitle, onClose, footer, children, labelledBy, headerActions }) => {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // Once per opening: the parent passes a new onClose on every render.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      // A confirm dialog over the drawer takes Escape for itself.
+      if (event.key === 'Escape' && !document.getElementById('admin-confirm-title')) onCloseRef.current();
+    };
+    document.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+      opener?.focus?.();
+    };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-[55] font-vn" role="presentation">
+      <div className="absolute inset-0 bg-ink/40 animate-fade-in" onClick={onClose} aria-hidden />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        className="absolute right-0 inset-y-0 w-full max-w-[34rem] bg-ground shadow-2xl flex flex-col animate-drawer-in"
+      >
+        <header className="flex items-start gap-3 bg-sheet border-b border-ink/10 px-6 py-4">
+          <div className="flex-1 min-w-0">
+            <h2 id={labelledBy} className="text-lg font-semibold text-ink leading-snug">
+              {title}
+            </h2>
+            {subtitle && <div className="mt-0.5 text-sm text-ink/65">{subtitle}</div>}
+          </div>
+          {headerActions}
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="shrink-0 -mr-2 inline-flex items-center justify-center w-9 h-9 rounded-md text-ink/60 hover:text-ink hover:bg-ink/[0.06]"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </header>
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">{children}</div>
+        {footer && <footer className="flex flex-wrap items-center justify-end gap-2 bg-sheet border-t border-ink/10 px-6 py-3">{footer}</footer>}
+      </aside>
+    </div>
+  );
+};
+
+/** A titled block inside a drawer. */
+export const DrawerSection: React.FC<{ title: string; aside?: React.ReactNode; children: React.ReactNode }> = ({ title, aside, children }) => (
+  <section>
+    <div className="flex items-baseline justify-between gap-3 mb-2">
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      {aside && <span className="text-xs text-ink/60">{aside}</span>}
+    </div>
+    {children}
+  </section>
+);
+
+/** Figures in a drawer: a row of label over number, on one sheet. */
+export const FigureRow: React.FC<{ items: { label: string; value: React.ReactNode; tone?: 'loss' }[] }> = ({ items }) => (
+  <dl className="grid grid-cols-3 rounded-lg border border-ink/10 bg-sheet divide-x divide-ink/10">
+    {items.map((item) => (
+      <div key={item.label} className="px-4 py-3 min-w-0">
+        <dt className="text-xs text-ink/60 truncate">{item.label}</dt>
+        <dd className={`mt-1 font-score text-3xl font-semibold leading-none ${item.tone === 'loss' ? 'text-loss' : 'text-ink'}`}>
+          {item.value}
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
+
+/** The column a list is sorted by; null keeps the server's order (newest first). */
+export type SortState = { key: string; dir: 'asc' | 'desc' } | null;
+
+/** One click sorts high to low, the next low to high, the third goes back to the default order. */
+export const nextSort = (current: SortState, key: string): SortState =>
+  current?.key !== key ? { key, dir: 'desc' } : current.dir === 'desc' ? { key, dir: 'asc' } : null;
+
+/** A column header that sorts the list; the arrow shows the order in force. */
+export const SortHeader: React.FC<{
+  label: string;
+  sortKey: string;
+  sort: SortState;
+  onSort: (next: SortState) => void;
+  className?: string;
+}> = ({ label, sortKey, sort, onSort, className = '' }) => {
+  const active = sort?.key === sortKey;
+  const Icon = !active ? ChevronsUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <th className={`${thClass} ${className}`} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button
+        type="button"
+        onClick={() => onSort(nextSort(sort, sortKey))}
+        className={`-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pitch/40 ${
+          active ? 'text-ink' : ''
+        }`}
+      >
+        {label}
+        <Icon className={`w-3.5 h-3.5 ${active ? '' : 'opacity-50'}`} aria-hidden />
+      </button>
+    </th>
+  );
+};
+
+const HIDE_TEST_KEY = 'admin.hideTestAccounts';
+
+/** Whether lists leave out the e2e and test accounts; remembered across visits and shared by the lists. */
+export const useHideTest = () => {
+  const [hideTest, setHideTest] = useState(() => localStorage.getItem(HIDE_TEST_KEY) === '1');
+  const change = (next: boolean) => {
+    localStorage.setItem(HIDE_TEST_KEY, next ? '1' : '0');
+    setHideTest(next);
+  };
+  return [hideTest, change] as const;
+};
+
+/** A switch above a list to leave out the test accounts (emails starting "e2e" or with "test" before the @). */
+export const HideTestToggle: React.FC<{ value: boolean; onChange: (v: boolean) => void }> = ({ value, onChange }) => (
+  <label
+    className="inline-flex items-center gap-2 h-8 px-1 text-sm text-ink/75 cursor-pointer select-none"
+    title="Tài khoản có email bắt đầu bằng e2e hoặc có chữ test trước @"
+  >
+    <input type="checkbox" role="switch" checked={value} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+    <span
+      aria-hidden
+      className="relative w-8 h-[18px] rounded-full bg-ink/20 transition-colors peer-checked:bg-pitch peer-focus-visible:ring-2 peer-focus-visible:ring-pitch/40 after:absolute after:left-0.5 after:top-0.5 after:w-3.5 after:h-3.5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-3.5"
+    />
+    Ẩn tài khoản test
+  </label>
+);
+
+/** Downloads the list as it is filtered now, as a CSV file. */
+export const ExportButton: React.FC<{ onExport: () => Promise<void> }> = ({ onExport }) => {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      await onExport();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={run}
+      disabled={busy}
+      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-ink/15 bg-sheet text-sm font-medium text-ink hover:border-pitch hover:text-pitch-deep disabled:opacity-60"
+    >
+      {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : <Download className="w-3.5 h-3.5" aria-hidden />}
+      {busy ? 'Đang xuất…' : 'Xuất CSV'}
+    </button>
   );
 };

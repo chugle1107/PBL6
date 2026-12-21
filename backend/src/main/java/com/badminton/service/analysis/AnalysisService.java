@@ -1,5 +1,6 @@
 package com.badminton.service.analysis;
 
+import com.badminton.common.security.Permission;
 import com.badminton.service.match.MatchAccessService;
 import com.badminton.common.exception.ApiException;
 import com.badminton.common.exception.ErrorCodes;
@@ -107,7 +108,7 @@ public class AnalysisService {
     /** Retries a FAILED or UNSUPPORTED analysis on the AI worker (owner or admin). */
     public AnalysisDispatchResponse retryAnalysis(Long matchId, Long analysisId, String email) {
         AnalysisJobPublisher.AnalysisJob job = transactionTemplate.execute(status -> {
-            Match match = matchAccess.requireOwnerOrAdmin(matchId, email);
+            Match match = matchAccess.requireOwnerOr(matchId, email, Permission.ADMIN_AI_MANAGE);
             AiAnalysis old = analysisId != null ? findAnalysis(analysisId) : aiAnalysisRepository.findCurrentOrLatest(matchId)
                     .orElseThrow(() -> ApiException.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, "Không tìm thấy phiên phân tích để thử lại"));
             requireBelongsTo(old, matchId);
@@ -165,17 +166,29 @@ public class AnalysisService {
 
     @Transactional
     public AnalysisStatusResponse cancelAnalysis(Long matchId, Long analysisId, String email) {
-        Match match = matchAccess.requireOwnerOrAdmin(matchId, email);
+        Match match = matchAccess.requireOwnerOr(matchId, email, Permission.ADMIN_AI_MANAGE);
         AiAnalysis analysis = analysisId != null ? findAnalysis(analysisId) : aiAnalysisRepository.findCurrentOrLatest(matchId)
                 .orElseThrow(() -> ApiException.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, "Không tìm thấy phiên phân tích để hủy"));
         requireBelongsTo(analysis, matchId);
+        return cancel(match, analysis, "người dùng");
+    }
+
+    /** Admin AI monitor: cancels any QUEUED or PROCESSING analysis; the owner sees that an admin did it. */
+    @Transactional
+    public AnalysisStatusResponse cancelAnalysisForAdmin(Long analysisId) {
+        AiAnalysis analysis = findAnalysis(analysisId);
+        return cancel(analysis.getMatch(), analysis, "quản trị viên");
+    }
+
+    private AnalysisStatusResponse cancel(Match match, AiAnalysis analysis, String by) {
+        Long matchId = match.getId();
         if (!RUNNING.contains(upper(analysis.getStatus()))) {
             throw ApiException.badRequest("ERR_CANNOT_CANCEL",
                     "Chỉ có thể hủy phiên phân tích đang ở trạng thái QUEUED hoặc PROCESSING");
         }
 
         jobPublisher.cancel(analysis.getId());
-        String message = "Phiên phân tích đã bị hủy bởi người dùng.";
+        String message = "Phiên phân tích đã bị hủy bởi " + by + ".";
         analysis.setStatus("CANCELLED");
         analysis.setCompletedAt(OffsetDateTime.now());
         analysis.setErrorMessage(message);
@@ -189,7 +202,7 @@ public class AnalysisService {
                 .matchId(matchId)
                 .status("CANCELLED")
                 .progressPercent(0)
-                .currentStage("cancelled: Đã hủy phiên phân tích bởi người dùng")
+                .currentStage("cancelled: Đã hủy phiên phân tích bởi " + by)
                 .modelName(analysis.getModelName())
                 .modelVersion(analysis.getModelVersion())
                 .startedAt(analysis.getStartedAt())

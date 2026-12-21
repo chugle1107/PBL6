@@ -6,7 +6,8 @@ import com.badminton.common.exception.ErrorCodes;
 import com.badminton.entity.match.Match;
 import com.badminton.entity.user.User;
 import com.badminton.repository.match.MatchRepository;
-import com.badminton.repository.user.UserRepository;
+import com.badminton.common.security.Permission;
+import com.badminton.service.user.RoleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,7 +34,7 @@ class MatchAccessServiceTest {
     @Mock
     private MatchRepository matchRepository;
     @Mock
-    private UserRepository userRepository;
+    private RoleService roleService;
     @InjectMocks
     private MatchAccessService access;
 
@@ -50,22 +51,32 @@ class MatchAccessServiceTest {
 
         assertThat(access.requireOwnerOrAdmin(7L, "Owner@Badminton.vn")).isSameAs(match);
         assertThat(access.requireOwner(7L, OWNER)).isSameAs(match);
-        verify(userRepository, never()).findByEmail(OWNER);
+        verify(roleService, never()).userMay(OWNER, Permission.ADMIN_MATCH_VIEW);
     }
 
     @Test
     void adminMayReadButIsNotTheOwner() {
         when(matchRepository.findWithOwnerByIdAndDeletedAtIsNull(7L)).thenReturn(Optional.of(match));
-        when(userRepository.findByEmail(ADMIN)).thenReturn(Optional.of(User.builder().email(ADMIN).role("ROLE_ADMIN").build()));
+        when(roleService.userMay(ADMIN, Permission.ADMIN_MATCH_VIEW)).thenReturn(true);
 
         assertThat(access.requireOwnerOrAdmin(7L, ADMIN)).isSameAs(match);
         assertForbidden(() -> access.requireOwner(7L, ADMIN));
     }
 
     @Test
+    void seeingEveryMatchIsNotEditingOrDeletingThem() {
+        when(matchRepository.findWithOwnerByIdAndDeletedAtIsNull(7L)).thenReturn(Optional.of(match));
+        when(roleService.userMay(ADMIN, Permission.ADMIN_MATCH_EDIT)).thenReturn(false);
+        when(roleService.userMay(ADMIN, Permission.ADMIN_MATCH_DELETE)).thenReturn(true);
+
+        assertForbidden(() -> access.requireOwnerOr(7L, ADMIN, Permission.ADMIN_MATCH_EDIT));
+        assertThat(access.requireOwnerOr(7L, ADMIN, Permission.ADMIN_MATCH_DELETE)).isSameAs(match);
+        assertThat(access.requireOwnerOr(7L, OWNER, Permission.ADMIN_MATCH_EDIT)).isSameAs(match);
+    }
+
+    @Test
     void anotherUserIsForbidden() {
         when(matchRepository.findWithOwnerByIdAndDeletedAtIsNull(7L)).thenReturn(Optional.of(match));
-        when(userRepository.findByEmail(OTHER)).thenReturn(Optional.of(User.builder().email(OTHER).role("ROLE_USER").build()));
 
         assertForbidden(() -> access.requireOwnerOrAdmin(7L, OTHER));
         assertForbidden(() -> access.requireOwnerOrAdmin(7L, null));

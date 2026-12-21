@@ -62,8 +62,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/videos/*/stream").permitAll()
                 // AI Coach RAG (mở cho cả khách vãng lai và người dùng đã đăng nhập)
                 .requestMatchers("/api/coach/**").permitAll()
-                // Admin endpoints bắt buộc quyền ADMIN
-                .requestMatchers("/api/admin/**", "/api/v1/admin/**").hasRole("ADMIN")
+                // Trang quản trị: phải có quyền vào trang; từng endpoint còn đòi quyền riêng (@PreAuthorize)
+                .requestMatchers("/api/admin/**", "/api/v1/admin/**").hasAuthority("ADMIN_ACCESS")
                 // Các endpoint còn lại yêu cầu đăng nhập
                 .anyRequest().authenticated()
             )

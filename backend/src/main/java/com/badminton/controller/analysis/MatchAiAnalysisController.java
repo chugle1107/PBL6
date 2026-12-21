@@ -1,5 +1,6 @@
 package com.badminton.controller.analysis;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.badminton.dto.analysis.AnalysisDispatchResponse;
 import com.badminton.dto.analysis.AnalysisStatusResponse;
 import com.badminton.service.analysis.AnalysisService;
@@ -22,6 +23,7 @@ public class MatchAiAnalysisController {
     /**
      * OpenAPI 3.0 /api/matches/{id}/ai-analyses/{analysisId}/retry: Thử lại phiên phân tích bị FAILED
      */
+    @PreAuthorize("hasAnyAuthority('ANALYSIS_RUN', 'ADMIN_AI_MANAGE')")
     @PostMapping("/retry")
     public ResponseEntity<AnalysisDispatchResponse> retryAiAnalysis(
             @PathVariable Long id,
@@ -35,6 +37,7 @@ public class MatchAiAnalysisController {
     /**
      * OpenAPI 3.0 /api/matches/{id}/ai-analyses/{analysisId}/cancel: Hủy phiên phân tích AI đang chạy
      */
+    @PreAuthorize("hasAnyAuthority('ANALYSIS_RUN', 'ADMIN_AI_MANAGE')")
     @PostMapping("/cancel")
     public ResponseEntity<AnalysisStatusResponse> cancelAiAnalysis(
             @PathVariable Long id,

@@ -112,3 +112,6 @@ SuaBaoCao/
 
 # Production settings on the server (passwords)
 .env.prod
+
+# Supabase storage settings kept after moving to AWS S3
+*.supabase.bak

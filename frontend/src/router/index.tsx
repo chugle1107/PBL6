@@ -44,7 +44,7 @@ export const AppRouter: React.FC = () => {
       <Route
         path="/admin"
         element={
-          <RoleGuard allowedRoles={['ROLE_ADMIN']}>
+          <RoleGuard permission="ADMIN_ACCESS">
             <AdminLayout />
           </RoleGuard>
         }
@@ -54,6 +54,8 @@ export const AppRouter: React.FC = () => {
         <Route path="users" element={<AdminDashboardPage />} />
         <Route path="ai-monitor" element={<AdminDashboardPage />} />
         <Route path="content" element={<AdminDashboardPage />} />
+        <Route path="audit" element={<AdminDashboardPage />} />
+        <Route path="roles" element={<AdminDashboardPage />} />
       </Route>
 
       {/* GIAO DIỆN NGƯỜI DÙNG & KHÁCH (CLIENT PORTAL) */}

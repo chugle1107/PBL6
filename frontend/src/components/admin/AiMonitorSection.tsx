@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Cpu, ExternalLink, RotateCcw } from 'lucide-react';
-import { listAnalyses, retryAnalysisAsAdmin } from '../../api/admin';
+import { Cpu, ExternalLink, RotateCcw, Square } from 'lucide-react';
+import { cancelAnalysisAsAdmin, listAnalyses, retryAnalysisAsAdmin } from '../../api/admin';
 import { errorMessage } from '../../api/errors';
+import { can } from '../../auth/session';
 import type { AdminAnalysis } from '../../types/admin';
 import type { AdminOutletContext } from '../layout/AdminLayout';
 import { EmptyState } from '../ui/EmptyState';
 import { toast } from '../ui/toastBus';
 import {
   AiStatusBadge,
+  ConfirmDialog,
   FilterTabs,
   LoadError,
-  LoadMore,
+  AdminPager,
   SectionHeader,
   Sheet,
   SkeletonRows,
@@ -22,16 +24,18 @@ import {
   thClass,
   theadClass,
 } from './adminUi';
-import { PAGE_SIZE, formatDateTime, loadErrorText, timeAgo } from './adminFormat';
+import { usePage } from '../ui/Pagination';
+import { PAGE_SIZE, formatDateTime, formatSpan, loadErrorText, secondsBetween, timeAgo } from './adminFormat';
 
 /** The list refreshes itself this often while the page is open. */
 const POLL_MS = 5000;
 
-const STATUSES = ['ALL', 'PROCESSING', 'QUEUED', 'FAILED', 'COMPLETED', 'CANCELLED'];
+const STATUSES = ['ALL', 'PROCESSING', 'QUEUED', 'FAILED', 'UNSUPPORTED', 'COMPLETED', 'CANCELLED'];
 const RETRYABLE = ['FAILED', 'UNSUPPORTED', 'CANCELLED'];
 
-/** /admin/ai-monitor: every AI analysis, refreshed while open, with retry for the ones that stopped. */
+/** /admin/ai-monitor: every AI analysis, refreshed while open, with retry for the ones that stopped and cancel for the running ones. */
 export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refreshMetrics }) => {
+  const mayManage = can('ADMIN_AI_MANAGE');
   const [params, setParams] = useSearchParams();
   const status = STATUSES.includes(params.get('status') ?? '') ? (params.get('status') as string) : 'ALL';
   const setStatus = (key: string) => setParams(key === 'ALL' ? {} : { status: key }, { replace: true });
@@ -40,13 +44,24 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [toCancel, setToCancel] = useState<AdminAnalysis | null>(null);
+  /** Error messages opened in full; the rest stay at two lines. */
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const toggle = (id: number) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
-  const fetchAnalyses = async (s: string, showSpinner = true, size = PAGE_SIZE) => {
+  const [pageIndex, setPageIndex] = usePage(status);
+
+  const fetchAnalyses = async (s: string, showSpinner = true, pg = pageIndex) => {
     try {
       if (showSpinner) setLoading(true);
-      const page = await listAnalyses(s, size);
+      const page = await listAnalyses(s, PAGE_SIZE, pg);
       setAnalyses(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
@@ -59,31 +74,22 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
 
   useEffect(() => {
     fetchAnalyses(status, true);
-  }, [status]);  
+  }, [status, pageIndex]);  
 
   // Refresh while open, skipping hidden tabs.
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!document.hidden) fetchAnalyses(status, false, Math.max(PAGE_SIZE, analyses.length));
+      if (!document.hidden) fetchAnalyses(status, false);
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [status, analyses.length]);  
-
-  const loadMore = async () => {
-    setLoadingMore(true);
-    try {
-      await fetchAnalyses(status, false, analyses.length + PAGE_SIZE);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  }, [status, pageIndex]);  
 
   const retry = async (a: AdminAnalysis) => {
     setBusyId(a.id);
     try {
       const res = await retryAnalysisAsAdmin(a.id);
       toast.success(`Đã chạy lại phân tích trận #${a.matchId} (phiên mới #${res.analysisId}).`);
-      await fetchAnalyses(status, false, Math.max(PAGE_SIZE, analyses.length));
+      await fetchAnalyses(status, false);
       refreshMetrics();
     } catch (err) {
       toast.error(errorMessage(err, 'Không chạy lại được phiên phân tích.'));
@@ -92,20 +98,39 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
     }
   };
 
+  const cancel = async (a: AdminAnalysis) => {
+    setBusyId(a.id);
+    try {
+      await cancelAnalysisAsAdmin(a.id);
+      toast.success(`Đã hủy phân tích trận #${a.matchId}. Chủ trận sẽ thấy quản trị viên đã hủy.`);
+      setToCancel(null);
+      await fetchAnalyses(status, false);
+      refreshMetrics();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Không hủy được phiên phân tích.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const b = metrics?.aiStatusBreakdown ?? {};
+  const unsupported = b.UNSUPPORTED ?? 0;
   const tabs = [
     { key: 'ALL', label: 'Tất cả', count: metrics?.totalAiAnalyses },
-    { key: 'PROCESSING', label: 'Đang chạy' },
-    { key: 'QUEUED', label: 'Chờ đến lượt' },
-    { key: 'FAILED', label: 'Lỗi', count: metrics?.aiStatusBreakdown?.FAILED },
+    { key: 'PROCESSING', label: 'Đang chạy', count: b.PROCESSING },
+    { key: 'QUEUED', label: 'Chờ đến lượt', count: b.QUEUED },
+    // FAILED in the numbers counts unsupported videos too; the tab lists real failures only.
+    { key: 'FAILED', label: 'Lỗi', count: b.FAILED !== undefined ? b.FAILED - unsupported : undefined },
+    { key: 'UNSUPPORTED', label: 'Video không hỗ trợ', count: b.UNSUPPORTED },
     { key: 'COMPLETED', label: 'Hoàn tất', count: metrics?.completedAiAnalyses },
-    { key: 'CANCELLED', label: 'Đã hủy', count: metrics?.aiStatusBreakdown?.CANCELLED },
+    { key: 'CANCELLED', label: 'Đã hủy', count: b.CANCELLED },
   ];
 
   return (
     <div className="space-y-5">
       <SectionHeader
         title="Phân tích AI"
-        description="Mọi lần AI phân tích video, cập nhật mỗi 5 giây. Phiên bị lỗi hoặc đã hủy có thể chạy lại cho người dùng."
+        description="Mọi lần AI phân tích video, cập nhật mỗi 5 giây. Phiên đang chạy hủy được; phiên lỗi hoặc đã hủy chạy lại được cho người dùng."
       />
 
       <FilterTabs tabs={tabs} value={status} onChange={setStatus} label="Lọc phiên phân tích theo trạng thái" />
@@ -130,7 +155,8 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
                   <th className={thClass}>Phiên</th>
                   <th className={thClass}>Trận</th>
                   <th className={thClass}>Tình trạng</th>
-                  <th className={thClass}>Thời gian</th>
+                  <th className={`${thClass} hidden xl:table-cell`}>Thời gian</th>
+                  <th className={thClass}>Chạy trong</th>
                   <th className={`${thClass} text-right`}>
                     <span className="sr-only">Thao tác</span>
                   </th>
@@ -141,6 +167,9 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
                   const running = a.status === 'PROCESSING' || a.status === 'QUEUED';
                   const canRetry = RETRYABLE.includes(a.status);
                   const model = [a.modelName, a.modelVersion].filter(Boolean).join(' ');
+                  // A running session counts up to now; a finished one from start to end.
+                  const took = secondsBetween(a.startedAt, a.completedAt ?? (running ? new Date().toISOString() : null));
+                  const open = expanded.has(a.id);
                   return (
                     <tr key={a.id} className={rowClass}>
                       <td className={`${tdClass} whitespace-nowrap`}>
@@ -167,16 +196,19 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
                         )}
                         {/* Only a stopped session has a reason worth showing; a completed one may keep an old note. */}
                         {canRetry && (a.errorCode || a.errorMessage) && (
-                          <p
-                            className={`mt-1.5 text-xs line-clamp-2 ${a.status === 'CANCELLED' ? 'text-ink/60' : 'text-loss'}`}
-                            title={a.errorMessage ?? undefined}
+                          <button
+                            type="button"
+                            onClick={() => toggle(a.id)}
+                            aria-expanded={open}
+                            className={`mt-1.5 text-left text-xs break-words hover:underline ${open ? 'block' : 'line-clamp-2'} ${a.status === 'CANCELLED' ? 'text-ink/60' : 'text-loss'}`}
+                            title={open ? 'Thu gọn' : 'Xem đầy đủ'}
                           >
                             {a.errorMessage || a.errorCode}
                             {a.errorCode && a.errorMessage && <span className="opacity-70"> ({a.errorCode})</span>}
-                          </p>
+                          </button>
                         )}
                       </td>
-                      <td className={`${tdClass} whitespace-nowrap text-ink/70`}>
+                      <td className={`${tdClass} hidden xl:table-cell whitespace-nowrap text-ink/70`}>
                         <p title={formatDateTime(a.createdAt)}>Bắt đầu {timeAgo(a.startedAt || a.createdAt)}</p>
                         {a.completedAt && (
                           <p className="text-xs text-ink/60" title={formatDateTime(a.completedAt)}>
@@ -184,9 +216,22 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
                           </p>
                         )}
                       </td>
+                      <td className={`${tdClass} whitespace-nowrap text-ink/70 tabular-nums`}>
+                        {took && took > 0 ? formatSpan(took) : <span className="text-ink/35">–</span>}
+                        {/* Below xl the time column is gone; when it started rides here. */}
+                        <p className="xl:hidden text-xs text-ink/55" title={formatDateTime(a.createdAt)}>
+                          {timeAgo(a.startedAt || a.createdAt)}
+                        </p>
+                      </td>
                       <td className={`${tdClass} text-right whitespace-nowrap`}>
                         <div className="inline-flex items-center gap-1.5">
-                          {canRetry && (
+                          {running && mayManage && (
+                            <TextAction busy={busyId === a.id} onClick={() => setToCancel(a)} className="hover:!border-loss hover:!text-loss">
+                              {busyId !== a.id && <Square className="w-3 h-3" aria-hidden />}
+                              Hủy
+                            </TextAction>
+                          )}
+                          {canRetry && mayManage && (
                             <TextAction primary={a.status !== 'CANCELLED'} busy={busyId === a.id} onClick={() => retry(a)}>
                               {busyId !== a.id && <RotateCcw className="w-3.5 h-3.5" aria-hidden />}
                               Chạy lại
@@ -212,8 +257,23 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
             </table>
           </div>
         )}
-        {!loading && total > analyses.length && <LoadMore shown={analyses.length} total={total} loading={loadingMore} onClick={loadMore} />}
+        {!loading && <AdminPager page={pageIndex} total={total} onChange={setPageIndex} />}
       </Sheet>
+
+      {toCancel && (
+        <ConfirmDialog
+          title="Hủy phiên phân tích này?"
+          confirmLabel="Hủy phân tích"
+          busyLabel="Đang hủy…"
+          danger
+          busy={busyId === toCancel.id}
+          onConfirm={() => cancel(toCancel)}
+          onCancel={() => setToCancel(null)}
+        >
+          Trận <strong className="text-ink">{toCancel.playerAName || 'Người chơi A'} gặp {toCancel.playerBName || 'Người chơi B'}</strong>{' '}
+          sẽ dừng phân tích và trở về trạng thái chưa phân tích. Chủ trận thấy quản trị viên đã hủy; bạn chạy lại được sau.
+        </ConfirmDialog>
+      )}
     </div>
   );
 };

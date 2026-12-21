@@ -1,5 +1,6 @@
 package com.badminton.controller.match;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.badminton.common.dto.MessageResponse;
 import com.badminton.dto.match.CreateMatchRequest;
 import com.badminton.dto.match.MatchResponse;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.*;
 public class MatchController {
 
     private final MatchService matchService;
+
+    @PreAuthorize("hasAuthority('MATCH_MANAGE')")
 
     @PostMapping
     public ResponseEntity<MatchResponse> createMatch(
@@ -49,6 +52,8 @@ public class MatchController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAnyAuthority('MATCH_MANAGE', 'ADMIN_MATCH_EDIT')")
+
     @PutMapping("/{id}")
     public ResponseEntity<MatchResponse> updateMatch(
             @AuthenticationPrincipal String email,
@@ -58,6 +63,8 @@ public class MatchController {
         MatchResponse response = matchService.updateMatch(id, request, email);
         return ResponseEntity.ok(response);
     }
+
+    @PreAuthorize("hasAnyAuthority('MATCH_MANAGE', 'ADMIN_MATCH_DELETE')")
 
     @DeleteMapping("/{id}")
     public ResponseEntity<MessageResponse> softDeleteMatch(

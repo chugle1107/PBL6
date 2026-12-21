@@ -1,5 +1,6 @@
 package com.badminton.controller.coach;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.badminton.dto.coach.CoachDtos.ChatRequest;
 import com.badminton.dto.coach.CoachDtos.History;
 import com.badminton.dto.coach.CoachDtos.MatchOptions;
@@ -25,6 +26,7 @@ public class CoachController {
     private final CoachChatService coachChatService;
 
     /** Streams the answer as server-sent events: {text, done}, the last one with session_id and video_citations. */
+    @PreAuthorize("isAnonymous() or hasAuthority('COACH_CHAT')")
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chatStream(@Valid @RequestBody ChatRequest request, Authentication auth) {
         return coachChatService.streamAnswer(request, coachChatService.caller(auth));
