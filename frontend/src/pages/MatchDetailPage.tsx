@@ -8,9 +8,11 @@ import { CameraCourt } from '../components/court/CameraCourt';
 import { StartScoreForm } from '../components/match/StartScoreForm';
 import { StepIndicator } from '../components/match/StepIndicator';
 import { EditMatchInfo } from '../components/match/EditMatchInfo';
+import { ConnectionError } from '../components/ui/ConnectionError';
 import { attachYoutubeVideo, getMatch, getMatchVideo, updateMatch, uploadMatchVideo } from '../api/matches';
 import { cancelAnalysis, dispatchAnalysis, getAnalysisStatus, retryAnalysis } from '../api/analysis';
-import { errorMessage, isNetworkError } from '../api/errors';
+import { errorMessage, isNetworkError, isServerDown } from '../api/errors';
+import { can, canAny } from '../auth/session';
 import type { Match, MatchVideo } from '../types/match';
 import type { AnalysisStatus } from '../types/replay';
 import { finishClockInput, formatClockInput, formatLongClock, parseClock, segmentLabel } from '../utils/clock';
@@ -48,6 +50,7 @@ export const MatchDetailPage: React.FC = () => {
   const [video, setVideo] = useState<MatchVideo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [serverDown, setServerDown] = useState(false);
 
   // Analysis State
   const [analysisStatus, setAnalysisStatus] = useState<AnalysisStatus | null>(null);
@@ -78,6 +81,8 @@ export const MatchDetailPage: React.FC = () => {
   // Local preview of the chosen file, before anything is uploaded
   const [dragOver, setDragOver] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  /** The coach picked the wrong video, or the analysis of this one failed: choose another. */
+  const [changingVideo, setChangingVideo] = useState(false);
   const [swappingSides, setSwappingSides] = useState(false);
   const [swapError, setSwapError] = useState<string | null>(null);
   useEffect(() => {
@@ -106,6 +111,7 @@ export const MatchDetailPage: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
+      setServerDown(false);
       const loaded = await getMatch(id!);
       setMatch(loaded);
 
@@ -121,6 +127,7 @@ export const MatchDetailPage: React.FC = () => {
         await fetchAnalysisStatus();
       }
     } catch (err) {
+      setServerDown(isServerDown(err));
       setError(errorMessage(err, 'Không thể tải thông tin trận đấu.'));
     } finally {
       setLoading(false);
@@ -255,6 +262,21 @@ export const MatchDetailPage: React.FC = () => {
     }
   };
 
+  /** The last run was about the previous video, so its result no longer applies. */
+  const videoReplaced = () => {
+    setAnalysisStatus(null);
+    setChangingVideo(false);
+  };
+
+  const keepCurrentVideo = () => {
+    setChangingVideo(false);
+    setSelectedFile(null);
+    setUploadStatus('idle');
+    setUploadError(null);
+    setYoutubeUrl('');
+    setYoutubeError(null);
+  };
+
   const handleUseYoutube = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!id) return;
@@ -277,6 +299,7 @@ export const MatchDetailPage: React.FC = () => {
     try {
       setVideo(await attachYoutubeVideo(id, youtubeUrl.trim(), { startSeconds, endSeconds }));
       if (match) setMatch({ ...match, status: 'READY' });
+      videoReplaced();
       setYoutubeUrl('');
       setSegmentStart('');
       setSegmentEnd('');
@@ -304,6 +327,7 @@ export const MatchDetailPage: React.FC = () => {
       if (match) {
         setMatch({ ...match, status: 'READY' });
       }
+      videoReplaced();
       setUploadStatus('idle');
       setSelectedFile(null);
     } catch (err) {
@@ -328,6 +352,8 @@ export const MatchDetailPage: React.FC = () => {
     );
   }
 
+  if (serverDown) return <ConnectionError onRetry={fetchMatchDetails} />;
+
   if (error || !match) {
     return (
       <div className="min-h-[calc(100vh-140px)] flex flex-col items-center justify-center px-4 text-center">
@@ -346,13 +372,21 @@ export const MatchDetailPage: React.FC = () => {
     );
   }
 
+  // The same permissions the server checks for each action.
+  const mayEdit = canAny('MATCH_MANAGE', 'ADMIN_MATCH_EDIT');
+  const mayUpload = canAny('VIDEO_UPLOAD', 'ADMIN_MATCH_EDIT');
+  const mayAnalyze = can('ANALYSIS_RUN');
+  const mayControlRun = canAny('ANALYSIS_RUN', 'ADMIN_AI_MANAGE');
   const analyzed = match.status === 'ANALYZED' || match.status === 'COMPLETED' || match.status === 'PUBLISHED';
   const analyzing = match.status === 'ANALYZING';
   const upperName = match.upperPlayer === 'PLAYER_B' ? match.playerBName : match.playerAName;
   const lowerName = match.upperPlayer === 'PLAYER_B' ? match.playerAName : match.playerBName;
   const players = `${match.playerAName} gặp ${match.playerBName}`;
   const subtitle = match.title && match.title !== players ? match.title : null;
-  const step = match.status === 'DRAFT' ? 2 : analyzed ? 4 : 3;
+  // Nothing to lose in a finished analysis without rallies: the video or its part was the wrong one.
+  const nothingFound = (match.status === 'ANALYZED' || match.status === 'COMPLETED') && match.totalRallies === 0;
+  const choosingVideo = match.status === 'DRAFT' || ((match.status === 'READY' || nothingFound) && changingVideo);
+  const step = choosingVideo ? 2 : analyzed ? 4 : 3;
   const progress = analysisStatus?.progressPercent ?? 0;
   const lastRunFailed = analysisStatus?.status === 'FAILED' || analysisStatus?.status === 'UNSUPPORTED';
 
@@ -372,13 +406,13 @@ export const MatchDetailPage: React.FC = () => {
             {subtitle && <> · {subtitle}</>}
           </p>
         </div>
-        {!analyzing && <EditMatchInfo match={match} onSaved={setMatch} />}
+        {!analyzing && mayEdit && <EditMatchInfo match={match} onSaved={setMatch} />}
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* What to do next: the only part of this page that changes */}
-        <section className={`${match.status === 'DRAFT' ? 'lg:col-span-8' : 'lg:col-span-7'} rounded-lg bg-sheet border border-ink/10 p-6 space-y-5`} aria-label="Bước tiếp theo">
-          {!analyzed && <StepIndicator current={step} />}
+        <section className={`${choosingVideo ? 'lg:col-span-8' : 'lg:col-span-7'} rounded-lg bg-sheet border border-ink/10 p-6 space-y-5`} aria-label="Bước tiếp theo">
+          {(!analyzed || choosingVideo) && <StepIndicator current={step} />}
 
           {cancelSuccessMsg && (
             <div className="px-3 py-2.5 rounded-md bg-pitch-soft text-sm text-pitch-deep flex items-center gap-2">
@@ -393,11 +427,14 @@ export const MatchDetailPage: React.FC = () => {
             </div>
           )}
 
-          {match.status === 'DRAFT' && (
+          {choosingVideo && !mayUpload && (
+            <p className="text-sm text-ink/70">Trận chưa có video. Vai trò của bạn không có quyền tải video lên.</p>
+          )}
+          {choosingVideo && mayUpload && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-semibold text-ink">Video trận đấu</h2>
+                  <h2 className="text-lg font-semibold text-ink">{changingVideo ? 'Đổi video khác' : 'Video trận đấu'}</h2>
                   <p className="text-sm text-ink/70 mt-1">
                     {videoSource === 'file'
                       ? 'MP4, tối đa 500 MB. Giữ trang này mở cho đến khi tải xong.'
@@ -559,7 +596,7 @@ export const MatchDetailPage: React.FC = () => {
               )}
 
               {/* Sides are wrong more often than anything else; settle them while the picture is on screen */}
-              {(previewUrl || (videoSource === 'youtube' && youtubeId)) && (
+              {mayEdit && (previewUrl || (videoSource === 'youtube' && youtubeId)) && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-ground px-4 py-3">
                   <p className="text-sm text-ink">
                     Người ở <strong>nửa sân trên</strong>, xa camera, là <strong className="text-pa">{upperName}</strong>?
@@ -639,10 +676,20 @@ export const MatchDetailPage: React.FC = () => {
                   </button>
                 )
               )}
+              {changingVideo && (
+                <button
+                  type="button"
+                  onClick={keepCurrentVideo}
+                  disabled={uploadBusy || youtubeSaving}
+                  className="text-sm text-ink/70 hover:text-ink transition-colors disabled:opacity-50"
+                >
+                  Giữ video hiện tại
+                </button>
+              )}
             </div>
           )}
 
-          {match.status === 'READY' && (
+          {match.status === 'READY' && !changingVideo && (
             <div className="space-y-4">
               <div>
                 <h2 className="text-lg font-semibold text-ink">Video đã sẵn sàng</h2>
@@ -657,7 +704,7 @@ export const MatchDetailPage: React.FC = () => {
                   </p>
                 )}
               </div>
-              {analysisStatus?.status === 'CANCELLED' && (
+              {analysisStatus?.status === 'CANCELLED' && mayAnalyze && (
                 <p className="text-sm text-ink/70">Lần phân tích trước đã dừng. Bấm bên dưới để phân tích lại.</p>
               )}
               {lastRunFailed && (
@@ -665,25 +712,38 @@ export const MatchDetailPage: React.FC = () => {
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
                     Lần phân tích trước không thành công.{' '}
-                    {analysisStatus?.errorMessage || 'Góc quay không chuẩn hoặc người chơi bị che khuất quá lâu.'}
+                    {analysisStatus?.errorMessage || 'Hãy thử lại, hoặc đổi video khác.'}
                   </span>
                 </div>
               )}
-              <button
-                type="button"
-                onClick={lastRunFailed ? handleRetryAnalysis : handleStartAnalysis}
-                disabled={dispatchingAnalysis || retryingAnalysis}
-                className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep disabled:opacity-50 text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
-              >
-                {dispatchingAnalysis || retryingAnalysis ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4" />
-                    <span>Phân tích trận đấu</span>
-                  </>
-                )}
-              </button>
+              {(lastRunFailed ? mayControlRun : mayAnalyze) && (
+                <button
+                  type="button"
+                  onClick={lastRunFailed ? handleRetryAnalysis : handleStartAnalysis}
+                  disabled={dispatchingAnalysis || retryingAnalysis}
+                  className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep disabled:opacity-50 text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
+                >
+                  {dispatchingAnalysis || retryingAnalysis ? (
+                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      <span>Phân tích trận đấu</span>
+                    </>
+                  )}
+                </button>
+              )}
+              {mayUpload && (
+                <button
+                  type="button"
+                  onClick={() => setChangingVideo(true)}
+                  disabled={dispatchingAnalysis || retryingAnalysis}
+                  className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink transition-colors disabled:opacity-50"
+                >
+                  <Film className="w-3.5 h-3.5" aria-hidden />
+                  <span>Đổi video khác</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -709,7 +769,7 @@ export const MatchDetailPage: React.FC = () => {
                   <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent)] animate-[shimmer_1.8s_infinite] bg-[length:40%_100%] bg-no-repeat" />
                 </div>
                 <ol className="flex flex-wrap gap-x-3 gap-y-1 text-xs" aria-label="Các bước phân tích">
-                  {ANALYSIS_PHASES.slice(0, 4).map((label, i) => {
+                  {ANALYSIS_PHASES.slice(0, 5).map((label, i) => {
                     const phase = analysisPhase(analysisStatus ?? undefined);
                     return (
                       <li key={label} className="flex items-center gap-1.5">
@@ -731,24 +791,42 @@ export const MatchDetailPage: React.FC = () => {
                 <Play className="w-4 h-4 fill-white" />
                 <span>Xem ngay</span>
               </Link>
-              <button
-                type="button"
-                onClick={handleCancelAnalysis}
-                disabled={cancellingAnalysis}
-                className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-loss transition-colors disabled:opacity-50"
-              >
-                <Ban className="w-3.5 h-3.5" />
-                <span>{cancellingAnalysis ? 'Đang dừng...' : 'Dừng phân tích'}</span>
-              </button>
+              {mayControlRun && (
+                <button
+                  type="button"
+                  onClick={handleCancelAnalysis}
+                  disabled={cancellingAnalysis}
+                  className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-loss transition-colors disabled:opacity-50"
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  <span>{cancellingAnalysis ? 'Đang dừng...' : 'Dừng phân tích'}</span>
+                </button>
+              )}
             </div>
           )}
 
-          {analyzed && (
+          {analyzed && !choosingVideo && (
             <div className="space-y-4">
               <div>
-                <h2 className="text-lg font-semibold text-ink">Đã phân tích xong</h2>
-                <p className="text-sm text-ink/70 mt-1">Xem lại trận, những điểm bị mất và các pha cầu đáng chú ý.</p>
+                <h2 className="text-lg font-semibold text-ink">{nothingFound ? 'Không tìm thấy pha cầu nào' : 'Đã phân tích xong'}</h2>
+                <p className="text-sm text-ink/70 mt-1">
+                  {nothingFound
+                    ? 'AI đã xem hết video nhưng không thấy pha cầu nào. Có thể đây là đoạn giới thiệu, hoặc video không quay trọn sân. Hãy đổi video hoặc chọn đoạn khác.'
+                    : 'Xem lại trận, những điểm bị mất và các pha cầu đáng chú ý.'}
+                </p>
               </div>
+              {nothingFound && mayUpload && (
+                <button
+                  type="button"
+                  onClick={() => setChangingVideo(true)}
+                  disabled={dispatchingAnalysis}
+                  className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep disabled:opacity-50 text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
+                >
+                  <Film className="w-4 h-4" aria-hidden />
+                  <span>Đổi video hoặc đoạn khác</span>
+                </button>
+              )}
+              {!nothingFound && (
               <Link
                 to={`/matches/${id}/replay`}
                 className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
@@ -756,21 +834,24 @@ export const MatchDetailPage: React.FC = () => {
                 <Play className="w-4 h-4 fill-white" />
                 <span>Xem lại trận đấu</span>
               </Link>
-              <button
-                type="button"
-                onClick={handleStartAnalysis}
-                disabled={dispatchingAnalysis}
-                className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink transition-colors disabled:opacity-50"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>{dispatchingAnalysis ? 'Đang gửi...' : 'Phân tích lại'}</span>
-              </button>
+              )}
+              {mayAnalyze && (
+                <button
+                  type="button"
+                  onClick={handleStartAnalysis}
+                  disabled={dispatchingAnalysis}
+                  className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{dispatchingAnalysis ? 'Đang gửi...' : 'Phân tích lại'}</span>
+                </button>
+              )}
             </div>
           )}
         </section>
 
         {/* Who plays on which side: while the video is still missing, as the camera will show it */}
-        {match.status === 'DRAFT' ? (
+        {choosingVideo ? (
           <aside className="lg:col-span-4 lg:sticky lg:top-16 space-y-4">
             <div className="rounded-lg bg-sheet border border-ink/10 p-5 space-y-3">
               <h2 className="text-lg font-semibold text-ink">Như trong video</h2>
@@ -811,7 +892,7 @@ export const MatchDetailPage: React.FC = () => {
             ))}
           </ul>
           {/* Scores are attributed to players when read, so fixing the sides needs no new analysis */}
-          {!analyzing && (
+          {!analyzing && mayEdit && (
             <div className="space-y-1.5">
               <button
                 type="button"
@@ -831,16 +912,18 @@ export const MatchDetailPage: React.FC = () => {
           {match.description && (
             <p className="text-sm text-ink/70 leading-relaxed border-t border-ink/10 pt-4">{match.description}</p>
           )}
-          <StartScoreForm
-            matchId={match.id}
-            playerAName={match.playerAName}
-            playerBName={match.playerBName}
-            startGame={match.startGame}
-            startScoreA={match.startScoreA}
-            startScoreB={match.startScoreB}
-            onSaved={setMatch}
-            segmentStartText={video?.segmentStartSeconds ? formatLongClock(Number(video.segmentStartSeconds)) : null}
-          />
+          {mayEdit && (
+            <StartScoreForm
+              matchId={match.id}
+              playerAName={match.playerAName}
+              playerBName={match.playerBName}
+              startGame={match.startGame}
+              startScoreA={match.startScoreA}
+              startScoreB={match.startScoreB}
+              onSaved={setMatch}
+              segmentStartText={video?.segmentStartSeconds ? formatLongClock(Number(video.segmentStartSeconds)) : null}
+            />
+          )}
           {video && match.status === 'READY' && (
             video.videoSourceType === 'YOUTUBE' && video.youtubeVideoId ? (
               <iframe

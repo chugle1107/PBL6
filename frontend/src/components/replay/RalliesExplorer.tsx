@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Play, PlayCircle, X } from 'lucide-react';
 import { strokeLabelLower } from '../../utils/strokeLabels';
 import { TacticRally, tacticLabel, tacticsOf } from '../../utils/tactics';
@@ -17,6 +18,10 @@ interface RalliesExplorerProps {
   /** Tactics per rally and player, to filter by tactic. */
   tacticRallies?: TacticRally[];
   onPlayPlaylist?: (title: string, clips: PlaylistClip[]) => void;
+  /** The AI is still working, so an empty list will fill up. */
+  analysing: boolean;
+  /** Where the owner picks another video when the finished analysis found nothing. */
+  changeVideoPath?: string;
 }
 
 type LengthFilter = 'ALL' | 'SHORT' | 'MEDIUM' | 'LONG';
@@ -28,6 +33,9 @@ const LENGTHS: Record<LengthFilter, { label: string; test: (n: number) => boolea
 };
 // A tactic row belongs to the rally that starts within this many seconds of it.
 const TACTIC_MATCH_SECONDS = 1.5;
+
+const hiddenNote = (count: number) =>
+  `${count} pha không tính vào trận nên không liệt kê: bị video cắt dở, đánh lại, khởi động hoặc sau trận.`;
 
 const selectClass =
   'h-8 w-full min-w-0 rounded-md border border-ink/15 bg-sheet px-2 text-xs font-medium text-ink disabled:opacity-50';
@@ -42,10 +50,13 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
   onPlayRally,
   tacticRallies,
   onPlayPlaylist,
+  analysing,
+  changeVideoPath,
 }) => {
   const activeRallyRef = useRef<HTMLButtonElement>(null);
-  // Only points are listed: warm-up, post-match play and lets are left out (they score nothing).
+  // Warm-up, post-match play, lets and rallies the video cuts short are left out (they score nothing).
   const rallies = useMemo(() => allRallies.filter(isShownRally), [allRallies]);
+  const hiddenCount = allRallies.length - rallies.length;
   const [winner, setWinner] = useState<'ALL' | 'UPPER' | 'LOWER'>('ALL');
   const [length, setLength] = useState<LengthFilter>('ALL');
   const [lastStroke, setLastStroke] = useState('ALL');
@@ -154,8 +165,19 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
   if (!rallies || rallies.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-ink/70 space-y-1">
-        <p className="text-sm font-medium">Chưa có pha cầu nào</p>
-        <p className="text-xs text-ink/65">Các pha cầu sẽ hiện ở đây khi AI phân tích tới.</p>
+        <p className="text-sm font-medium">{analysing || hiddenCount > 0 ? 'Chưa có pha cầu nào' : 'Không tìm thấy pha cầu nào'}</p>
+        <p className="text-xs text-ink/65">
+          {hiddenCount > 0
+            ? hiddenNote(hiddenCount)
+            : analysing
+              ? 'Các pha cầu sẽ hiện ở đây khi AI phân tích tới.'
+              : 'AI đã xem hết video nhưng không thấy pha cầu nào. Có thể đây là đoạn giới thiệu, hoặc video không quay trọn sân.'}
+        </p>
+        {!analysing && allRallies.length === 0 && changeVideoPath && (
+          <Link to={changeVideoPath} className="text-xs font-medium text-pitch-deep underline underline-offset-2">
+            Đổi video hoặc đoạn khác
+          </Link>
+        )}
       </div>
     );
   }
@@ -306,6 +328,7 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
       {shown.length === 0 && (
         <p className="text-xs text-ink/70 text-center py-8">Không có pha nào khớp bộ lọc.</p>
       )}
+      {hiddenCount > 0 && <p className="text-xs text-ink/60 px-1 py-3">{hiddenNote(hiddenCount)}</p>}
       </div>
     </div>
   );

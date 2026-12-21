@@ -29,5 +29,9 @@ export const fieldErrors = (err: unknown): Record<string, string> => {
 export const isNetworkError = (err: unknown) =>
   axios.isAxiosError(err) && (err.code === 'ERR_NETWORK' || !err.response);
 
+/** True when our server did not answer: unreachable, or the proxy in front of it says so without an ErrorResponse. */
+export const isServerDown = (err: unknown) =>
+  isNetworkError(err) || ((errorStatus(err) ?? 0) >= 500 && !(axios.isAxiosError<ErrorResponse>(err) && err.response?.data?.code));
+
 /** The HTTP status of a failed request, if it got an answer. */
 export const errorStatus = (err: unknown) => (axios.isAxiosError(err) ? err.response?.status : undefined);

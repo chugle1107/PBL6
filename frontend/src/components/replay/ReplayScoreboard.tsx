@@ -14,6 +14,8 @@ interface ReplayScoreboardProps {
   inMatchRallies: RallyData[];
   /** True when the AI read the broadcast scoreboard (OCR) for at least one rally. */
   scoreFromScoreboard: boolean;
+  /** True when the score may be credited to the players the other way round; tells the owner how to fix it. */
+  scoreUncertain: boolean;
   currentTime: number;
   isPublic: boolean;
   playerAColor: string;
@@ -31,6 +33,7 @@ export const ReplayScoreboard: React.FC<ReplayScoreboardProps> = ({
   match,
   inMatchRallies,
   scoreFromScoreboard,
+  scoreUncertain,
   currentTime,
   isPublic,
   playerAColor,
@@ -138,6 +141,16 @@ export const ReplayScoreboard: React.FC<ReplayScoreboardProps> = ({
           </button>
         )}
       </div>
+      {scoreUncertain && (
+        <p className="text-sm text-ink/80 rounded-md bg-pb/10 px-3 py-2" role="note">
+          Tỉ số có thể bị ngược: tên trên bảng điểm của video không khớp với tên bạn nhập, và đoạn này có quá ít pha cầu để suy ra.
+          Nếu sai, hãy{' '}
+          <Link to={`/matches/${match.id}`} className="font-medium text-pitch-deep underline underline-offset-2">
+            sửa tên giống bảng điểm
+          </Link>{' '}
+          rồi phân tích lại.
+        </p>
+      )}
     </header>
   );
 };
