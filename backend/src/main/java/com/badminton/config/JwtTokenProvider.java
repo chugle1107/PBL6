@@ -23,7 +23,7 @@ public class JwtTokenProvider {
     private static final long REFRESH_TOKEN_EXPIRATION_MS = 7L * 24 * 60 * 60 * 1000;
 
     public JwtTokenProvider(
-            @Value("${jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}") String secret,
+            @Value("${jwt.secret}") String secret,
             @Value("${jwt.expiration-ms:604800000}") long accessTokenExpirationMs // 7 ngày (604,800,000ms)
     ) {
         byte[] keyBytes = Decoders.BASE64.decode(secret);
