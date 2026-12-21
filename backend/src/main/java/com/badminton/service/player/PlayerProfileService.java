@@ -16,6 +16,7 @@ import com.badminton.repository.player.PlayerStatsRepository;
 import com.badminton.repository.player.PlayerStatsRepository.MatchRow;
 import com.badminton.repository.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +49,7 @@ public class PlayerProfileService {
         return playerStatsRepository.findPlayers(viewerId(viewerEmail), keyword, DIRECTORY_LIMIT);
     }
 
+    @Cacheable(cacheNames = "playerProfile", key = "{#viewerEmail, #name == null ? '' : #name.trim().toLowerCase()}")
     @Transactional(readOnly = true)
     public PlayerProfileResponse getProfile(String viewerEmail, String name) {
         String key = name == null ? "" : name.trim().toLowerCase();
@@ -55,8 +57,8 @@ public class PlayerProfileService {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorType.VALIDATION, "ERR_INVALID_PLAYER_NAME",
                     "Tên vận động viên không hợp lệ");
         }
-        long viewerId = viewerId(viewerEmail);
-        List<MatchRow> rows = playerStatsRepository.findMatches(viewerId, key);
+        PlayerStatsRepository.Play play = playerStatsRepository.loadPlay(viewerId(viewerEmail), key);
+        List<MatchRow> rows = playerStatsRepository.findMatches(play);
         if (rows.isEmpty()) {
             throw new ApiException(HttpStatus.NOT_FOUND, ErrorType.SYSTEM, "ERR_PLAYER_NOT_FOUND",
                     "Không tìm thấy vận động viên trong các trận bạn được xem");
@@ -64,7 +66,7 @@ public class PlayerProfileService {
 
         List<MatchRow> analyzed = rows.stream().filter(r -> r.analysisId() != null).toList();
         boolean hasAnalysis = !analyzed.isEmpty();
-        Map<String, List<ZoneCell>> zones = hasAnalysis ? playerStatsRepository.findZones(viewerId, key) : Map.of();
+        Map<String, List<ZoneCell>> zones = hasAnalysis ? playerStatsRepository.findZones(play) : Map.of();
 
         return new PlayerProfileResponse(
                 rows.get(0).playerName(),
@@ -79,10 +81,10 @@ public class PlayerProfileService {
                         average(analyzed.stream().map(MatchRow::avgDistance).toList())),
                 averageRadar(analyzed),
                 playstyles(analyzed, averageRadar(analyzed).playstyle()),
-                hasAnalysis ? playerStatsRepository.findStrokes(viewerId, key) : List.of(),
-                hasAnalysis ? playerStatsRepository.findHandSides(viewerId, key) : Map.of(),
-                hasAnalysis ? playerStatsRepository.findRallyLengths(viewerId, key) : List.of(),
-                hasAnalysis ? playerStatsRepository.findConcededBy(viewerId, key) : List.of(),
+                hasAnalysis ? playerStatsRepository.findStrokes(play) : List.of(),
+                hasAnalysis ? playerStatsRepository.findHandSides(play) : Map.of(),
+                hasAnalysis ? playerStatsRepository.findRallyLengths(play) : List.of(),
+                hasAnalysis ? playerStatsRepository.findConcededBy(play) : List.of(),
                 new PlayerProfileResponse.Zones(
                         zones.getOrDefault("POSITION", List.of()),
                         zones.getOrDefault("LANDING", List.of()),

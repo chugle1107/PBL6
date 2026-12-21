@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { can, isSignedIn } from '../../auth/session';
 import { ArrowRight, Minus, PlayCircle, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
@@ -146,9 +147,11 @@ export const PlayerProgressPanel: React.FC<{ name: string; onShowWeaknesses: () 
             : `${data.player} chưa có trận nào đủ dữ liệu.`}
           {data.skippedMatches > 0 && ` ${data.skippedMatches} trận bị bỏ qua vì có dưới 15 pha cầu xác định được người thắng.`}
         </p>
-        <Link to="/matches/create" className="inline-flex items-center h-9 px-4 mt-4 rounded-lg bg-pitch text-white text-sm font-semibold hover:bg-pitch-deep">
-          Phân tích thêm trận
-        </Link>
+        {(!isSignedIn() || can('MATCH_MANAGE')) && (
+          <Link to="/matches/create" className="inline-flex items-center h-9 px-4 mt-4 rounded-lg bg-pitch text-white text-sm font-semibold hover:bg-pitch-deep">
+            Phân tích thêm trận
+          </Link>
+        )}
       </section>
     );
   }

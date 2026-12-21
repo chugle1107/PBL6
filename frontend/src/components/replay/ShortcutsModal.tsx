@@ -5,7 +5,7 @@ import { Keyboard, X } from 'lucide-react';
 export const ShortcutsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
     <div 
       onClick={() => onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/[0.04] animate-fade-in"
+      className="!m-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/[0.04] animate-fade-in"
     >
       <div 
         onClick={(e) => e.stopPropagation()}

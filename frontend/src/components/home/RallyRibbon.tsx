@@ -4,6 +4,7 @@ import { getReplayRallies } from '../../api/analysis';
 import { getPublicMatch } from '../../api/matches';
 import type { Match } from '../../types/match';
 import type { RallyData } from '../../types/replay';
+import { isShownRally } from '../../utils/rallies';
 import { eventLabel, matchEvent } from '../../utils/matchLabels';
 
 /** Bars reach full height at this many strokes; the longest rallies of a final run past 60. */
@@ -20,6 +21,8 @@ export const RallyRibbon: React.FC<{ matchId: number }> = ({ matchId }) => {
   const navigate = useNavigate();
   const [match, setMatch] = useState<Match | null>(null);
   const [rallies, setRallies] = useState<RallyData[]>([]);
+  /** Rallies of the match, as counted everywhere else; the bars only show those with a known winner. */
+  const [total, setTotal] = useState(0);
   const [hovered, setHovered] = useState<RallyData | null>(null);
 
   useEffect(() => {
@@ -28,6 +31,7 @@ export const RallyRibbon: React.FC<{ matchId: number }> = ({ matchId }) => {
       .then(([m, r]) => {
         if (cancelled) return;
         setMatch(m);
+        setTotal(r.filter(isShownRally).length);
         setRallies(r.filter((x) => !x.afterMatch && !x.beforeMatch && (x.winnerPlayer === 'PLAYER_A' || x.winnerPlayer === 'PLAYER_B')));
       })
       .catch(() => undefined);
@@ -73,14 +77,14 @@ export const RallyRibbon: React.FC<{ matchId: number }> = ({ matchId }) => {
           </h2>
         </div>
         <p className="text-sm text-slate-500 max-w-xs">
-          {rallies.length} pha cầu AI đã tách từ video. Bấm vào một vạch để mở xem lại đúng pha đó.
+          {total} pha cầu AI đã tách từ video{total > rallies.length && `, ${rallies.length} pha rõ người ghi điểm được vẽ ở đây`}. Bấm vào một vạch để mở xem lại đúng pha đó.
         </p>
       </div>
 
       {/* Above the line: rallies won by player A; below: by player B. */}
       <div className="relative mt-6 h-44 sm:h-52 bg-slate-50/80 rounded-xl p-3 border border-slate-100" role="group" aria-label="Diễn biến từng pha cầu">
         <div className="absolute inset-x-3 top-1/2 h-px bg-slate-200" aria-hidden />
-        <div className="relative flex h-full gap-[3px]">
+        <div className="relative flex h-full gap-px sm:gap-[3px]">
           {rallies.map((r, i) => {
             const aWon = r.winnerPlayer === 'PLAYER_A';
             const height = Math.max(8, Math.min(100, (r.totalStrokes / FULL_STROKES) * 100));
@@ -96,7 +100,7 @@ export const RallyRibbon: React.FC<{ matchId: number }> = ({ matchId }) => {
                   onMouseLeave={() => setHovered(null)}
                   onBlur={() => setHovered(null)}
                   onClick={() => navigate(`/public-matches/${match.id}/replay?t=${Math.max(0, Math.floor(r.startTime - 1))}`)}
-                  className="group relative flex-1 min-w-[4px] h-full focus-visible:outline-none"
+                  className="group relative flex-1 min-w-0 sm:min-w-[4px] h-full focus-visible:outline-none"
                 >
                   <span
                     className={`absolute inset-x-0 rounded-[2px] ${aWon ? colorA : colorB} ${

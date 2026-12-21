@@ -24,7 +24,7 @@ public class JwtTokenProvider {
 
     public JwtTokenProvider(
             @Value("${jwt.secret}") String secret,
-            @Value("${jwt.expiration-ms:604800000}") long accessTokenExpirationMs // 7 ngày (604,800,000ms)
+            @Value("${jwt.expiration-ms:1800000}") long accessTokenExpirationMs // 30 phút
     ) {
         byte[] keyBytes = Decoders.BASE64.decode(secret);
         this.secretKey = Keys.hmacShaKeyFor(keyBytes);

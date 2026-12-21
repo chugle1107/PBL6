@@ -47,6 +47,10 @@ public class AnalysisProgress {
                     ? analyzedRanges.stream().mapToDouble(r -> Math.max(0, r.get(1) - r.get(0))).sum()
                     : analysis.getAnalyzedUntilSeconds().doubleValue();
             double share = Math.min(1, covered / duration);
+            if (share >= 0.995) {
+                // The whole video is read; tactics, scoreboard and statistics still take a while.
+                return new Progress(99, "finalizing: Đang tổng hợp kết quả");
+            }
             return new Progress((int) Math.min(99, SETUP_PERCENT + Math.floor(share * (99 - SETUP_PERCENT))),
                     "streaming: Đang phân tích, kết quả hiện dần trên Replay");
         }

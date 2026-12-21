@@ -63,7 +63,8 @@ public class PlayerStatsRepository {
      */
     private static final String RALLY_SIDES = """
             , rs AS (
-              SELECT * FROM unnest(
+              -- until: the next rally's start, so each stroke joins the one rally in play at that moment.
+              SELECT t.*, lead(start_time) OVER (PARTITION BY analysis_id ORDER BY start_time) AS until FROM unnest(
                 string_to_array(:rsAnalysis, ',')::bigint[], string_to_array(:rsNumber, ',')::int[],
                 string_to_array(:rsStart, ',')::numeric[], string_to_array(:rsSwitched, ',')::boolean[],
                 string_to_array(:rsCounts, ',')::boolean[], string_to_array(:rsScored, ',')::boolean[]
@@ -80,7 +81,8 @@ public class PlayerStatsRepository {
      * rally started by then); strokes in play outside the match are left out.
      */
     private static final String PLAYER_PLAY = RALLY_SIDES + """
-            , pr AS (
+            -- Materialized: inlined, findStrokes worked the player's rallies out again for every stroke (5.5 s).
+            , pr AS MATERIALIZED (
               SELECT pm.match_id, pm.match_date, pm.match_status, pm.opponent, r.analysis_id, r.rally_number,
                      r.start_time, r.total_strokes,
                      -- A rally whose winner the score did not show is no point (HighlightSelector.trackGames).
@@ -95,11 +97,8 @@ public class PlayerStatsRepository {
                      CASE WHEN coalesce(sw.switched, false) THEN %1$s ELSE pm.side END AS ps
               FROM pm
               JOIN ai_events e ON e.analysis_id = pm.analysis_id
-              LEFT JOIN LATERAL (
-                SELECT rs.switched, rs.counts FROM rs
-                WHERE rs.analysis_id = e.analysis_id AND rs.start_time <= e.time_seconds + 0.05
-                ORDER BY rs.start_time DESC LIMIT 1
-              ) sw ON true
+              LEFT JOIN rs sw ON sw.analysis_id = e.analysis_id AND sw.start_time <= e.time_seconds + 0.05
+                AND (sw.until IS NULL OR sw.until > e.time_seconds + 0.05)
               WHERE coalesce(sw.counts, true)
             )
             """.formatted(FLIPPED);
@@ -109,6 +108,14 @@ public class PlayerStatsRepository {
     public record MatchRow(Long matchId, String title, LocalDate matchDate, String status, boolean owned,
                            Long analysisId, String side, String playerName, String opponent, int shots, int won, int lost,
                            Double avgDistance, String playstyle, Radar radar) {
+    }
+
+    /** One player's parameters for the PLAYER_PLAY queries, loaded once and shared by the queries of a page. */
+    public record Play(MapSqlParameterSource params) {
+    }
+
+    public Play loadPlay(long viewerId, String key) {
+        return new Play(playParams(viewerId, key));
     }
 
     public List<PlayerSummaryResponse> findPlayers(long viewerId, String search, int limit) {
@@ -181,6 +188,10 @@ public class PlayerStatsRepository {
     }
 
     public List<MatchRow> findMatches(long viewerId, String key) {
+        return findMatches(loadPlay(viewerId, key));
+    }
+
+    public List<MatchRow> findMatches(Play play) {
         String sql = PLAYER_MATCHES + PLAYER_PLAY + """
                 SELECT pm.*,
                   (SELECT count(*) FROM pe WHERE pe.match_id = pm.match_id AND pe.player_side = pe.ps) AS shots,
@@ -197,7 +208,7 @@ public class PlayerStatsRepository {
                 LEFT JOIN player_analysis_profiles p ON p.analysis_id = pm.analysis_id AND p.player_side = pm.side
                 ORDER BY pm.match_date DESC, pm.match_id DESC
                 """.formatted(SCORED);
-        return jdbc.query(sql, playParams(viewerId, key), (rs, i) -> new MatchRow(
+        return jdbc.query(sql, play.params(), (rs, i) -> new MatchRow(
                 rs.getLong("match_id"),
                 rs.getString("title"),
                 localDate(rs, "match_date"),
@@ -217,7 +228,7 @@ public class PlayerStatsRepository {
     }
 
     /** Every stroke class the player used, with how often it ended a rally they won or lost. */
-    public List<StrokeStat> findStrokes(long viewerId, String key) {
+    public List<StrokeStat> findStrokes(Play play) {
         String sql = PLAYER_MATCHES + PLAYER_PLAY + """
                 SELECT e.stroke, count(*) AS total,
                   count(*) FILTER (WHERE r.winner_side = r.ps) AS winners,
@@ -228,24 +239,24 @@ public class PlayerStatsRepository {
                 GROUP BY e.stroke
                 ORDER BY total DESC
                 """.formatted(SCORED);
-        return jdbc.query(sql, playParams(viewerId, key), (rs, i) -> new StrokeStat(
+        return jdbc.query(sql, play.params(), (rs, i) -> new StrokeStat(
                 rs.getString("stroke"), rs.getInt("total"), rs.getInt("winners"), rs.getInt("errors")));
     }
 
-    public Map<String, Integer> findHandSides(long viewerId, String key) {
+    public Map<String, Integer> findHandSides(Play play) {
         String sql = PLAYER_MATCHES + PLAYER_PLAY + """
                 SELECT e.stroke_side, count(*) AS total
                 FROM pe e WHERE e.player_side = e.ps
                 GROUP BY e.stroke_side
                 """;
         Map<String, Integer> sides = new TreeMap<>();
-        jdbc.query(sql, playParams(viewerId, key), rs -> {
+        jdbc.query(sql, play.params(), rs -> {
             sides.put(rs.getString("stroke_side"), rs.getInt("total"));
         });
         return sides;
     }
 
-    public List<RallyLengthStat> findRallyLengths(long viewerId, String key) {
+    public List<RallyLengthStat> findRallyLengths(Play play) {
         String sql = PLAYER_MATCHES + PLAYER_PLAY + """
                 SELECT CASE WHEN r.total_strokes <= 4 THEN 'SHORT'
                             WHEN r.total_strokes <= 9 THEN 'MEDIUM' ELSE 'LONG' END AS bucket,
@@ -254,12 +265,12 @@ public class PlayerStatsRepository {
                 FROM pr r WHERE %s
                 GROUP BY 1
                 """.formatted(SCORED);
-        return jdbc.query(sql, playParams(viewerId, key), (rs, i) -> new RallyLengthStat(
+        return jdbc.query(sql, play.params(), (rs, i) -> new RallyLengthStat(
                 rs.getString("bucket"), rs.getInt("won"), rs.getInt("lost")));
     }
 
     /** The opponent's stroke that ended rallies the player lost. */
-    public List<LabelCount> findConcededBy(long viewerId, String key) {
+    public List<LabelCount> findConcededBy(Play play) {
         String sql = PLAYER_MATCHES + PLAYER_PLAY + """
                 SELECT e.stroke, count(*) AS total
                 FROM pr r
@@ -268,7 +279,7 @@ public class PlayerStatsRepository {
                 GROUP BY e.stroke
                 ORDER BY total DESC
                 """.formatted(SCORED);
-        return jdbc.query(sql, playParams(viewerId, key), (rs, i) -> new LabelCount(
+        return jdbc.query(sql, play.params(), (rs, i) -> new LabelCount(
                 rs.getString("stroke"), rs.getInt("total")));
     }
 
@@ -276,7 +287,7 @@ public class PlayerStatsRepository {
      * Court cells (12 along x 6 across) for one layer. Points are mirrored for matches the player
      * played on the upper side, so the player is always on the near half (along 6..11).
      */
-    public Map<String, List<ZoneCell>> findZones(long viewerId, String key) {
+    public Map<String, List<ZoneCell>> findZones(Play play) {
         String sql = PLAYER_MATCHES + PLAYER_PLAY + """
                 , pts AS (
                   SELECT 'POSITION' AS layer, e.ps AS side, e.player_position_court AS pt
@@ -305,7 +316,7 @@ public class PlayerStatsRepository {
                 GROUP BY 1, 2, 3
                 """.formatted(SCORED);
         Map<String, List<ZoneCell>> layers = new TreeMap<>();
-        jdbc.query(sql, playParams(viewerId, key), rs -> {
+        jdbc.query(sql, play.params(), rs -> {
             layers.computeIfAbsent(rs.getString("layer"), k -> new ArrayList<>())
                     .add(new ZoneCell(rs.getInt("along"), rs.getInt("across"), rs.getInt("total")));
         });

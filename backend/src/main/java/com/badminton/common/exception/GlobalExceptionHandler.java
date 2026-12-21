@@ -3,6 +3,7 @@ package com.badminton.common.exception;
 import com.badminton.common.dto.ErrorDetail;
 import com.badminton.common.dto.ErrorResponse;
 import com.badminton.common.dto.ErrorType;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -23,6 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -123,12 +125,14 @@ public class GlobalExceptionHandler {
                 .build(), status);
     }
 
+    /** The cause goes to the log only: a database error quotes the SQL and the row, password hash included. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneralException(Exception ex) {
+        log.error("Lỗi hệ thống chưa được xử lý", ex);
         ErrorResponse errorResponse = ErrorResponse.builder()
                 .errorType(ErrorType.SYSTEM)
                 .code("ERR_INTERNAL_SERVER")
-                .message("Lỗi hệ thống nội bộ: " + ex.getMessage())
+                .message("Hệ thống gặp lỗi. Vui lòng thử lại sau.")
                 .timestamp(Instant.now())
                 .build();
         return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);

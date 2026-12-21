@@ -81,8 +81,9 @@ public class AnalysisService {
         return statusOf(matchId);
     }
 
+    /** Changing the video leaves no current analysis (VideoService), so a failure of the old video is not shown. */
     private AnalysisStatusResponse statusOf(Long matchId) {
-        return aiAnalysisRepository.findCurrentOrLatest(matchId)
+        return aiAnalysisRepository.findByMatchIdAndIsCurrentTrue(matchId)
                 .map(analysis -> mapper.toStatusResponse(analysis, matchId))
                 .orElseGet(() -> AnalysisStatusResponse.builder()
                         .matchId(matchId)

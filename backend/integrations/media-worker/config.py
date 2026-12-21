@@ -35,6 +35,7 @@ class Settings:
     s3_secret_key: str
     s3_bucket: str
     s3_region: str
+    ytdlp_cookies_file: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -56,6 +57,7 @@ class Settings:
             s3_secret_key=_env("S3_SECRET_KEY", _env("MINIO_ROOT_PASSWORD", "minioadmin")),
             s3_bucket=_env("S3_BUCKET", _env("S3_BUCKET_VIDEOS", "badminton-videos")),
             s3_region=_env("S3_REGION", "ap-southeast-1"),
+            ytdlp_cookies_file=_env("YTDLP_COOKIES_FILE"),
         )
 
 

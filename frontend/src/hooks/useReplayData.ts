@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getAnalysisStatus, getReplayEvents, getReplayRallies, getReplayStatistics } from '../api/analysis';
 import { getMatch, getMatchVideo, getPublicMatch, getPublicMatchVideo } from '../api/matches';
-import { errorMessage } from '../api/errors';
+import { errorMessage, isServerDown } from '../api/errors';
 import type { MatchStatisticsData } from '../components/replay/StatisticsDashboard';
 import type { Match, MatchVideo } from '../types/match';
 import { AiEventData, AnalysisStatus, LIVE_ANALYSIS_STATES, RallyData } from '../types/replay';
@@ -25,6 +25,8 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
   const [analysisLive, setAnalysisLive] = useState<AnalysisStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [serverDown, setServerDown] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const isAnalysisLive = !isPublic && LIVE_ANALYSIS_STATES.includes(analysisLive?.status ?? '');
 
@@ -34,23 +36,28 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
       try {
         setLoading(true);
         setError(null);
-        setMatch(await (isPublic ? getPublicMatch(id) : getMatch(id)));
-        setVideo(await (isPublic ? getPublicMatchVideo(id) : getMatchVideo(id)));
+        setServerDown(false);
+        // All at once: one after the other they add up to several seconds.
+        const eventsRequest = getReplayEvents(id, isPublic);
+        const ralliesRequest = getReplayRallies(id, isPublic);
+        const statisticsRequest = getReplayStatistics(id, isPublic);
+        // Awaited below; if the match itself fails first, their errors must not go unhandled.
+        [eventsRequest, ralliesRequest, statisticsRequest].forEach(request => request.catch(() => undefined));
 
-        // A running analysis still opens the Replay; results appear as they come.
-        let streaming = false;
-        if (!isPublic) {
-          try {
-            const status = await getAnalysisStatus(id);
-            setAnalysisLive(status);
-            streaming = LIVE_ANALYSIS_STATES.includes(status?.status);
-          } catch {
-            setAnalysisLive(null);
-          }
-        }
+        const [loadedMatch, loadedVideo, status] = await Promise.all([
+          isPublic ? getPublicMatch(id) : getMatch(id),
+          isPublic ? getPublicMatchVideo(id) : getMatchVideo(id),
+          isPublic ? null : getAnalysisStatus(id).catch(() => null),
+        ]);
+        setMatch(loadedMatch);
+        setVideo(loadedVideo);
+        setAnalysisLive(status);
+        // A running analysis still opens the Replay, without waiting for the results: they appear as they come.
+        const streaming = LIVE_ANALYSIS_STATES.includes(status?.status ?? '');
+        if (streaming) setLoading(false);
 
         try {
-          const loadedEvents = await getReplayEvents(id, isPublic);
+          const loadedEvents = await eventsRequest;
           setEvents(loadedEvents);
           if (loadedEvents.length > 0) setSelectedEvent(loadedEvents[0]);
         } catch (eventsErr) {
@@ -59,7 +66,7 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
         }
 
         try {
-          const loadedRallies = await getReplayRallies(id, isPublic);
+          const loadedRallies = await ralliesRequest;
           setRallies(loadedRallies);
           if (loadedRallies.length > 0) setSelectedRally(loadedRallies[0]);
         } catch (ralliesErr) {
@@ -67,19 +74,20 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
         }
 
         try {
-          setStatistics(await getReplayStatistics(id, isPublic));
+          setStatistics(await statisticsRequest);
         } catch (statsErr) {
           console.warn('Chưa có dữ liệu Thống kê:', statsErr);
         }
       } catch (err) {
         console.error('Lỗi khi tải dữ liệu Replay:', err);
+        setServerDown(isServerDown(err));
         setError(errorMessage(err, 'Không thể tải dữ liệu trận đấu hoặc phiên phân tích.'));
       } finally {
         setLoading(false);
       }
     };
     load();
-  }, [id, isPublic]);
+  }, [id, isPublic, attempt]);
 
   // Streaming: while the AI runs, reload events and rallies; new markers appear as they come.
   useEffect(() => {
@@ -137,5 +145,7 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
     isAnalysisLive,
     loading,
     error,
+    serverDown,
+    retry: () => setAttempt(n => n + 1),
   };
 };

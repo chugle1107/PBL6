@@ -32,13 +32,14 @@ from psycopg2.extras import Json, execute_values
 
 from app.config import settings
 from app.infrastructure.database import (
+    JobCancelled,
     StageReporter,
     fetch_analysis_status,
     fetch_court_player_names,
     get_connection,
     update_analysis_status,
 )
-from app.infrastructure.object_storage import download_video, download_youtube_video
+from app.infrastructure.object_storage import UserError, download_video, download_youtube_video
 
 # Configure paths to import AI_Classifier modules
 AI_CLASSIFIER_ROOT = settings.ai_classifier_root
@@ -239,15 +240,17 @@ class Segment:
 
 
 def _video_fps(path: Path) -> float:
+    """Frames per second; fails when the file is not a video that can be read."""
     import cv2
 
     capture = cv2.VideoCapture(str(path))
     try:
         fps = capture.get(cv2.CAP_PROP_FPS)
+        readable = capture.read()[0]
     finally:
         capture.release()
-    if not fps or fps <= 0:
-        raise RuntimeError("Không đọc được số khung hình mỗi giây của đoạn video.")
+    if not readable or not fps or fps <= 0:
+        raise UserError("Không đọc được video: file bị hỏng hoặc không phải video MP4. Hãy đổi video khác.")
     return float(fps)
 
 
@@ -265,6 +268,7 @@ class ProgressWriter:
         self.match_id = match_id
         self._latest: Dict[str, Any] | None = None
         self._focus: tuple[str, float] | None = None
+        self._cancelled = False
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._closed = False
@@ -272,6 +276,7 @@ class ProgressWriter:
         self._thread.start()
 
     def submit(self, payload: Dict[str, Any]) -> None:
+        self._stop_if_cancelled()
         with self._lock:
             # A progress-only report must not drop hits a pending report still carries.
             if self._latest is not None and "predictions" in self._latest and "predictions" not in payload:
@@ -287,8 +292,14 @@ class ProgressWriter:
 
     def focus(self) -> tuple[str, float] | None:
         """(version, seconds) of the viewer's latest seek into unanalysed video, for the pipeline."""
+        self._stop_if_cancelled()
         with self._lock:
             return self._focus
+
+    def _stop_if_cancelled(self) -> None:
+        """Called on the pipeline's thread, every few batches: ends the run of a cancelled analysis."""
+        if self._cancelled:
+            raise JobCancelled()
 
     def _run(self) -> None:
         while True:
@@ -325,12 +336,14 @@ class ProgressWriter:
         try:
             with conn, conn.cursor() as cur:
                 cur.execute(
-                    "SELECT focus_seconds, focus_requested_at FROM ai_analyses WHERE id = %s",
+                    "SELECT status, focus_seconds, focus_requested_at FROM ai_analyses WHERE id = %s",
                     (self.analysis_id,),
                 )
                 row = cur.fetchone()
-                if row:
-                    self._remember_focus(*row)
+                if not row or row[0] != "PROCESSING":
+                    self._cancelled = True
+                    return
+                self._remember_focus(row[1], row[2])
         finally:
             conn.close()
 
@@ -344,6 +357,7 @@ class ProgressWriter:
                 )
                 row = cur.fetchone()
                 if not row or row[0] != "PROCESSING":
+                    self._cancelled = True
                     return
                 self._remember_focus(row[1], row[2])
                 cur.execute(
@@ -405,6 +419,13 @@ def save_ai_results_to_database(analysis_id: int, match_id: int, result: Dict[st
     segment_start = float((result.get("segment") or {}).get("start_seconds", 0.0))
     conn = get_connection()
     cur = conn.cursor()
+
+    # The lock makes a cancel that comes now wait for the save, so the two never mix.
+    cur.execute("SELECT status FROM ai_analyses WHERE id = %s FOR UPDATE", (analysis_id,))
+    row = cur.fetchone()
+    if not row or row[0] != "PROCESSING":
+        conn.close()
+        raise JobCancelled()
 
     try:
         predictions = result.get("predictions", [])
@@ -811,12 +832,14 @@ def process_job(payload: Dict[str, Any]):
                 payload.get("segmentStartSeconds"), payload.get("segmentEndSeconds"),
                 on_stage=on_stage,
             )
+            fps = _video_fps(temp_video_path)
             if span is not None:
-                segment = Segment(*span, fps=_video_fps(temp_video_path))
+                segment = Segment(*span, fps=fps)
                 logger.info(f"Analysing {segment.start:.0f}s-{segment.end:.0f}s of the YouTube video")
         else:
             temp_video_path = Path(tmpdir) / Path(storage_path).name
             download_video(storage_path, temp_video_path, on_stage=on_stage)
+            _video_fps(temp_video_path)  # a broken file fails here, before the models load
 
         # Fall back to skeleton mode when AI_Classifier is not available (e.g. a CPU-only container).
         try:
@@ -865,6 +888,7 @@ def process_job(payload: Dict[str, Any]):
 
 
 DB_RETRY_SECONDS = 30
+GENERIC_FAILURE = "Phân tích gặp lỗi ngoài dự kiến. Hãy thử phân tích lại; nếu vẫn lỗi, hãy đổi video khác."
 
 
 def _settle(connection, channel, delivery_tag: int, ack: bool, requeue: bool = False) -> None:
@@ -908,13 +932,17 @@ def _run_job(connection, channel, delivery_tag: int, body: bytes) -> None:
             logger.info(f"Analysis {analysis_id} is already running here; waiting for it before settling the copy.")
             earlier.wait()
         process_job(payload)
+    except JobCancelled:
+        logger.info(f"=== [JOB CANCELLED] Analysis {analysis_id} was cancelled; stopped working on it ===")
     except Exception as e:
         logger.error(f"Error executing AI job: {e}", exc_info=True)
         recorded = True
         try:
             payload = json.loads(body.decode("utf-8"))
             if "analysisId" in payload:
-                recorded = update_analysis_status(payload["analysisId"], "FAILED", str(e))
+                # Other errors name files and paths of this machine; the log above has them.
+                message = str(e) if isinstance(e, UserError) else GENERIC_FAILURE
+                recorded = update_analysis_status(payload["analysisId"], "FAILED", message)
         except Exception:
             pass
         if not recorded:

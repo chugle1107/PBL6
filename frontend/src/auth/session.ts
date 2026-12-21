@@ -37,6 +37,9 @@ export const can = (permission: string) => {
   return user.role === 'ROLE_ADMIN' || Boolean(user.permissions?.includes(permission));
 };
 
+/** Any of these is enough, like hasAnyAuthority on the server. */
+export const canAny = (...permissions: string[]) => permissions.some(can);
+
 export const isAdmin = () => can('ADMIN_ACCESS');
 
 export const saveSession = (accessToken: string, refreshToken: string | undefined, user: SessionUser) => {

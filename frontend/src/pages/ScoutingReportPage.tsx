@@ -9,6 +9,7 @@ import {
   clipPath, deleteReport, getReport, getSharedReport, regenerateReport, shareReport, sharedReportUrl,
   unshareReport, updateReport, type KeyCategory, type ScoutingKeyPoint, type ScoutingPlan, type ScoutingReport,
 } from '../api/scouting';
+import { can } from '../auth/session';
 import { playerPath } from '../api/players';
 import { AnalysisFlow } from '../components/flow/AnalysisFlow';
 import { Evidence } from '../components/ui/Evidence';
@@ -124,6 +125,8 @@ export const ScoutingReportPage: React.FC = () => {
   const opp = plan.opponent;
   const own = plan.ownPlayer;
   const isOwner = report.owner;
+  const mayEdit = can('SCOUTING_USE');
+  const mayShare = can('SHARE_LINK');
   const quality = QUALITY[plan.quality.level];
   const oppRate = winRate(opp.ralliesWon, opp.ralliesLost);
 
@@ -181,14 +184,16 @@ export const ScoutingReportPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" /> Báo cáo trinh sát
           </Link>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy != null} onClick={() => run('regen', () => regenerateReport(report.id))}
-              className={`${btn} border border-ink/15 bg-sheet text-ink hover:border-ink/30`} title="Lập lại kế hoạch từ dữ liệu mới nhất; ghi chú được giữ nguyên">
-              <RefreshCw className={`w-4 h-4 ${busy === 'regen' ? 'animate-spin' : ''}`} /> Cập nhật số liệu
-            </button>
+            {mayEdit && (
+              <button type="button" disabled={busy != null} onClick={() => run('regen', () => regenerateReport(report.id))}
+                className={`${btn} border border-ink/15 bg-sheet text-ink hover:border-ink/30`} title="Lập lại kế hoạch từ dữ liệu mới nhất; ghi chú được giữ nguyên">
+                <RefreshCw className={`w-4 h-4 ${busy === 'regen' ? 'animate-spin' : ''}`} /> Cập nhật số liệu
+              </button>
+            )}
             <button type="button" onClick={() => window.print()} className={`${btn} border border-ink/15 bg-sheet text-ink hover:border-ink/30`}>
               <Printer className="w-4 h-4" /> In / PDF
             </button>
-            {report.shareToken ? (
+            {mayShare && (report.shareToken ? (
               <button type="button" disabled={busy != null} onClick={() => run('share', () => unshareReport(report.id))}
                 className={`${btn} border border-ink/15 bg-sheet text-ink hover:border-loss/40 hover:text-loss`}>
                 <Link2Off className="w-4 h-4" /> Tắt chia sẻ
@@ -198,10 +203,12 @@ export const ScoutingReportPage: React.FC = () => {
                 className={`${btn} bg-pitch text-white hover:bg-pitch-deep`}>
                 {busy === 'share' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />} Chia sẻ
               </button>
+            ))}
+            {mayEdit && (
+              <button type="button" disabled={busy != null} onClick={remove} className={`${btn} text-ink/65 hover:text-loss hover:bg-loss/5`} aria-label="Xoá báo cáo">
+                <Trash2 className="w-4 h-4" />
+              </button>
             )}
-            <button type="button" disabled={busy != null} onClick={remove} className={`${btn} text-ink/65 hover:text-loss hover:bg-loss/5`} aria-label="Xoá báo cáo">
-              <Trash2 className="w-4 h-4" />
-            </button>
           </div>
         </div>
       )}
@@ -399,9 +406,9 @@ export const ScoutingReportPage: React.FC = () => {
       </Card>
 
       {/* ---------------- NOTES ---------------- */}
-      {(isOwner || report.coachNotes) && (
+      {((isOwner && mayEdit) || report.coachNotes) && (
         <Card icon={NotebookPen} title="Ghi chú của huấn luyện viên">
-          {isOwner ? (
+          {isOwner && mayEdit ? (
             <>
               <textarea
                 value={notes}

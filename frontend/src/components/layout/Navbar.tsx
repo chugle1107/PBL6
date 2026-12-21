@@ -92,7 +92,7 @@ export const Navbar: React.FC = () => {
     <header className="sticky top-0 z-50 w-full bg-ink font-vn print:hidden shadow-[inset_0_-1px_0_rgba(255,255,255,0.12)]">
       {/* Same outer padding and inner width as the page body, so the logo lines up with the content */}
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto h-14 flex items-center gap-4 xl:gap-6">
+      <div className="max-w-7xl mx-auto h-14 flex items-center gap-2 sm:gap-4 xl:gap-6">
         <button
           type="button"
           onClick={() => setMobileNavOpen(open => !open)}
@@ -165,18 +165,20 @@ export const Navbar: React.FC = () => {
           </Link>
         </nav>
 
-        <div className="ml-auto flex items-center gap-2 shrink-0">
-          <div className="mr-1"><GlobalSearch /></div>
+        <div className="ml-auto flex items-center gap-1 sm:gap-2 shrink-0">
+          <div className="sm:mr-1"><GlobalSearch /></div>
           {token ? (
             <>
-              <Link
-                to="/matches/create"
-                aria-label="Thêm trận mới"
-                className="flex items-center gap-1.5 rounded-md bg-pitch hover:bg-pitch-deep px-3.5 h-9 text-sm font-semibold text-white whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-              >
-                <Plus className="h-4 w-4" aria-hidden />
-                <span className="hidden sm:inline">Trận mới</span>
-              </Link>
+              {can('MATCH_MANAGE') && (
+                <Link
+                  to="/matches/create"
+                  aria-label="Thêm trận mới"
+                  className="flex items-center gap-1.5 rounded-md bg-pitch hover:bg-pitch-deep px-3.5 h-9 text-sm font-semibold text-white whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                >
+                  <Plus className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">Trận mới</span>
+                </Link>
+              )}
               <div className="relative" ref={accountRef}>
                 <button
                   type="button"

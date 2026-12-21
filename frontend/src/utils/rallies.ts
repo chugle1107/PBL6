@@ -16,11 +16,12 @@ export const rallyScoreText = (rally: RallyData) =>
     : rally.scoreText || `${rally.scoreUpper}-${rally.scoreLower}`;
 
 /**
- * True for a rally shown as a point: not warm-up or post-match play the AI picked up, and not a let
- * (the AI saw no point won). A rally still waiting for its winner while the AI streams is kept.
+ * True for a rally of the match: not warm-up or post-match play the AI picked up, and not a let or a rally the
+ * video cuts short (no point won). A rally still waiting for its winner while the AI streams is kept, and so is
+ * one whose winner the scoreboard did not show. Same rule as countsInMatch in the backend.
  */
 export const isShownRally = (rally: RallyData): boolean => {
   if (rally.afterMatch || rally.beforeMatch) return false;
   const side = rally.winnerSide;
-  return !side || side === 'UPPER' || side === 'LOWER' || Boolean(rally.winnerPlayer);
+  return !side || side === 'UPPER' || side === 'LOWER' || Boolean(rally.winnerPlayer) || Boolean(rally.winnerUncertain);
 };

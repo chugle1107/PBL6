@@ -28,6 +28,8 @@ export interface MatchStatisticsData {
   analysisId: number;
   totalStrokes: number;
   totalRallies: number;
+  /** Rallies the AI cut that do not count: cut short by the video, replayed, warm-up or after the match. */
+  uncountedRallies?: number;
   avgStrokesPerRally: number;
   avgRallyDuration: number;
   playerAStrokes: number;
@@ -225,7 +227,7 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
             {stats.totalRallies}
           </div>
           <div className="text-[11px] text-ink/65 mt-1 flex items-center gap-1">
-            <span>Pha trọn vẹn</span>
+            <span>{stats.uncountedRallies ? `Không tính ${stats.uncountedRallies} pha cắt dở, đánh lại hoặc ngoài trận` : 'Pha trọn vẹn'}</span>
           </div>
         </div>
 

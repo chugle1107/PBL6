@@ -2,7 +2,8 @@ import type { AnalysisStatus } from '../types/replay';
 
 /**
  * currentStage is "code: text" (see backend AnalysisProgress). The code says where a run is:
- * starting/downloading/cutting/loading while the worker sets up, streaming once video is analysed.
+ * starting/downloading/cutting/loading while the worker sets up, streaming once video is analysed,
+ * finalizing when the whole video is read and the results are being put together.
  * The mock engine reports its own codes (hit_scan, …), which count as analysing.
  */
 export const stageCode = (status?: AnalysisStatus): string =>
@@ -17,14 +18,15 @@ export const stageText = (status?: AnalysisStatus): string => {
   return text;
 };
 
-export const ANALYSIS_PHASES = ['Hàng đợi', 'Tải video', 'Nạp AI', 'Phân tích', 'Hoàn tất'] as const;
+export const ANALYSIS_PHASES = ['Hàng đợi', 'Tải video', 'Nạp AI', 'Phân tích', 'Tổng hợp', 'Hoàn tất'] as const;
 
 /** Index into ANALYSIS_PHASES. Works for the mock engine and the GPU worker alike. */
 export const analysisPhase = (status?: AnalysisStatus): number => {
   if (!status || status.status === 'QUEUED' || status.status === 'NONE') return 0;
-  if (status.status === 'COMPLETED') return 4;
+  if (status.status === 'COMPLETED') return 5;
   const code = stageCode(status);
   if (code === 'starting' || code === 'downloading' || code === 'cutting') return 1;
   if (code === 'loading') return 2;
+  if (code === 'finalizing') return 4;
   return 3;
 };

@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.ClassPathResource;
@@ -47,6 +48,19 @@ public class PublicMatchDataSeeder {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    /** Password of the admin account created with the sample matches. */
+    @Value("${app.seed.admin-password:}")
+    private String adminPassword;
+
+    /** Without ADMIN_PASSWORD the account gets a random one nobody knows: set it, or use "forgot password". */
+    private String seedPassword() {
+        if (adminPassword != null && !adminPassword.isBlank()) {
+            return adminPassword;
+        }
+        log.warn("[PublicMatchSeeder] Chưa đặt ADMIN_PASSWORD: tài khoản admin mẫu được tạo với mật khẩu ngẫu nhiên.");
+        return UUID.randomUUID().toString();
+    }
+
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void seedPublicMatches() {
@@ -65,7 +79,7 @@ public class PublicMatchDataSeeder {
                         .findFirst()
                         .orElseGet(() -> userRepository.save(User.builder()
                                 .email("admin@badminton.vn")
-                                .passwordHash(passwordEncoder.encode("Admin@123456"))
+                                .passwordHash(passwordEncoder.encode(seedPassword()))
                                 .fullName("Quản Trị Viên PBL6")
                                 .role("ROLE_ADMIN")
                                 .status("ACTIVE")

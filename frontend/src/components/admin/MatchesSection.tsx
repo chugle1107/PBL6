@@ -23,6 +23,7 @@ import {
   SectionHeader,
   SkeletonRows,
   SortHeader,
+  analysisFailed,
   type SortState,
   TextAction,
   rowClass,
@@ -47,7 +48,29 @@ const STATUS_TEXT: Record<string, string> = {
   PUBLISHED: 'Công khai',
 };
 
-type Pending = { kind: 'delete' | 'unpublish'; match: Match };
+/** next: the match to open once this one is published (the review loop). */
+type Pending = { kind: 'publish' | 'delete' | 'unpublish'; match: Match; next?: Match | null };
+
+const PENDING_TEXT: Record<Pending['kind'], { title: string; confirm: string; busy: string; body: string }> = {
+  publish: {
+    title: 'Công khai trận này?',
+    confirm: 'Công khai',
+    busy: 'Đang công khai…',
+    body: 'sẽ hiện trong thư viện, ai cũng xem được video và kết quả phân tích, kể cả khách chưa đăng nhập.',
+  },
+  delete: {
+    title: 'Chuyển trận vào thùng rác?',
+    confirm: 'Chuyển vào thùng rác',
+    busy: 'Đang xóa…',
+    body: 'sẽ biến mất khỏi danh sách của người tạo và khỏi thư viện. Bạn khôi phục được từ thùng rác.',
+  },
+  unpublish: {
+    title: 'Gỡ trận khỏi thư viện công khai?',
+    confirm: 'Gỡ công khai',
+    busy: 'Đang gỡ…',
+    body: 'sẽ không còn hiện với khách. Người tạo vẫn xem được trận như bình thường.',
+  },
+};
 
 /**
  * /admin/matches: every match, publishing to the public library, and the recycle bin. A row opens the
@@ -151,11 +174,9 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
     }
   };
 
+  const askPublish = (match: Match) => setPending({ kind: 'publish', match });
   /** The review loop: publish, then straight on to the next match in the list. */
-  const publishAndNext = async (match: Match) => {
-    const next = nextMatch;
-    if ((await publish(match)) && next) setOpen(next.id);
-  };
+  const askPublishAndNext = (match: Match) => setPending({ kind: 'publish', match, next: nextMatch });
 
   const exportCsv = async () => {
     try {
@@ -172,7 +193,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
           m.matchDate,
           m.ownerName,
           m.ownerEmail,
-          m.deletedAt ? 'Thùng rác' : STATUS_TEXT[m.status] ?? m.status,
+          m.deletedAt ? 'Thùng rác' : analysisFailed(m) ? 'Phân tích lỗi' : STATUS_TEXT[m.status] ?? m.status,
           m.youtubeVideoId ? 'YouTube' : m.durationSeconds ? 'Tải lên' : '',
           m.durationSeconds ? Math.round(m.durationSeconds) : '',
           m.totalRallies ?? '',
@@ -189,7 +210,13 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
 
   const confirmPending = async () => {
     if (!pending) return;
-    const { kind, match } = pending;
+    const { kind, match, next } = pending;
+    if (kind === 'publish') {
+      const published = await publish(match);
+      setPending(null);
+      if (published && next) setOpen(next.id);
+      return;
+    }
     setBusyId(match.id);
     try {
       if (kind === 'unpublish') {
@@ -284,7 +311,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className={tableClass}>
               <thead className={theadClass}>
                 <tr>
@@ -361,7 +388,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
                         ) : null}
                       </td>
                       <td className={tdClass}>
-                        <MatchStatusBadge status={m.status} deletedAt={m.deletedAt} />
+                        <MatchStatusBadge status={m.status} deletedAt={m.deletedAt} analysisStatus={m.analysisStatus} />
                       </td>
                       <td className={`${tdClass} text-right whitespace-nowrap`}>
                         <div className="inline-flex items-center gap-1.5">
@@ -374,7 +401,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
                             <>
                               {m.status === 'ANALYZED' && mayPublish && (m.totalRallies ? (
                                 // Filled only in the "Chờ công khai" queue; in the full list it would drown the page in green.
-                                <TextAction primary={status === 'ANALYZED'} busy={busy} onClick={() => publish(m)}>
+                                <TextAction primary={status === 'ANALYZED'} busy={busy} onClick={() => askPublish(m)}>
                                   Công khai
                                 </TextAction>
                               ) : (
@@ -420,7 +447,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
           match={drawerMatch}
           busy={busyId === drawerMatch.id}
           onClose={() => setOpen(null)}
-          onPublish={mayPublish ? publish : undefined}
+          onPublish={mayPublish ? askPublish : undefined}
           onUnpublish={mayPublish ? (mt) => setPending({ kind: 'unpublish', match: mt }) : undefined}
           onDelete={mayDelete ? (mt) => setPending({ kind: 'delete', match: mt }) : undefined}
           onRestore={mayDelete ? restore : undefined}
@@ -431,7 +458,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
                   total,
                   onPrev: prevMatch ? () => setOpen(prevMatch.id) : undefined,
                   onNext: nextMatch ? () => setOpen(nextMatch.id) : undefined,
-                  onPublishNext: nextMatch && mayPublish ? publishAndNext : undefined,
+                  onPublishNext: nextMatch && mayPublish ? askPublishAndNext : undefined,
                 }
               : undefined
           }
@@ -440,18 +467,16 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
 
       {pending && (
         <ConfirmDialog
-          title={pending.kind === 'delete' ? 'Chuyển trận vào thùng rác?' : 'Gỡ trận khỏi thư viện công khai?'}
-          confirmLabel={pending.kind === 'delete' ? 'Chuyển vào thùng rác' : 'Gỡ công khai'}
-          busyLabel={pending.kind === 'delete' ? 'Đang xóa…' : 'Đang gỡ…'}
+          title={PENDING_TEXT[pending.kind].title}
+          confirmLabel={PENDING_TEXT[pending.kind].confirm}
+          busyLabel={PENDING_TEXT[pending.kind].busy}
           danger={pending.kind === 'delete'}
           busy={busyId === pending.match.id}
           onConfirm={confirmPending}
           onCancel={() => setPending(null)}
         >
           <strong className="text-ink">{players(pending.match)}</strong>{' '}
-          {pending.kind === 'delete'
-            ? 'sẽ biến mất khỏi danh sách của người tạo và khỏi thư viện. Bạn khôi phục được từ thùng rác.'
-            : 'sẽ không còn hiện với khách. Người tạo vẫn xem được trận như bình thường.'}
+          {PENDING_TEXT[pending.kind].body}
         </ConfirmDialog>
       )}
     </div>

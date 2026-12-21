@@ -23,6 +23,17 @@ YOUTUBE_MAX_HEIGHT = 720
 _YOUTUBE_UNAVAILABLE = (
     "Không đọc được video từ YouTube. Hãy kiểm tra video vẫn ở chế độ công khai và không giới hạn độ tuổi."
 )
+_YOUTUBE_BLOCKED = "YouTube đang tạm chặn máy dựng video đọc video này. Hãy thử lại sau."
+
+
+def _youtube_error(error: Exception) -> str:
+    """yt-dlp reports YouTube's bot check like any other failure, but the video itself is fine."""
+    text = str(error)
+    return _YOUTUBE_BLOCKED if "not a bot" in text or "HTTP Error 429" in text else _YOUTUBE_UNAVAILABLE
+
+
+def _cookies() -> Dict[str, str]:
+    return {"cookiefile": settings.ytdlp_cookies_file} if settings.ytdlp_cookies_file else {}
 
 
 def s3_client():
@@ -67,10 +78,10 @@ def youtube_source(url: str) -> Source:
     import yt_dlp
 
     try:
-        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "noplaylist": True}) as ydl:
+        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "noplaylist": True, **_cookies()}) as ydl:
             info = ydl.extract_info(url, download=False)
     except yt_dlp.utils.DownloadError as e:
-        raise RenderError(_YOUTUBE_UNAVAILABLE) from e
+        raise RenderError(_youtube_error(e)) from e
     formats = info.get("formats") or []
     video = _pick(formats, video=True)
     if video is None:
@@ -91,12 +102,13 @@ def download_youtube(url: str, local_path: Path) -> Source:
         "outtmpl": str(local_path.with_suffix(".%(ext)s")),
         "format": f"bv*[height<={YOUTUBE_MAX_HEIGHT}]+ba/b[height<={YOUTUBE_MAX_HEIGHT}]",
         "merge_output_format": "mp4",
+        **_cookies(),
     }
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             ydl.download([url])
     except yt_dlp.utils.DownloadError as e:
-        raise RenderError(_YOUTUBE_UNAVAILABLE) from e
+        raise RenderError(_youtube_error(e)) from e
     files = sorted(local_path.parent.glob(local_path.stem + ".*"))
     if not files:
         raise RenderError(_YOUTUBE_UNAVAILABLE)

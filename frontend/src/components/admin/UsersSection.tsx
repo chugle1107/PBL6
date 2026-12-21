@@ -213,7 +213,7 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
             action={search ? { label: 'Xóa từ khóa', onClick: () => setSearch('') } : undefined}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className={tableClass}>
               <thead className={theadClass}>
                 <tr>

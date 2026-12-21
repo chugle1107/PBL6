@@ -20,6 +20,8 @@ public class MatchStatisticsResponse {
 
     private Integer totalStrokes;
     private Integer totalRallies;
+    /** Rallies the AI cut that are not counted: broken off by the video, lets, play outside the match. */
+    private Integer uncountedRallies;
     private BigDecimal avgStrokesPerRally;
     private BigDecimal avgRallyDuration;
 

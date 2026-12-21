@@ -138,8 +138,17 @@ const MATCH_STATUS: Record<string, { label: string; tone: PillTone }> = {
   DRAFT: { label: 'Chưa có video', tone: 'neutral' },
 };
 
-export const MatchStatusBadge: React.FC<{ status: string; deletedAt?: string | null }> = ({ status, deletedAt }) => {
+/** A failed run sets the match back to READY, so the status alone would call it "Chưa phân tích". */
+export const analysisFailed = (m: { status: string; analysisStatus?: string | null }) =>
+  m.status === 'READY' && (m.analysisStatus === 'FAILED' || m.analysisStatus === 'UNSUPPORTED');
+
+export const MatchStatusBadge: React.FC<{ status: string; deletedAt?: string | null; analysisStatus?: string | null }> = ({
+  status,
+  deletedAt,
+  analysisStatus,
+}) => {
   if (deletedAt) return <Pill tone="loss">Trong thùng rác</Pill>;
+  if (analysisFailed({ status, analysisStatus })) return <Pill tone="loss">Phân tích lỗi</Pill>;
   const s = MATCH_STATUS[status] ?? { label: status, tone: 'neutral' as PillTone };
   return (
     <Pill tone={s.tone} live={status === 'ANALYZING'}>
@@ -231,7 +240,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   }, [busy, onCancel]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-4 font-vn" onClick={() => !busy && onCancel()}>
+    <div className="!m-0 fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-4 font-vn" onClick={() => !busy && onCancel()}>
       <div
         role="dialog"
         aria-modal="true"
@@ -335,7 +344,7 @@ export const Drawer: React.FC<{
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[55] font-vn" role="presentation">
+    <div className="!m-0 fixed inset-0 z-[55] font-vn" role="presentation">
       <div className="absolute inset-0 bg-ink/40 animate-fade-in" onClick={onClose} aria-hidden />
       <aside
         role="dialog"

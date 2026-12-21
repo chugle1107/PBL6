@@ -83,8 +83,13 @@ final class ScoutingPlanBuilder {
                 pct(z.count, concededTotal) + "% điểm mất",
                 clips(ends, e -> !e.playerWon() && !e.byPlayer() && zoneOf(e).map(z.name::equals).orElse(false)))));
 
-        // 2. EXPLOIT: the opponent's own stroke that most often ends a rally they lose.
+        Optional<StrokeStat> weapon = opp.strokes().stream().filter(s -> s.winners() >= 2)
+                .max(Comparator.comparingInt(StrokeStat::winners));
+
+        // 2. EXPLOIT: the opponent's own stroke that most often ends a rally they lose. Not their best weapon: an
+        // attacker's smash leads both lists, and the plan would say to force it and to deny it.
         opp.strokes().stream().filter(s -> s.errors() >= 2)
+                .filter(s -> weapon.isEmpty() || !weapon.get().stroke().equals(s.stroke()))
                 .max(Comparator.comparingInt(StrokeStat::errors))
                 .ifPresent(s -> keys.add(new KeyPoint(
                         "EXPLOIT",
@@ -95,9 +100,7 @@ final class ScoutingPlanBuilder {
                         clips(ends, e -> !e.playerWon() && e.byPlayer() && s.stroke().equals(e.stroke())))));
 
         // 3. THREAT: the opponent's best finishing stroke, and where their shots land.
-        opp.strokes().stream().filter(s -> s.winners() >= 2)
-                .max(Comparator.comparingInt(StrokeStat::winners))
-                .ifPresent(s -> keys.add(new KeyPoint(
+        weapon.ifPresent(s -> keys.add(new KeyPoint(
                         "THREAT",
                         "Phòng bị cú " + stroke(s.stroke()),
                         "Vũ khí ghi điểm chính của đối thủ: " + s.winners() + " pha cầu kết thúc có lợi bằng cú "

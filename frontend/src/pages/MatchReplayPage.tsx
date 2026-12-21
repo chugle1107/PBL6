@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import { Play, AlertCircle, Target, Eye, BarChart3 } from 'lucide-react';
 import { focusAnalysis } from '../api/analysis';
-import { isSignedIn } from '../auth/session';
+import { can, isSignedIn } from '../auth/session';
 import { Court2DViewer } from '../components/court/Court2DViewer';
 import { TimelineMarkers } from '../components/replay/TimelineMarkers';
 import { StrokeDetailCard } from '../components/replay/StrokeDetailCard';
@@ -25,6 +25,7 @@ import { NoteComposer } from '../components/replay/NoteComposer';
 import { NotesPanel } from '../components/replay/NotesPanel';
 import { ShortcutsModal } from '../components/replay/ShortcutsModal';
 import { GuestLimitModal } from '../components/replay/GuestLimitModal';
+import { ConnectionError } from '../components/ui/ConnectionError';
 import { isShownRally } from '../utils/rallies';
 import { useReplayData } from '../hooks/useReplayData';
 import { useMatchNotes } from '../hooks/useMatchNotes';
@@ -65,6 +66,11 @@ const isTypingField = (el: HTMLElement) => {
   return el instanceof HTMLInputElement && el.type !== 'range' && el.type !== 'checkbox' && el.type !== 'radio';
 };
 
+/** The AI could not tell which scoreboard row belongs to which player (short clip, names not matching). */
+const isScoreUncertain = (summary: unknown) =>
+  (summary as { estimated_score?: { ocr_first_row_certain?: boolean | null } } | null | undefined)
+    ?.estimated_score?.ocr_first_row_certain === false;
+
 const formatClock = (seconds: number) => {
   const total = Math.max(0, Math.floor(seconds));
   const h = Math.floor(total / 3600);
@@ -89,17 +95,17 @@ export const MatchReplayPage: React.FC = () => {
 
   const {
     match, video, events, selectedEvent, setSelectedEvent, rallies, selectedRally, setSelectedRally,
-    statistics, analysisLive, isAnalysisLive, loading, error,
+    statistics, analysisLive, isAnalysisLive, loading, error, serverDown, retry,
   } = useReplayData(id, isPublic, () => showOsd('AI đã phân tích xong toàn trận'));
 
   // Links to a match (from the AI Coach, shared rallies) use the public replay. A signed-in owner's own,
   // unpublished match is not there: open their replay of it instead, keeping the time to start at.
   const navigate = useNavigate();
   useEffect(() => {
-    if (isPublic && !loading && error && id && isSignedIn()) {
+    if (isPublic && !loading && error && !serverDown && id && isSignedIn()) {
       navigate(`/matches/${id}/replay${location.search}`, { replace: true });
     }
-  }, [isPublic, loading, error, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isPublic, loading, error, serverDown, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [activeTab, setActiveTab] = useState<ReplaySideTab>(() =>
     // ?tab=points opens on the lost points (from a player's profile).
@@ -726,7 +732,7 @@ export const MatchReplayPage: React.FC = () => {
       showOsd('Đăng nhập để ghi chú');
       return;
     }
-    if (noteDraftTime != null) return;
+    if (!can('NOTE_WRITE') || noteDraftTime != null) return;
     resumeAfterNote.current = isPlaying;
     if (isPlaying) {
       pausePlayer();
@@ -828,11 +834,14 @@ export const MatchReplayPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-[calc(100vh-140px)] flex items-center justify-center">
-        <div className="w-10 h-10 border-2 border-pitch border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-[calc(100vh-140px)] flex flex-col items-center justify-center gap-3" role="status">
+        <div className="w-10 h-10 border-2 border-pitch border-t-transparent rounded-full animate-spin" aria-hidden />
+        <p className="text-sm text-ink/70">Đang tải video và kết quả phân tích…</p>
       </div>
     );
   }
+
+  if (serverDown) return <ConnectionError onRetry={retry} />;
 
   if (error || !match) {
     return (
@@ -859,11 +868,12 @@ export const MatchReplayPage: React.FC = () => {
         match={match}
         inMatchRallies={sides.inMatchRallies}
         scoreFromScoreboard={rallies.some((r) => r.winReason?.toLowerCase().startsWith('ocr_confirmed'))}
+        scoreUncertain={!isPublic && !isAnalysisLive && isScoreUncertain(statistics?.summaryData)}
         currentTime={currentTime}
         isPublic={isPublic}
         playerAColor={sides.playerAColor}
         playerBColor={sides.playerBColor}
-        onCreateHighlight={!isPublic && !isAnalysisLive && rallies.length > 0
+        onCreateHighlight={can('HIGHLIGHT_CREATE') && !isPublic && !isAnalysisLive && rallies.length > 0
           ? () => {
               // The dialog has its own player; stop this one so the two do not play over each other.
               if (isPlaying) togglePlay();
@@ -912,12 +922,13 @@ export const MatchReplayPage: React.FC = () => {
             ref={playerContainerRef}
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
-            className="relative rounded-3xl overflow-hidden bg-black border border-white/10 shadow-2xl aspect-video group select-none flex flex-col justify-end"
+            // On a phone the controls sit under the picture: over it they cover half and the play button lands on the seek bar.
+            className="relative rounded-3xl overflow-hidden bg-black border border-white/10 shadow-2xl sm:aspect-video group select-none flex flex-col justify-end"
           >
             {isYouTube ? (
               // The iframe is 160px taller than the box and centred, so YouTube letterboxes the 16:9 video into exactly
               // the visible area and draws its title bar, share buttons and "More videos" strip in the cropped margins.
-              <div className="w-full h-full relative overflow-hidden bg-black [&_iframe]:absolute [&_iframe]:inset-x-0 [&_iframe]:-top-20 [&_iframe]:w-full [&_iframe]:h-[calc(100%+10rem)]">
+              <div className="w-full h-full max-sm:h-auto max-sm:aspect-video relative overflow-hidden bg-black [&_iframe]:absolute [&_iframe]:inset-x-0 [&_iframe]:-top-20 [&_iframe]:w-full [&_iframe]:h-[calc(100%+10rem)]">
                 <div id="youtube-player-frame" />
                 {/* Takes the pointer so YouTube shows none of its hover UI; a click plays or pauses like the MP4 player. */}
                 <div onClick={togglePlay} className="absolute inset-0 z-10 cursor-pointer" aria-hidden="true" />
@@ -929,11 +940,11 @@ export const MatchReplayPage: React.FC = () => {
                 onTimeUpdate={handleTimeUpdate}
                 onLoadedMetadata={handleLoadedMetadata}
                 onEnded={() => setIsPlaying(false)}
-                className="w-full h-full object-contain cursor-pointer"
+                className="w-full h-full max-sm:h-auto max-sm:aspect-video object-contain cursor-pointer"
                 onClick={togglePlay}
               />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center text-white/40 space-y-2">
+              <div className="w-full h-full max-sm:h-auto max-sm:aspect-video flex flex-col items-center justify-center text-white/40 space-y-2">
                 <Play className="w-12 h-12" />
                 <span className="text-xs">Đang tải video…</span>
               </div>
@@ -1024,7 +1035,7 @@ export const MatchReplayPage: React.FC = () => {
             {!isPlaying && video?.videoUrl && (
               <div
                 onClick={togglePlay}
-                className="absolute inset-0 flex items-center justify-center z-15 cursor-pointer bg-black/20 group-hover:bg-black/30 transition-colors"
+                className="absolute inset-0 hidden sm:flex items-center justify-center z-15 cursor-pointer bg-black/20 group-hover:bg-black/30 transition-colors"
               >
                 <div className="w-16 h-16 rounded-full bg-pitch/90 hover:bg-pitch text-white flex items-center justify-center transition-transform transform group-hover:scale-110">
                   <Play className="w-8 h-8 ml-1" />
@@ -1069,14 +1080,16 @@ export const MatchReplayPage: React.FC = () => {
             />
           </div>
 
-          <NoteComposer
-            signedIn={signedIn}
-            currentTime={currentTime}
-            draftTime={noteDraftTime}
-            onOpen={openNote}
-            onClose={closeNote}
-            onSave={saveNote}
-          />
+          {(!signedIn || can('NOTE_WRITE')) && (
+            <NoteComposer
+              signedIn={signedIn}
+              currentTime={currentTime}
+              draftTime={noteDraftTime}
+              onOpen={openNote}
+              onClose={closeNote}
+              onSave={saveNote}
+            />
+          )}
 
           {/* Diễn biến trận: mỗi pha cầu tô theo người thắng điểm, chấm trắng là cú đánh */}
           <section className="rounded-xl bg-sheet border border-ink/10 p-5 space-y-3" aria-labelledby="match-flow-title">
@@ -1185,6 +1198,8 @@ export const MatchReplayPage: React.FC = () => {
                 onPlayRally={handlePlayRally}
                 tacticRallies={statistics?.structuredTactics?.rallies}
                 onPlayPlaylist={handlePlayPlaylist}
+                analysing={isAnalysisLive}
+                changeVideoPath={isPublic ? undefined : `/matches/${id}`}
               />
             )}
 

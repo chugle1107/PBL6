@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
+import { can } from '../auth/session';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Download, Film, Loader2, Play, Trash2, X } from 'lucide-react';
-import { HighlightReel, isRendering } from '../api/highlights';
+import { HighlightReel, isRendering, queuedText } from '../api/highlights';
 import { useHighlightJobs } from '../components/highlight/useHighlightJobs';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Pagination, usePage } from '../components/ui/Pagination';
@@ -84,7 +85,7 @@ export const HighlightsPage: React.FC = () => {
 
       {watching && watching.videoUrl && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/70"
+          className="!m-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/70"
           onMouseDown={e => e.target === e.currentTarget && close()}
         >
           <div role="dialog" aria-modal="true" aria-label={watching.title} className="w-full max-w-5xl rounded-lg bg-ink overflow-hidden shadow-xl">
@@ -136,7 +137,7 @@ const ReelCard: React.FC<{ reel: HighlightReel; onOpen: () => void; onDelete: ()
         ) : rendering ? (
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/80 text-sm">
             <Loader2 className="w-6 h-6 animate-spin text-[#6FCF97]" />
-            {reel.status === 'QUEUED' ? 'Đang chờ máy dựng…' : `Đang dựng ${reel.progressPercent}%`}
+            {reel.status === 'QUEUED' ? queuedText(reel) : `Đang dựng ${reel.progressPercent}%`}
             <span className="w-2/3 h-1.5 rounded-full bg-white/15 overflow-hidden">
               <span className="block h-full bg-[#6FCF97] transition-[width] duration-500" style={{ width: `${Math.max(3, reel.progressPercent)}%` }} />
             </span>
@@ -169,7 +170,7 @@ const ReelCard: React.FC<{ reel: HighlightReel; onOpen: () => void; onDelete: ()
               <Download className="w-3.5 h-3.5" /> Tải về
             </a>
           )}
-          {!rendering && (
+          {!rendering && can('HIGHLIGHT_CREATE') && (
             <button
               type="button"
               onClick={onDelete}

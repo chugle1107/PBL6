@@ -148,7 +148,7 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
             action={status !== 'ALL' ? { label: 'Xem tất cả phiên', onClick: () => setStatus('ALL') } : undefined}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className={tableClass}>
               <thead className={theadClass}>
                 <tr>

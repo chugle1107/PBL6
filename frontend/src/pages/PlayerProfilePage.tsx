@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { can, isSignedIn } from '../auth/session';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
@@ -216,7 +217,7 @@ export const PlayerProfilePage: React.FC = () => {
       <AnalysisFlow
         current={3}
         links={latestReplay ? { 1: latestReplay, 2: `${latestReplay}?tab=points` } : undefined}
-        next={noAnalysis ? [] : [{
+        next={noAnalysis || (isSignedIn() && !can('SCOUTING_USE')) ? [] : [{
           label: `Lập kế hoạch đấu với ${profile.name}`,
           to: `/scouting?opponent=${encodeURIComponent(profile.name)}`,
         }]}

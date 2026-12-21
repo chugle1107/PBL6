@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { deleteMatch, listMyMatches } from '../api/matches';
+import { can, canAny } from '../auth/session';
 import { getAnalysisStatus } from '../api/analysis';
 import { errorMessage } from '../api/errors';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -118,13 +119,13 @@ const etaOf = (status?: AnalysisStatus) => {
 /** What the match is waiting for, and the one thing to do next. */
 const nextStep = (match: Match, status?: AnalysisStatus) => {
   if (isFailed(match, status)) {
-    return { label: 'Phân tích lỗi', badge: 'bg-loss text-white', action: 'Thử lại', to: `/matches/${match.id}`, primary: false, icon: RefreshCw };
+    return { label: 'Phân tích lỗi', badge: 'bg-loss text-white', action: canAny('ANALYSIS_RUN', 'ADMIN_AI_MANAGE') ? 'Thử lại' : 'Mở trận', to: `/matches/${match.id}`, primary: false, icon: RefreshCw };
   }
   switch (match.status) {
     case 'DRAFT':
-      return { label: 'Chưa có video', badge: 'bg-white/90 text-ink', action: 'Tải video', to: `/matches/${match.id}`, primary: false, icon: Upload };
+      return { label: 'Chưa có video', badge: 'bg-white/90 text-ink', action: canAny('VIDEO_UPLOAD', 'ADMIN_MATCH_EDIT') ? 'Tải video' : 'Mở trận', to: `/matches/${match.id}`, primary: false, icon: Upload };
     case 'READY':
-      return { label: 'Chờ phân tích', badge: 'bg-white/90 text-ink', action: 'Phân tích', to: `/matches/${match.id}`, primary: false, icon: Sparkles };
+      return { label: 'Chờ phân tích', badge: 'bg-white/90 text-ink', action: can('ANALYSIS_RUN') ? 'Phân tích' : 'Mở trận', to: `/matches/${match.id}`, primary: false, icon: Sparkles };
     case 'ANALYZING':
       return { label: 'AI đang phân tích', badge: 'bg-pb text-white', action: 'Xem ngay', to: `/matches/${match.id}/replay`, primary: true, icon: Play };
     default:
@@ -244,9 +245,9 @@ const LiveAnalysisCard: React.FC<{ match: Match; status?: AnalysisStatus }> = ({
           </div>
         </div>
 
-        <ProgressBar percent={percent} live={phase < 4} />
+        <ProgressBar percent={percent} live={phase < 5} />
 
-        <ol className="grid grid-cols-5 gap-1 text-[11px] sm:text-xs" aria-label="Các bước phân tích">
+        <ol className="grid grid-cols-3 sm:grid-cols-6 gap-1 text-[11px] sm:text-xs" aria-label="Các bước phân tích">
           {ANALYSIS_PHASES.map((label, i) => (
             <li key={label} className="flex items-center gap-1.5 min-w-0">
               <span
@@ -506,9 +507,11 @@ export const MyMatchesPage: React.FC = () => {
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden />
           </button>
-          <Link to="/matches/create" className="inline-flex items-center gap-1.5 rounded-md px-4 h-10 text-sm font-semibold bg-pitch hover:bg-pitch-deep text-white">
-            <Plus className="w-4 h-4" aria-hidden /> Thêm trận
-          </Link>
+          {can('MATCH_MANAGE') && (
+            <Link to="/matches/create" className="inline-flex items-center gap-1.5 rounded-md px-4 h-10 text-sm font-semibold bg-pitch hover:bg-pitch-deep text-white">
+              <Plus className="w-4 h-4" aria-hidden /> Thêm trận
+            </Link>
+          )}
         </div>
       </header>
 
@@ -550,7 +553,7 @@ export const MyMatchesPage: React.FC = () => {
         <Notice
           tone="error"
           action={{ label: 'Xem các trận lỗi', onClick: () => setFilter('FAILED') }}
-          hint="Thường do góc quay không chuẩn hoặc người chơi bị che khuất lâu. Bạn có thể phân tích lại."
+          hint="Mở từng trận để xem lý do, rồi phân tích lại hoặc đổi video khác."
         >
           {failedMatches.length} trận phân tích không thành công.
         </Notice>
@@ -696,9 +699,11 @@ export const MyMatchesPage: React.FC = () => {
               </li>
             ))}
           </ol>
-          <Link to="/matches/create" className="inline-flex items-center gap-1.5 rounded-md px-5 h-11 text-sm font-semibold bg-pitch hover:bg-pitch-deep text-white">
-            <Plus className="w-4 h-4" aria-hidden /> Thêm trận đầu tiên
-          </Link>
+          {can('MATCH_MANAGE') && (
+            <Link to="/matches/create" className="inline-flex items-center gap-1.5 rounded-md px-5 h-11 text-sm font-semibold bg-pitch hover:bg-pitch-deep text-white">
+              <Plus className="w-4 h-4" aria-hidden /> Thêm trận đầu tiên
+            </Link>
+          )}
         </div>
       ) : visible.length === 0 && hasMatches ? (
         <EmptyState
@@ -718,7 +723,7 @@ export const MyMatchesPage: React.FC = () => {
           {pageItems.map((match) => (
             <MatchCard key={match.id} match={match} status={statuses[match.id]} onDelete={setMatchToDelete} />
           ))}
-          {filter === 'ALL' && !query && page === totalPages - 1 && (
+          {can('MATCH_MANAGE') && filter === 'ALL' && !query && page === totalPages - 1 && (
             <li>
               <Link
                 to="/matches/create"
@@ -783,7 +788,7 @@ export const MyMatchesPage: React.FC = () => {
 
       {matchToDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40"
+          className="!m-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40"
           onMouseDown={(event) => event.target === event.currentTarget && !isDeleting && setMatchToDelete(null)}
         >
           <div role="dialog" aria-modal="true" aria-labelledby="delete-title" className="w-full max-w-sm rounded-xl bg-sheet p-6 shadow-xl space-y-4">
@@ -864,15 +869,17 @@ const ActionButtons: React.FC<ItemProps> = ({ match, status, onDelete }) => {
         <Icon className="w-3.5 h-3.5" aria-hidden />
         {step.action}
       </Link>
-      <button
-        type="button"
-        onClick={() => onDelete(match)}
-        className="p-2 rounded-md text-ink/55 hover:text-loss hover:bg-loss/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-loss/40"
-        aria-label={`Xóa trận ${match.playerAName} gặp ${match.playerBName}`}
-        title="Xóa trận"
-      >
-        <Trash2 className="w-4 h-4" aria-hidden />
-      </button>
+      {canAny('MATCH_MANAGE', 'ADMIN_MATCH_DELETE') && (
+        <button
+          type="button"
+          onClick={() => onDelete(match)}
+          className="p-2 rounded-md text-ink/55 hover:text-loss hover:bg-loss/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-loss/40"
+          aria-label={`Xóa trận ${match.playerAName} gặp ${match.playerBName}`}
+          title="Xóa trận"
+        >
+          <Trash2 className="w-4 h-4" aria-hidden />
+        </button>
+      )}
     </>
   );
 };

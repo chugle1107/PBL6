@@ -4,6 +4,7 @@ import { updateMatch } from '../../api/matches';
 import { errorMessage } from '../../api/errors';
 import { toast } from '../ui/toastBus';
 import type { Match } from '../../types/match';
+import { todayInput } from '../../utils/clock';
 
 const inputClass =
   'w-full h-10 px-3 rounded-md border border-ink/15 bg-sheet text-sm text-ink placeholder:text-ink/35 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20';
@@ -94,7 +95,7 @@ export const EditMatchInfo: React.FC<{ match: Match; onSaved: (match: Match) => 
         </label>
         <label className="space-y-1 text-sm text-ink/80">
           <span>Ngày thi đấu</span>
-          <input type="date" className={inputClass} value={matchDate?.slice(0, 10)} onChange={e => setMatchDate(e.target.value)} />
+          <input type="date" max={todayInput()} className={inputClass} value={matchDate?.slice(0, 10)} onChange={e => setMatchDate(e.target.value)} />
         </label>
       </div>
       <label className="block space-y-1 text-sm text-ink/80">

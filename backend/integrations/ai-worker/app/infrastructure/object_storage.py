@@ -12,8 +12,13 @@ import boto3
 from botocore.client import Config
 
 from app.config import settings
+from app.infrastructure.database import JobCancelled
 
 logger = logging.getLogger(__name__)
+
+
+class UserError(RuntimeError):
+    """A failure whose message is written for the user; the others only go to the log."""
 
 
 def get_client():
@@ -51,7 +56,10 @@ def download_video(storage_path: str, local_path: Path, on_stage: OnStage | None
 
             def callback(chunk: int) -> None:
                 done[0] += chunk
-                on_stage("downloading", done[0] * 100 / total)
+                try:
+                    on_stage("downloading", done[0] * 100 / total)
+                except JobCancelled:
+                    pass  # raised in a boto3 thread it would hang the transfer; the worker checks right after
 
     client.download_file(settings.s3_bucket, storage_path, str(local_path), Callback=callback)
     logger.info("Downloaded %.2f MB", local_path.stat().st_size / (1024 * 1024))
@@ -73,6 +81,16 @@ _YOUTUBE_UNAVAILABLE = (
     "Không tải được video từ YouTube. Hãy kiểm tra video ở chế độ công khai, "
     "không giới hạn độ tuổi và không phải buổi phát trực tiếp đang diễn ra."
 )
+_YOUTUBE_BLOCKED = (
+    "YouTube đang tạm chặn máy phân tích tải video này. Video của bạn không có lỗi: "
+    "hãy thử lại sau, hoặc tải video về máy rồi upload file MP4."
+)
+
+
+def youtube_error(error: Exception) -> str:
+    """What to tell the user. yt-dlp reports YouTube's bot check like any other failure, but the video is fine."""
+    text = str(error)
+    return _YOUTUBE_BLOCKED if "not a bot" in text or "HTTP Error 429" in text else _YOUTUBE_UNAVAILABLE
 
 
 def _estimated_bytes(fmt: dict, duration: float | None) -> float | None:
@@ -106,10 +124,10 @@ def choose_youtube_format(info: dict, max_bytes: int = MAX_YOUTUBE_BYTES) -> dic
     minutes = round((duration or 0) / 60)
     limit = f"{max_bytes / 1024 ** 3:g} GB"
     if max_bytes > MAX_YOUTUBE_BYTES:
-        raise RuntimeError(
+        raise UserError(
             f"Video YouTube này dài {minutes} phút, vượt giới hạn {limit} ở độ phân giải AI cần (480p trở lên)."
         )
-    raise RuntimeError(
+    raise UserError(
         f"Video YouTube này dài {minutes} phút, vượt giới hạn {limit} ở độ phân giải AI cần (480p trở lên). "
         "Hãy chọn một đoạn để phân tích, ví dụ một ván đấu."
     )
@@ -132,7 +150,7 @@ def youtube_segment(
     if start <= 0 and end_seconds is None:
         return None
     if duration and start >= duration:
-        raise RuntimeError(
+        raise UserError(
             f"Video chỉ dài {_clock(duration)}, thời điểm bắt đầu {_clock(start)} nằm ngoài video. "
             "Hãy chọn lại đoạn cần phân tích."
         )
@@ -140,7 +158,7 @@ def youtube_segment(
     if duration:
         end = min(end, float(duration))
     if end - start < 1:
-        raise RuntimeError("Đoạn cần phân tích quá ngắn. Hãy chọn lại thời điểm bắt đầu và kết thúc.")
+        raise UserError("Đoạn cần phân tích quá ngắn. Hãy chọn lại thời điểm bắt đầu và kết thúc.")
     if start <= 0 and duration and end >= duration:
         return None
     return start, end
@@ -165,12 +183,12 @@ def cut_video(source: Path, target: Path, start: float, end: float) -> None:
         try:
             done = subprocess.run([*base, *encoder, str(target)], capture_output=True, text=True)
         except FileNotFoundError as e:
-            raise RuntimeError("Máy phân tích chưa cài ffmpeg nên không cắt được đoạn video.") from e
+            raise UserError("Máy phân tích chưa cài ffmpeg nên không cắt được đoạn video.") from e
         if done.returncode == 0 and target.exists() and target.stat().st_size > 0:
             logger.info("Cut %s-%s with %s", _clock(start), _clock(end), encoder[1])
             return
         logger.warning("ffmpeg %s could not cut the video: %s", encoder[1], done.stderr.strip()[-300:])
-    raise RuntimeError("Không cắt được đoạn video cần phân tích.")
+    raise UserError("Không cắt được đoạn video cần phân tích.")
 
 
 def download_youtube_video(
@@ -205,6 +223,8 @@ def download_youtube_video(
         # Guards against a size estimate that was too low.
         "max_filesize": MAX_YOUTUBE_BYTES,
     }
+    if settings.ytdlp_cookies_file:
+        options["cookiefile"] = settings.ytdlp_cookies_file
     source_path = local_path
     if on_stage is not None:
         on_stage("downloading", None)
@@ -212,7 +232,7 @@ def download_youtube_video(
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=False)
         if info.get("is_live"):
-            raise RuntimeError("Video đang phát trực tiếp. Hãy đợi buổi phát kết thúc rồi phân tích.")
+            raise UserError("Video đang phát trực tiếp. Hãy đợi buổi phát kết thúc rồi phân tích.")
         segment = youtube_segment(info.get("duration"), start_seconds, end_seconds)
         if segment is not None:
             source_path = local_path.with_name(f"{local_path.stem}_source{local_path.suffix}")
@@ -239,9 +259,9 @@ def download_youtube_video(
             ydl.download([url])
     except yt_dlp.utils.DownloadError as e:
         # Shown to the user on the match page, so it says what to do rather than echo yt-dlp.
-        raise RuntimeError(_YOUTUBE_UNAVAILABLE) from e
+        raise UserError(youtube_error(e)) from e
     if not source_path.exists():
-        raise RuntimeError("Video YouTube vượt giới hạn dung lượng hoặc YouTube không trả về file cho link này.")
+        raise UserError("Video YouTube vượt giới hạn dung lượng hoặc YouTube không trả về file cho link này.")
     logger.info("Downloaded %.2f MB from YouTube", source_path.stat().st_size / (1024 * 1024))
     if segment is not None:
         if on_stage is not None:

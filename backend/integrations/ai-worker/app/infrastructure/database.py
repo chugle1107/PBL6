@@ -12,6 +12,14 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+class JobCancelled(BaseException):
+    """The user cancelled (or deleted) the analysis while the worker was on it.
+
+    Not an Exception: the pipeline survives any Exception of its progress and focus callbacks, and this
+    has to get through it to stop the run.
+    """
+
+
 def get_connection():
     return psycopg2.connect(
         dbname=settings.db_name,
@@ -35,7 +43,7 @@ def update_analysis_status(
                     """
                     UPDATE ai_analyses
                     SET status = %s, started_at = NOW(), updated_at = NOW()
-                    WHERE id = %s
+                    WHERE id = %s AND status IN ('QUEUED', 'PROCESSING')
                     """,
                     (status, analysis_id),
                 )
@@ -45,7 +53,7 @@ def update_analysis_status(
                     UPDATE ai_analyses
                     SET status = %s, error_message = %s,
                         completed_at = NOW(), updated_at = NOW()
-                    WHERE id = %s
+                    WHERE id = %s AND status IN ('QUEUED', 'PROCESSING')
                     """,
                     (status, error_message, analysis_id),
                 )
@@ -77,6 +85,7 @@ class StageReporter:
     Writes the worker's set-up step (downloading with a percent, cutting, loading) to ai_analyses, so the progress
     bar moves before the first analysed second. Best effort: the database is remote, so download percents are sent
     at most every MIN_INTERVAL seconds, and a failure (e.g. a database without the column yet) only stops reporting.
+    Raises JobCancelled once the analysis is no longer PROCESSING.
     """
 
     MIN_INTERVAL = 2.0
@@ -109,12 +118,15 @@ class StageReporter:
                         """,
                         (stage, value, self.analysis_id),
                     )
+                    running = cursor.rowcount > 0
             finally:
                 connection.close()
         except Exception as e:  # noqa: BLE001 - progress display only
             logger.warning("Could not store worker stage %s for analysis %s: %s", stage, self.analysis_id, e)
             self._broken = True
             return
+        if not running:
+            raise JobCancelled()
         self._last, self._last_at = (stage, value), now
 
 

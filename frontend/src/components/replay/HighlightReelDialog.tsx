@@ -10,6 +10,7 @@ import {
   createHighlightReel,
   getHighlightSuggestions,
   isRendering,
+  queuedText,
 } from '../../api/highlights';
 import { useHighlightJobs } from '../highlight/useHighlightJobs';
 import { RallyPreviewPlayer } from './RallyPreviewPlayer';
@@ -199,7 +200,7 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40"
+      className="!m-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40"
       onMouseDown={e => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -466,7 +467,7 @@ const ReelRow: React.FC<{
           <div className="w-40 shrink-0" aria-live="polite">
             <p className="text-xs text-ink/70 flex items-center gap-1">
               <Loader2 className="w-3 h-3 animate-spin text-pitch" />
-              {reel.status === 'QUEUED' ? 'Đang chờ máy dựng…' : `Đang dựng ${reel.progressPercent}%`}
+              {reel.status === 'QUEUED' ? queuedText(reel) : `Đang dựng ${reel.progressPercent}%`}
             </p>
             <div className="mt-1 h-1.5 rounded-full bg-ink/10 overflow-hidden">
               <div className="h-full bg-pitch transition-[width] duration-500" style={{ width: `${reel.progressPercent}%` }} />

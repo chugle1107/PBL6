@@ -38,7 +38,10 @@ export const GoogleSignInButton: React.FC<Props> = ({ onError }) => {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID) return;
+    if (!GOOGLE_CLIENT_ID) {
+      console.warn('Google sign-in is hidden: VITE_GOOGLE_CLIENT_ID is not set.');
+      return;
+    }
     let cancelled = false;
 
     loadGsiScript()
@@ -76,13 +79,7 @@ export const GoogleSignInButton: React.FC<Props> = ({ onError }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!GOOGLE_CLIENT_ID) {
-    return (
-      <p className="text-center text-xs text-white/40">
-        Đăng nhập Google chưa được cấu hình (thiếu VITE_GOOGLE_CLIENT_ID).
-      </p>
-    );
-  }
+  if (!GOOGLE_CLIENT_ID) return null;
 
   return (
     <div className="flex flex-col items-center gap-3">

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Crosshair, Minus, PlayCircle, Swords, TrendingDown, TrendingUp } from 'lucide-react';
 import { fetchTrainingFocus, replayPath, type TrainingFocus, type TrainingFocusData, type TrainingTrend } from '../../api/players';
-import { isSignedIn } from '../../auth/session';
+import { can, isSignedIn } from '../../auth/session';
 import { askCoach, exploitWeaknessPrompt } from '../../utils/coachEvents';
 import { Evidence } from '../ui/Evidence';
 import { Notice } from '../ui/Notice';
@@ -111,21 +111,25 @@ export const TrainingFocusPanel: React.FC<{ name: string }> = ({ name }) => {
         </p>
         {signedIn ? (
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => askCoach(exploitWeaknessPrompt(data.player))}
-              className="h-9 px-4 rounded-lg bg-ink text-white text-xs font-semibold hover:bg-ink/90 flex items-center gap-1.5 transition-colors"
-            >
-              <Swords className="w-4 h-4" />
-              Hỏi HLV AI cách khai thác
-            </button>
-            <Link
-              to={`/scouting?opponent=${encodeURIComponent(data.player)}`}
-              className="h-9 px-4 rounded-lg border border-ink/15 text-ink text-xs font-semibold hover:border-pitch hover:text-pitch-deep flex items-center gap-1.5 transition-colors"
-            >
-              <Crosshair className="w-4 h-4" />
-              Lập kế hoạch đấu
-            </Link>
+            {can('COACH_CHAT') && (
+              <button
+                type="button"
+                onClick={() => askCoach(exploitWeaknessPrompt(data.player))}
+                className="h-9 px-4 rounded-lg bg-ink text-white text-xs font-semibold hover:bg-ink/90 flex items-center gap-1.5 transition-colors"
+              >
+                <Swords className="w-4 h-4" />
+                Hỏi HLV AI cách khai thác
+              </button>
+            )}
+            {can('SCOUTING_USE') && (
+              <Link
+                to={`/scouting?opponent=${encodeURIComponent(data.player)}`}
+                className="h-9 px-4 rounded-lg border border-ink/15 text-ink text-xs font-semibold hover:border-pitch hover:text-pitch-deep flex items-center gap-1.5 transition-colors"
+              >
+                <Crosshair className="w-4 h-4" />
+                Lập kế hoạch đấu
+              </Link>
+            )}
           </div>
         ) : (
           <Link to="/login" className="text-xs font-semibold text-pitch hover:text-pitch-deep">
