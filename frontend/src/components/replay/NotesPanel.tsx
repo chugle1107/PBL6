@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Link2, MessageSquarePlus, Play, Share2, Trash2 } from 'lucide-react';
 import { errorMessage } from '../../api/errors';
 import { sharedNotesUrl, type MatchNote } from '../../api/notes';
+import { can } from '../../auth/session';
 import type { MatchNotes } from '../../hooks/useMatchNotes';
 import { formatLongClock } from '../../utils/clock';
 import { Notice } from '../ui/Notice';
@@ -18,6 +19,8 @@ export const NotesPanel: React.FC<{
   onAdd: () => void;
 }> = ({ data, signedIn, currentTime, onPlay, onAdd }) => {
   const { notes, shareToken, loadFailed } = data;
+  const mayWrite = can('NOTE_WRITE');
+  const mayShare = can('SHARE_LINK');
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,20 +74,24 @@ export const NotesPanel: React.FC<{
             <p className="text-xs text-ink/75">
               {shareToken ? 'Ai có link đều xem được mọi ghi chú của bạn ở trận này.' : 'Chỉ bạn thấy các ghi chú này.'}
             </p>
-            <button type="button" disabled={busy} onClick={() => copyLink()}
-              className="shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-pitch text-white text-xs font-semibold hover:bg-pitch-deep disabled:opacity-60">
-              {copied === 'all' ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
-              {copied === 'all' ? 'Đã sao chép' : shareToken ? 'Sao chép link' : 'Tạo link chia sẻ'}
-            </button>
+            {(shareToken || mayShare) && (
+              <button type="button" disabled={busy} onClick={() => copyLink()}
+                className="shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-pitch text-white text-xs font-semibold hover:bg-pitch-deep disabled:opacity-60">
+                {copied === 'all' ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+                {copied === 'all' ? 'Đã sao chép' : shareToken ? 'Sao chép link' : 'Tạo link chia sẻ'}
+              </button>
+            )}
           </div>
           {shareToken && (
             <div className="flex items-center gap-2">
               <input readOnly name="notes-link" aria-label="Link chia sẻ ghi chú" value={sharedNotesUrl(shareToken)} onFocus={e => e.target.select()}
                 className="flex-1 min-w-0 h-7 rounded border border-ink/10 bg-sheet px-2 text-[11px] text-ink/75" />
-              <button type="button" disabled={busy} onClick={() => run(data.unshare, 'Chưa tắt được link. Hãy thử lại.')}
-                className="shrink-0 text-xs font-semibold text-loss hover:underline">
-                Tắt link
-              </button>
+              {mayShare && (
+                <button type="button" disabled={busy} onClick={() => run(data.unshare, 'Chưa tắt được link. Hãy thử lại.')}
+                  className="shrink-0 text-xs font-semibold text-loss hover:underline">
+                  Tắt link
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -96,9 +103,11 @@ export const NotesPanel: React.FC<{
           <MessageSquarePlus className="w-8 h-8 text-ink/30" aria-hidden />
           <p className="text-sm font-semibold text-ink mt-3">Chưa có ghi chú nào</p>
           <p className="text-xs text-ink/70 mt-1">Dừng ở đoạn cần góp ý, viết vài chữ, rồi gửi link cho vận động viên xem đúng đoạn đó.</p>
-          <button type="button" onClick={onAdd} className="mt-4 h-9 px-4 rounded-lg bg-pitch text-white text-sm font-semibold hover:bg-pitch-deep">
-            Ghi chú tại {formatLongClock(currentTime)}
-          </button>
+          {mayWrite && (
+            <button type="button" onClick={onAdd} className="mt-4 h-9 px-4 rounded-lg bg-pitch text-white text-sm font-semibold hover:bg-pitch-deep">
+              Ghi chú tại {formatLongClock(currentTime)}
+            </button>
+          )}
         </div>
       ) : (
         <ul className="flex-1 min-h-0 overflow-y-auto pr-1 scrollbar-thin space-y-2">
@@ -131,10 +140,12 @@ export const NotesPanel: React.FC<{
                         {copied === note.id ? 'Đã sao chép' : 'Link tới đoạn này'}
                       </button>
                     )}
-                    <button type="button" onClick={() => setConfirmId(note.id)} aria-label={`Xoá ghi chú lúc ${formatLongClock(note.timeSeconds)}`}
-                      className="text-ink/55 hover:text-loss">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {mayWrite && (
+                      <button type="button" onClick={() => setConfirmId(note.id)} aria-label={`Xoá ghi chú lúc ${formatLongClock(note.timeSeconds)}`}
+                        className="text-ink/55 hover:text-loss">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </>
                 )}
               </div>

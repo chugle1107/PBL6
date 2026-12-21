@@ -5,7 +5,7 @@ import { Notice } from '../components/ui/Notice';
 import { toast } from '../components/ui/toastBus';
 import { getMyProfile, updateMyProfile, uploadAvatar } from '../api/auth';
 import { errorMessage, errorStatus, fieldErrors } from '../api/errors';
-import { updateSessionUser } from '../auth/session';
+import { can, updateSessionUser } from '../auth/session';
 import type { UserAccount } from '../types/admin';
 
 const LEVELS = [
@@ -137,20 +137,22 @@ export const ProfilePage: React.FC = () => {
               <UserIcon className="w-10 h-10" aria-hidden />
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploadingAvatar}
-            aria-label="Đổi ảnh đại diện"
-            title="Đổi ảnh đại diện (PNG, JPG, WebP, tối đa 2 MB)"
-            className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-pitch hover:bg-pitch-deep text-white border-2 border-sheet flex items-center justify-center transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pitch/50 focus-visible:ring-offset-2"
-          >
-            {uploadingAvatar ? (
-              <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden />
-            ) : (
-              <Camera className="w-4 h-4" aria-hidden />
-            )}
-          </button>
+          {can('PROFILE_EDIT') && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingAvatar}
+              aria-label="Đổi ảnh đại diện"
+              title="Đổi ảnh đại diện (PNG, JPG, WebP, tối đa 2 MB)"
+              className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-pitch hover:bg-pitch-deep text-white border-2 border-sheet flex items-center justify-center transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pitch/50 focus-visible:ring-offset-2"
+            >
+              {uploadingAvatar ? (
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden />
+              ) : (
+                <Camera className="w-4 h-4" aria-hidden />
+              )}
+            </button>
+          )}
           <input
             type="file"
             ref={fileInputRef}
@@ -193,91 +195,93 @@ export const ProfilePage: React.FC = () => {
       )}
 
       {/* Edit form */}
-      <section className="rounded-lg bg-sheet border border-ink/10 p-6" aria-labelledby="profile-form-title">
-        <h2 id="profile-form-title" className="text-lg font-semibold text-ink">Thông tin cá nhân</h2>
-        <p className="text-sm text-ink/70 mt-1 mb-6">Tên hiển thị xuất hiện trên các trận bạn tải lên.</p>
+      {can('PROFILE_EDIT') && (
+        <section className="rounded-lg bg-sheet border border-ink/10 p-6" aria-labelledby="profile-form-title">
+          <h2 id="profile-form-title" className="text-lg font-semibold text-ink">Thông tin cá nhân</h2>
+          <p className="text-sm text-ink/70 mt-1 mb-6">Tên hiển thị xuất hiện trên các trận bạn tải lên.</p>
 
-        <form onSubmit={handleUpdateProfile} className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="space-y-1.5">
-              <label htmlFor="profile-name" className={labelClass}>Họ và tên</label>
-              <input id="profile-name" name="fullName" autoComplete="name"
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Nguyễn Văn A"
-                className={inputClass}
-              />
+          <form onSubmit={handleUpdateProfile} className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div className="space-y-1.5">
+                <label htmlFor="profile-name" className={labelClass}>Họ và tên</label>
+                <input id="profile-name" name="fullName" autoComplete="name"
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Nguyễn Văn A"
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="profile-email" className={labelClass}>Email</label>
+                <input id="profile-email" name="email" autoComplete="email"
+                  type="email"
+                  disabled
+                  value={profile?.email || ''}
+                  className={`${inputClass} bg-ground text-ink/70 cursor-not-allowed`}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="profile-age" className={labelClass}>Tuổi</label>
+                <input id="profile-age" name="age" autoComplete="off"
+                  type="number"
+                  inputMode="numeric"
+                  min="5"
+                  max="100"
+                  value={age}
+                  onChange={(e) => setAge(e.target.value === '' ? '' : Number(e.target.value))}
+                  placeholder="22"
+                  className={`${inputClass} tabular-nums`}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="profile-gender" className={labelClass}>Giới tính</label>
+                <select id="profile-gender" name="gender"
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="" disabled>Chưa cập nhật</option>
+                  <option value="MALE">Nam</option>
+                  <option value="FEMALE">Nữ</option>
+                  <option value="OTHER">Khác</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <label htmlFor="profile-level" className={labelClass}>Trình độ</label>
+                <select id="profile-level" name="badmintonLevel"
+                  value={badmintonLevel}
+                  onChange={(e) => setBadmintonLevel(e.target.value)}
+                  className={inputClass}
+                >
+                  {LEVELS.map(l => (
+                    <option key={l.value} value={l.value}>{l.label}: {l.hint}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="profile-email" className={labelClass}>Email</label>
-              <input id="profile-email" name="email" autoComplete="email"
-                type="email"
-                disabled
-                value={profile?.email || ''}
-                className={`${inputClass} bg-ground text-ink/70 cursor-not-allowed`}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="profile-age" className={labelClass}>Tuổi</label>
-              <input id="profile-age" name="age" autoComplete="off"
-                type="number"
-                inputMode="numeric"
-                min="5"
-                max="100"
-                value={age}
-                onChange={(e) => setAge(e.target.value === '' ? '' : Number(e.target.value))}
-                placeholder="22"
-                className={`${inputClass} tabular-nums`}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="profile-gender" className={labelClass}>Giới tính</label>
-              <select id="profile-gender" name="gender"
-                value={gender}
-                onChange={(e) => setGender(e.target.value)}
-                className={inputClass}
+            <div className="pt-5 border-t border-ink/10 flex justify-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 h-11 px-5 rounded-md bg-pitch hover:bg-pitch-deep text-white text-sm font-semibold transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pitch/50 focus-visible:ring-offset-2"
               >
-                <option value="" disabled>Chưa cập nhật</option>
-                <option value="MALE">Nam</option>
-                <option value="FEMALE">Nữ</option>
-                <option value="OTHER">Khác</option>
-              </select>
+                {saving ? (
+                  <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden />
+                ) : (
+                  <Save className="w-4 h-4" aria-hidden />
+                )}
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
             </div>
-
-            <div className="space-y-1.5 sm:col-span-2">
-              <label htmlFor="profile-level" className={labelClass}>Trình độ</label>
-              <select id="profile-level" name="badmintonLevel"
-                value={badmintonLevel}
-                onChange={(e) => setBadmintonLevel(e.target.value)}
-                className={inputClass}
-              >
-                {LEVELS.map(l => (
-                  <option key={l.value} value={l.value}>{l.label}: {l.hint}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="pt-5 border-t border-ink/10 flex justify-end">
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 h-11 px-5 rounded-md bg-pitch hover:bg-pitch-deep text-white text-sm font-semibold transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pitch/50 focus-visible:ring-offset-2"
-            >
-              {saving ? (
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden />
-              ) : (
-                <Save className="w-4 h-4" aria-hidden />
-              )}
-              {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-            </button>
-          </div>
-        </form>
-      </section>
+          </form>
+        </section>
+      )}
     </div>
   );
 };

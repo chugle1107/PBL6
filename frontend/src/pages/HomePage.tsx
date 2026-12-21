@@ -19,7 +19,7 @@ import { PublicMatchCard } from '../components/match/PublicMatchCard';
 import { RallyRibbon } from '../components/home/RallyRibbon';
 import { RallyCourt } from '../components/home/RallyCourt';
 import { listAllPublicMatches } from '../api/matches';
-import { isSignedIn } from '../auth/session';
+import { can, isSignedIn } from '../auth/session';
 import type { Match } from '../types/match';
 
 /** The same four steps the pages themselves follow (AnalysisFlow). */
@@ -94,6 +94,7 @@ export const HomePage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const isLoggedIn = isSignedIn();
   const startLink = isLoggedIn ? '/matches/create' : '/register';
+  const mayStart = !isLoggedIn || can('MATCH_MANAGE');
 
   useEffect(() => {
     listAllPublicMatches()
@@ -149,14 +150,16 @@ export const HomePage: React.FC = () => {
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
-                <Link
-                  to={startLink}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 px-6 h-12 text-[15px] font-semibold text-white shadow-lg shadow-emerald-600/25 transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <UploadCloud className="w-5 h-5" />
-                  <span>Phân tích một trận</span>
-                  <ArrowRight className="w-4 h-4 ml-0.5" />
-                </Link>
+                {mayStart && (
+                  <Link
+                    to={startLink}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 px-6 h-12 text-[15px] font-semibold text-white shadow-lg shadow-emerald-600/25 transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <UploadCloud className="w-5 h-5" />
+                    <span>Phân tích một trận</span>
+                    <ArrowRight className="w-4 h-4 ml-0.5" />
+                  </Link>
+                )}
                 <Link
                   to="/public-matches"
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 px-6 h-12 text-[15px] font-semibold text-slate-700 shadow-xs transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
@@ -460,9 +463,11 @@ export const HomePage: React.FC = () => {
           ) : matches.length === 0 ? (
             <p className="text-sm text-slate-500">
               Thư viện chưa có trận nào.{' '}
-              <Link to={startLink} className="font-semibold text-emerald-700 hover:underline underline-offset-4">
-                Phân tích trận đầu tiên ngay
-              </Link>
+              {mayStart && (
+                <Link to={startLink} className="font-semibold text-emerald-700 hover:underline underline-offset-4">
+                  Phân tích trận đầu tiên ngay
+                </Link>
+              )}
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -504,13 +509,15 @@ export const HomePage: React.FC = () => {
                 Thêm một trận của họ, các pha cầu hiện dần khi AI phân tích xong từng đoạn.
               </p>
               <div className="mt-8 flex flex-wrap gap-3.5">
-                <Link
-                  to={startLink}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-900 font-bold px-6 h-12 text-[15px] shadow-lg transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                >
-                  <UploadCloud className="w-5 h-5 text-emerald-700" />
-                  <span>Phân tích một trận</span>
-                </Link>
+                {mayStart && (
+                  <Link
+                    to={startLink}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-900 font-bold px-6 h-12 text-[15px] shadow-lg transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  >
+                    <UploadCloud className="w-5 h-5 text-emerald-700" />
+                    <span>Phân tích một trận</span>
+                  </Link>
+                )}
                 <Link
                   to="/public-matches"
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 hover:border-white/70 hover:bg-white/10 text-white font-semibold px-6 h-12 text-[15px] transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"

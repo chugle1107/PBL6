@@ -6,7 +6,7 @@ import {
 import { fetchPlayers, playerPath, type PlayerSummary } from '../../api/players';
 import { listMyMatches, listPublicMatches } from '../../api/matches';
 import { listReports, type ScoutingReport } from '../../api/scouting';
-import { isSignedIn } from '../../auth/session';
+import { can, isSignedIn } from '../../auth/session';
 import { playstyleLabel } from '../../utils/playerProfile';
 import { PlayerMonogram } from '../player/PlayerMonogram';
 import type { Match } from '../../types/match';
@@ -121,6 +121,8 @@ export const GlobalSearch: React.FC = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const signedIn = isSignedIn();
+  const mayScout = can('SCOUTING_USE');
+  const mayCreate = can('MATCH_MANAGE');
 
   // Ctrl/Cmd+K anywhere, or "/" when not typing, opens the box.
   useEffect(() => {
@@ -214,11 +216,11 @@ export const GlobalSearch: React.FC = () => {
         { key: 'go-library', kind: 'page', title: 'Thư viện trận đấu', detail: 'Các trận đã phân tích, xem không cần tài khoản', to: '/public-matches', icon: Library },
         { key: 'go-players', kind: 'page', title: 'Vận động viên', detail: 'Hồ sơ, lối chơi và điểm yếu', to: '/players', icon: Users },
       ];
-      if (signedIn) {
-        pages.push(
-          { key: 'go-scouting', kind: 'page', title: 'Lập báo cáo trinh sát', detail: 'Chuẩn bị gặp một đối thủ', to: '/scouting', icon: Crosshair },
-          { key: 'go-create', kind: 'page', title: 'Phân tích trận mới', detail: 'Tải video hoặc dán link YouTube', to: '/matches/create', icon: Plus },
-        );
+      if (mayScout) {
+        pages.push({ key: 'go-scouting', kind: 'page', title: 'Lập báo cáo trinh sát', detail: 'Chuẩn bị gặp một đối thủ', to: '/scouting', icon: Crosshair });
+      }
+      if (mayCreate) {
+        pages.push({ key: 'go-create', kind: 'page', title: 'Phân tích trận mới', detail: 'Tải video hoặc dán link YouTube', to: '/matches/create', icon: Plus });
       }
       out.push({ title: 'Đi nhanh', items: pages });
       return out;
@@ -268,7 +270,7 @@ export const GlobalSearch: React.FC = () => {
       });
     }
     return out;
-  }, [typing, q, recent, featured, signedIn, players, library, mine, reports]);
+  }, [typing, q, recent, featured, mayScout, mayCreate, players, library, mine, reports]);
 
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
 

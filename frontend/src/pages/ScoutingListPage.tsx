@@ -4,6 +4,7 @@ import axios from 'axios';
 import { ArrowRight, ClipboardList, Link2, Loader2, Sparkles, Target } from 'lucide-react';
 import { createReport, listReports, type ScoutingReport } from '../api/scouting';
 import { playerPath } from '../api/players';
+import { can } from '../auth/session';
 import { AnalysisFlow } from '../components/flow/AnalysisFlow';
 import { PlayerPicker } from '../components/player/PlayerPicker';
 import { PlayerMonogram } from '../components/player/PlayerMonogram';
@@ -56,51 +57,53 @@ export const ScoutingListPage: React.FC = () => {
 
       <AnalysisFlow current={4} links={{ 1: '/public-matches', 3: opponent ? playerPath(opponent) : '/players' }} />
 
-      <form onSubmit={submit} className="relative rounded-2xl bg-ink text-white p-6 sm:p-8">
-        {/* The glow is clipped in its own layer so the player dropdowns can spill past the card. */}
-        <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none" aria-hidden>
-          <div className="absolute -right-16 -bottom-20 w-72 h-72 rounded-full bg-pitch/25 blur-3xl" />
-        </div>
-        <div className="relative z-10 grid lg:grid-cols-[1fr_auto_1fr] gap-4 lg:gap-6 items-end">
-          <div className="space-y-2">
-            <label htmlFor="scout-opponent" className="text-sm font-semibold text-white/75">
-              Đối thủ <span className="text-rose-300">*</span>
-            </label>
-            <div className="text-ink">
-              <PlayerPicker id="scout-opponent" value={opponent} onChange={setOpponent} exclude={ownPlayer} placeholder="Tìm đối thủ sắp gặp…" />
+      {can('SCOUTING_USE') && (
+        <form onSubmit={submit} className="relative rounded-2xl bg-ink text-white p-6 sm:p-8">
+          {/* The glow is clipped in its own layer so the player dropdowns can spill past the card. */}
+          <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none" aria-hidden>
+            <div className="absolute -right-16 -bottom-20 w-72 h-72 rounded-full bg-pitch/25 blur-3xl" />
+          </div>
+          <div className="relative z-10 grid lg:grid-cols-[1fr_auto_1fr] gap-4 lg:gap-6 items-end">
+            <div className="space-y-2">
+              <label htmlFor="scout-opponent" className="text-sm font-semibold text-white/75">
+                Đối thủ <span className="text-rose-300">*</span>
+              </label>
+              <div className="text-ink">
+                <PlayerPicker id="scout-opponent" value={opponent} onChange={setOpponent} exclude={ownPlayer} placeholder="Tìm đối thủ sắp gặp…" />
+              </div>
+            </div>
+            <span className="hidden lg:flex h-12 items-center font-score text-2xl font-bold text-white/40">VS</span>
+            <div className="space-y-2">
+              <label htmlFor="scout-own" className="text-sm font-semibold text-white/75">
+                Vận động viên của bạn <span className="font-normal text-white/45">(không bắt buộc, để so sánh)</span>
+              </label>
+              <div className="text-ink">
+                <PlayerPicker id="scout-own" value={ownPlayer} onChange={setOwnPlayer} exclude={opponent} placeholder="Tìm vận động viên của bạn…" />
+              </div>
             </div>
           </div>
-          <span className="hidden lg:flex h-12 items-center font-score text-2xl font-bold text-white/40">VS</span>
-          <div className="space-y-2">
-            <label htmlFor="scout-own" className="text-sm font-semibold text-white/75">
-              Vận động viên của bạn <span className="font-normal text-white/45">(không bắt buộc, để so sánh)</span>
-            </label>
-            <div className="text-ink">
-              <PlayerPicker id="scout-own" value={ownPlayer} onChange={setOwnPlayer} exclude={opponent} placeholder="Tìm vận động viên của bạn…" />
-            </div>
+          <div className="relative mt-4 flex flex-col sm:flex-row gap-3">
+            <input
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              maxLength={200}
+              placeholder="Tiêu đề (tuỳ chọn), ví dụ: Chung kết giải CLB tháng 12"
+              aria-label="Tiêu đề báo cáo"
+              // shrink-0 + sm:flex-1: in the stacked (column) layout flex-1 would squeeze the field to a sliver.
+              className="w-full shrink-0 sm:flex-1 sm:w-auto h-11 px-3 rounded-lg bg-white/10 border border-white/15 text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/40"
+            />
+            <button
+              type="submit"
+              disabled={!opponent || creating}
+              className="h-11 px-5 rounded-lg bg-pitch hover:bg-pitch-deep disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+            >
+              {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              {creating ? 'Đang phân tích…' : 'Lập báo cáo'}
+            </button>
           </div>
-        </div>
-        <div className="relative mt-4 flex flex-col sm:flex-row gap-3">
-          <input
-            value={title}
-            onChange={e => setTitle(e.target.value)}
-            maxLength={200}
-            placeholder="Tiêu đề (tuỳ chọn), ví dụ: Chung kết giải CLB tháng 12"
-            aria-label="Tiêu đề báo cáo"
-            // shrink-0 + sm:flex-1: in the stacked (column) layout flex-1 would squeeze the field to a sliver.
-            className="w-full shrink-0 sm:flex-1 sm:w-auto h-11 px-3 rounded-lg bg-white/10 border border-white/15 text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/40"
-          />
-          <button
-            type="submit"
-            disabled={!opponent || creating}
-            className="h-11 px-5 rounded-lg bg-pitch hover:bg-pitch-deep disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-          >
-            {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {creating ? 'Đang phân tích…' : 'Lập báo cáo'}
-          </button>
-        </div>
-        {error && <p className="relative mt-3 text-sm text-rose-300">{error}</p>}
-      </form>
+          {error && <p className="relative mt-3 text-sm text-rose-300">{error}</p>}
+        </form>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-ink/70">Báo cáo của bạn</h2>
@@ -112,7 +115,9 @@ export const ScoutingListPage: React.FC = () => {
           <EmptyState
             icon={ClipboardList}
             title="Chưa có báo cáo trinh sát nào"
-            description="Chọn đối thủ sắp gặp ở khung phía trên: hệ thống đọc mọi trận của họ và lập kế hoạch thi đấu kèm video minh chứng."
+            description={can('SCOUTING_USE')
+              ? 'Chọn đối thủ sắp gặp ở khung phía trên: hệ thống đọc mọi trận của họ và lập kế hoạch thi đấu kèm video minh chứng.'
+              : 'Vai trò của bạn không có quyền lập báo cáo trinh sát.'}
           />
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">

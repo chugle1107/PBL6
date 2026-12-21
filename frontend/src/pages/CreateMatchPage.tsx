@@ -5,7 +5,9 @@ import { Notice } from '../components/ui/Notice';
 import { CameraCourt } from '../components/court/CameraCourt';
 import { StepIndicator } from '../components/match/StepIndicator';
 import { createMatch } from '../api/matches';
+import { can } from '../auth/session';
 import { errorMessage } from '../api/errors';
+import { todayInput } from '../utils/clock';
 
 const inputClass =
   'w-full h-11 px-3 rounded-md bg-sheet border border-ink/15 text-sm text-ink placeholder:text-ink/55 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20';
@@ -16,7 +18,7 @@ export const CreateMatchPage: React.FC = () => {
   // Asked by court side, which is what the coach sees in the video: the upper player is far from the camera.
   const [upperName, setUpperName] = useState('');
   const [lowerName, setLowerName] = useState('');
-  const [matchDate, setMatchDate] = useState(new Date().toISOString().split('T')[0]);
+  const [matchDate, setMatchDate] = useState(todayInput);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
 
@@ -66,6 +68,10 @@ export const CreateMatchPage: React.FC = () => {
       setLoading(false);
     }
   };
+
+  if (!can('MATCH_MANAGE')) {
+    return <Notice tone="error">Vai trò của bạn không có quyền tạo trận.</Notice>;
+  }
 
   return (
     <div className="max-w-6xl mx-auto pb-16 pt-2 font-vn space-y-6">
@@ -146,7 +152,7 @@ export const CreateMatchPage: React.FC = () => {
             <legend className="sr-only">Thông tin trận</legend>
             <div className="space-y-1.5">
               <label htmlFor="match-date" className="block text-sm font-medium text-ink">Ngày thi đấu</label>
-              <input id="match-date" name="matchDate" type="date" value={matchDate} onChange={(e) => setMatchDate(e.target.value)} className={inputClass} />
+              <input id="match-date" name="matchDate" type="date" max={todayInput()} value={matchDate} onChange={(e) => setMatchDate(e.target.value)} className={inputClass} />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="match-title" className="block text-sm font-medium text-ink">

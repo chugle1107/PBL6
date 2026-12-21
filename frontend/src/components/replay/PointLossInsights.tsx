@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, PlayCircle, ShieldCheck, Info, Swords } from 'lucide-react';
 import { playerPath } from '../../api/players';
 import { Evidence } from '../ui/Evidence';
-import { isSignedIn } from '../../auth/session';
+import { can } from '../../auth/session';
 import { askCoach, exploitWeaknessPrompt } from '../../utils/coachEvents';
 import { AiEventData, RallyData } from '../../types/replay';
 import { PlaylistClip, CourtSide, sideName, analyzeLostPoints, toPlaylist } from '../../utils/pointLoss';
@@ -111,7 +111,7 @@ export const PointLossInsights: React.FC<PointLossInsightsProps> = ({
       </Link>
 
       {/* The coach chat only exists for signed-in users (guests see a teaser instead). */}
-      {isSignedIn() && analysis.lost.length > 0 && (
+      {can('COACH_CHAT') && analysis.lost.length > 0 && (
         <button
           type="button"
           onClick={() => askCoach(exploitWeaknessPrompt(nameOf(player), matchId))}
