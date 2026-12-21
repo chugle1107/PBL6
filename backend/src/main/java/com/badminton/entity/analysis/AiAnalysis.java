@@ -163,6 +163,10 @@ public class AiAnalysis {
     @Column(name = "focus_requested_at")
     private OffsetDateTime focusRequestedAt;
 
+    /** When the owner was emailed about the result; set only by AiAnalysisRepository.claimNotification. */
+    @Column(name = "notified_at", insertable = false, updatable = false)
+    private OffsetDateTime notifiedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

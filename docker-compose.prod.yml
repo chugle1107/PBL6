@@ -18,6 +18,8 @@ services:
     environment:
       # Heap at 70% of the container limit leaves room for metaspace and thread stacks.
       JAVA_OPTS: "-XX:MaxRAMPercentage=70"
+      # Only the deployed backend emails analysis results (needs MAIL_* and APP_FRONTEND_URL).
+      ANALYSIS_EMAIL_ENABLED: "true"
     mem_limit: 1536m
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/api/health || exit 1"]
