@@ -24,6 +24,7 @@ import { ScoutingListPage } from '../pages/ScoutingListPage';
 import { ScoutingReportPage } from '../pages/ScoutingReportPage';
 import { HighlightsPage } from '../pages/HighlightsPage';
 import { SharedNotesPage } from '../pages/SharedNotesPage';
+import { PrivacyPage } from '../pages/PrivacyPage';
 import { RouteTitle } from './RouteTitle';
 
 /**
@@ -62,6 +63,7 @@ export const AppRouter: React.FC = () => {
       <Route path="/" element={<MainLayout />}>
         {/* Public Routes (Guest & All) */}
         <Route index element={<HomePage />} />
+        <Route path="privacy" element={<PrivacyPage />} />
         <Route path="public-matches" element={<PublicMatchesPage />} />
         <Route path="public-matches/:id/replay" element={<ReplayRoute />} />
         <Route path="players" element={<PlayersPage />} />
