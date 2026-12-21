@@ -8,7 +8,7 @@ const SECTIONS: Array<[string, string]> = [
   ],
   [
     'Mục đích sử dụng',
-    'Tạo và xác thực tài khoản, gửi email đặt lại mật khẩu, phân tích trận đấu và hiển thị kết quả cho bạn.',
+    'Tạo và xác thực tài khoản, gửi email đặt lại mật khẩu và báo kết quả phân tích, phân tích trận đấu và hiển thị kết quả cho bạn.',
   ],
   [
     'Lưu trữ và bên xử lý',
