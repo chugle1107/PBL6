@@ -58,7 +58,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
 
                 // The role is read from the database, not the token: a role change or a permission switched off
-                // applies on the next request instead of when the 7-day token runs out.
+                // applies on the next request instead of when the token runs out.
                 if (userOpt.isPresent()) {
                     String role = userOpt.get().getRole();
                     List<SimpleGrantedAuthority> authorities = new ArrayList<>();
