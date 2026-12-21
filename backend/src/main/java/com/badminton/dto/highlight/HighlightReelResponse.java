@@ -20,6 +20,13 @@ public record HighlightReelResponse(
         String videoUrl,
         String downloadUrl,
         OffsetDateTime createdAt,
-        OffsetDateTime completedAt
+        OffsetDateTime completedAt,
+        /** QUEUED while no media worker is running. */
+        boolean workerOffline
 ) {
+    public HighlightReelResponse withWorkerOffline() {
+        return new HighlightReelResponse(id, matchId, playerAName, playerBName, analysisId, title, status,
+                progressPercent, clipCount, durationSeconds, fileSize, errorMessage, videoUrl, downloadUrl,
+                createdAt, completedAt, true);
+    }
 }

@@ -18,6 +18,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.QueueInformation;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -64,6 +66,7 @@ public class HighlightReelService {
     private final HighlightReelRepository highlightReelRepository;
     private final HighlightQueryRepository highlightQueryRepository;
     private final RabbitTemplate rabbitTemplate;
+    private final AmqpAdmin amqpAdmin;
     private final S3Presigner s3Presigner;
     private final S3Client s3Client;
     private final S3Properties s3Properties;
@@ -83,7 +86,7 @@ public class HighlightReelService {
         matchAccess.requireOwner(matchId, email);
         return highlightReelRepository.findByMatchIdOrderByCreatedAtDesc(matchId).stream()
                 .map(this::toResponse)
-                .toList();
+                .collect(Collectors.collectingAndThen(Collectors.toList(), this::markWaiting));
     }
 
     /** All reels of the user across matches, newest first: the "Highlight" page and the background-job tray. */
@@ -91,7 +94,7 @@ public class HighlightReelService {
     public List<HighlightReelResponse> listMine(String email) {
         return highlightReelRepository.findByOwnerEmailAndMatchDeletedAtIsNullOrderByCreatedAtDesc(email).stream()
                 .map(this::toResponse)
-                .toList();
+                .collect(Collectors.collectingAndThen(Collectors.toList(), this::markWaiting));
     }
 
     @Transactional(readOnly = true)
@@ -172,7 +175,8 @@ public class HighlightReelService {
         }
         return new HighlightReelResponse(created.id(), matchId, ctx.playerAName(), ctx.playerBName(),
                 ctx.analysisId(), title, status, created.progressPercent(), clips.size(),
-                null, null, error, null, null, created.createdAt(), null);
+                null, null, error, null, null, created.createdAt(), null,
+                "QUEUED".equals(status) && mediaWorkerOffline());
     }
 
     @Transactional
@@ -320,7 +324,26 @@ public class HighlightReelService {
                 reel.getAnalysis().getId(),
                 reel.getTitle(), status, reel.getProgressPercent(), clipCount(reel.getClips()),
                 reel.getDurationSeconds(), reel.getFileSize(), error, videoUrl, downloadUrl,
-                reel.getCreatedAt(), reel.getCompletedAt());
+                reel.getCreatedAt(), reel.getCompletedAt(), false);
+    }
+
+    /** Tells the owner when a queued reel waits for a media worker that is not running. Asks the broker only then. */
+    private List<HighlightReelResponse> markWaiting(List<HighlightReelResponse> reels) {
+        if (reels.stream().noneMatch(r -> "QUEUED".equals(r.status())) || !mediaWorkerOffline()) {
+            return reels;
+        }
+        return reels.stream().map(r -> "QUEUED".equals(r.status()) ? r.withWorkerOffline() : r).toList();
+    }
+
+    /** True only when the broker answers that nobody listens on the media queue. */
+    private boolean mediaWorkerOffline() {
+        try {
+            QueueInformation info = amqpAdmin.getQueueInfo(RabbitMQConfig.MEDIA_QUEUE_NAME);
+            return info != null && info.getConsumerCount() == 0;
+        } catch (Exception e) {
+            log.warn("Could not ask the broker about the media worker: {}", e.getMessage());
+            return false;
+        }
     }
 
     private int clipCount(String clipsJson) {

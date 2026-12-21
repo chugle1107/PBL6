@@ -1,6 +1,7 @@
 package com.badminton.service.match;
 
 import com.badminton.common.security.Permission;
+import com.badminton.service.admin.AdminSystemService;
 import com.badminton.util.PlayerKey;
 import com.badminton.service.storage.StorageUrls;
 import com.badminton.common.dto.ErrorType;
@@ -78,6 +79,8 @@ public class MatchService {
             );
         }
         requireDifferentPlayers(request.getPlayerAName(), request.getPlayerBName());
+
+        requireNotInFuture(request.getMatchDate());
 
         LocalDate matchDate = request.getMatchDate() != null ? request.getMatchDate() : LocalDate.now();
 
@@ -174,6 +177,7 @@ public class MatchService {
         match.setLowerPlayer(targetLower);
 
         if (request.getMatchDate() != null) {
+            requireNotInFuture(request.getMatchDate());
             match.setMatchDate(request.getMatchDate());
         }
 
@@ -312,7 +316,6 @@ public class MatchService {
         return MatchResponse.builder()
                 .id(match.getId())
                 .ownerId(match.getOwner().getId())
-                .ownerEmail(match.getOwner().getEmail())
                 .ownerName(match.getOwner().getFullName())
                 .playerAName(match.getPlayerAName())
                 .playerBName(match.getPlayerBName())
@@ -407,7 +410,7 @@ public class MatchService {
                         "ERR_MATCH_NOT_FOUND",
                         "Không tìm thấy trận đấu với ID: " + id
                 ));
-        return mapToMatchResponse(match);
+        return forAdmin(List.of(match)).get(0);
     }
 
     @Transactional
@@ -476,7 +479,7 @@ public class MatchService {
                 hideTest,
                 pageable);
 
-        List<MatchResponse> data = mapToMatchResponses(matchPage.getContent());
+        List<MatchResponse> data = forAdmin(matchPage.getContent());
 
         PaginationMeta pagination = PaginationMeta.builder()
                 .page(matchPage.getNumber())
@@ -489,6 +492,32 @@ public class MatchService {
                 .data(data)
                 .pagination(pagination)
                 .build();
+    }
+
+    /** A video of the match exists, so it was played. Vietnamese date: the server may run in UTC, seven hours behind. */
+    private static void requireNotInFuture(LocalDate matchDate) {
+        if (matchDate != null && matchDate.isAfter(LocalDate.now(AdminSystemService.ZONE))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorType.VALIDATION, "ERR_MATCH_DATE_IN_FUTURE",
+                    "Ngày thi đấu không được ở tương lai.");
+        }
+    }
+
+    /** The admin's responses also say how the current analysis stands: a READY match may have failed. */
+    private List<MatchResponse> forAdmin(List<Match> entities) {
+        List<MatchResponse> matches = mapToMatchResponses(entities);
+        if (matches.isEmpty()) {
+            return matches;
+        }
+        Map<Long, String> emails = entities.stream().collect(Collectors.toMap(Match::getId, m -> m.getOwner().getEmail()));
+        Map<Long, String> statuses = aiAnalysisRepository
+                .findCurrentStatuses(matches.stream().map(MatchResponse::getId).toList()).stream()
+                .collect(Collectors.toMap(AiAnalysisRepository.MatchAnalysisStatus::getMatchId,
+                        AiAnalysisRepository.MatchAnalysisStatus::getStatus, (a, b) -> a));
+        matches.forEach(m -> {
+            m.setAnalysisStatus(statuses.get(m.getId()));
+            m.setOwnerEmail(emails.get(m.getId()));
+        });
+        return matches;
     }
 
     /** Both names spell the same player (PlayerKey): a match needs two players. */

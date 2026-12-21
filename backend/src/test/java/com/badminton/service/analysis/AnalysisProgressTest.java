@@ -51,5 +51,7 @@ class AnalysisProgressTest {
         assertThat(progress.of(analysis, List.of()).percent()).isEqualTo(AnalysisProgress.SETUP_PERCENT);
         assertThat(progress.of(analysis, List.of(List.of(0.0, 300.0))).percent()).isEqualTo(54);
         assertThat(progress.of(analysis, List.of(List.of(0.0, 600.0))).percent()).isEqualTo(99);
+        assertThat(progress.of(analysis, List.of(List.of(0.0, 300.0))).stage()).startsWith("streaming:");
+        assertThat(progress.of(analysis, List.of(List.of(0.0, 600.0))).stage()).startsWith("finalizing:");
     }
 }

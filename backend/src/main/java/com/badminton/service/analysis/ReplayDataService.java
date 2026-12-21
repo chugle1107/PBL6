@@ -92,7 +92,10 @@ public class ReplayDataService {
 
     /** Rallies with per-player scores: the AI counts by court half and players change ends between games. */
     private List<RallyResponse> rallies(Match match) {
-        List<Rally> rallies = rallyRepository.findByAnalysisIdOrderByRallyNumberAsc(analysisOf(match).getId());
+        return rallies(match, rallyRepository.findByAnalysisIdOrderByRallyNumberAsc(analysisOf(match).getId()));
+    }
+
+    private List<RallyResponse> rallies(Match match, List<Rally> rallies) {
         Map<Long, HighlightSelector.GameContext> games = HighlightSelector.trackGames(rallies.stream()
                         .map(r -> new HighlightSelector.RallyFacts(r.getId(), r.getRallyNumber(), 0, 0, 0, r.getWinnerSide(),
                                 r.getScoreUpper() != null ? r.getScoreUpper() : 0,
@@ -105,10 +108,10 @@ public class ReplayDataService {
 
     private MatchStatisticsResponse statistics(AiAnalysis analysis) {
         List<AiEvent> events = aiEventRepository.findByAnalysisIdOrderByEventOrderAsc(analysis.getId());
+        List<Rally> rallies = rallyRepository.findByAnalysisIdOrderByRallyNumberAsc(analysis.getId());
         MatchStatistic stats = matchStatisticRepository.findByAnalysisId(analysis.getId())
-                .orElseGet(() -> aggregate(analysis, events,
-                        rallyRepository.findByAnalysisIdOrderByRallyNumberAsc(analysis.getId())));
-        return mapper.toStatisticsResponse(analysis, stats, events);
+                .orElseGet(() -> aggregate(analysis, events, rallies));
+        return mapper.toStatisticsResponse(analysis, stats, events, rallies(analysis.getMatch(), rallies));
     }
 
     /** Totals computed on the fly when the AI worker has not stored match_statistics. Not saved. */

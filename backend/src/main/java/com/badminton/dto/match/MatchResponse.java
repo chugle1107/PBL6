@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 public class MatchResponse {
     private Long id;
     private Long ownerId;
+    /** Only in admin responses: anyone may read a public match. */
     private String ownerEmail;
     private String ownerName;
     private String playerAName;
@@ -30,6 +31,8 @@ public class MatchResponse {
     private String description;
     private String source;
     private String status;
+    /** Status of the current analysis; only in the admin's responses. */
+    private String analysisStatus;
     private String thumbnailUrl;
     private String youtubeVideoId;
     private BigDecimal durationSeconds;

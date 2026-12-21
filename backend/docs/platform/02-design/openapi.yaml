@@ -1814,6 +1814,11 @@ components:
         playerBName:
           type: string
           example: Lee Chong Wei
+        analysisStatus:
+          type: string
+          nullable: true
+          description: Status of the current analysis, only in admin responses
+          example: FAILED
         upperPlayer:
           $ref: '#/components/schemas/CourtPosition'
         lowerPlayer:
@@ -2214,6 +2219,10 @@ components:
         totalRallies:
           type: integer
           example: 22
+        uncountedRallies:
+          type: integer
+          description: Rallies left out of totalRallies (cut short by the video, replayed, warm-up, after the match)
+          example: 1
         avgStrokesPerRally:
           type: number
           format: float

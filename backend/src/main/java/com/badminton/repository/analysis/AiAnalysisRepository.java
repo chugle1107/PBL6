@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,6 +35,16 @@ public interface AiAnalysisRepository extends JpaRepository<AiAnalysis, Long> {
 
     @EntityGraph(attributePaths = {"match", "match.owner", "video"})
     Page<AiAnalysis> findByStatusIgnoreCaseOrderByCreatedAtDesc(String status, Pageable pageable);
+
+    interface MatchAnalysisStatus {
+        Long getMatchId();
+
+        String getStatus();
+    }
+
+    @Query("SELECT a.match.id AS matchId, a.status AS status FROM AiAnalysis a "
+            + "WHERE a.isCurrent = true AND a.match.id IN :matchIds")
+    List<MatchAnalysisStatus> findCurrentStatuses(@Param("matchIds") Collection<Long> matchIds);
 
     long countByStatusIgnoreCase(String status);
 

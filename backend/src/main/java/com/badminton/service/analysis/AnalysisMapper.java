@@ -19,10 +19,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToDoubleFunction;
+import java.util.regex.Pattern;
 
 /** Entity to response mapping for analyses, events, rallies and statistics, and the JSON columns they hold. */
 @Component
@@ -32,6 +35,10 @@ public class AnalysisMapper {
 
     private static final TypeReference<List<List<Double>>> RANGES = new TypeReference<>() {
     };
+
+    /** A Windows or Unix file path, or the name of an exception class. */
+    private static final Pattern INTERNAL_ERROR =
+            Pattern.compile("[A-Za-z]:[\\\\/]|(^|[\\s'\"(])/\\w+/|\\b\\w+(Error|Exception)\\b");
 
     private final ObjectMapper objectMapper;
     private final AnalysisProgress analysisProgress;
@@ -49,11 +56,17 @@ public class AnalysisMapper {
                 .modelVersion(analysis.getModelVersion())
                 .startedAt(analysis.getStartedAt())
                 .completedAt(analysis.getCompletedAt())
-                .errorMessage(analysis.getErrorMessage())
+                .errorMessage(userMessage(analysis.getErrorMessage()))
                 .analyzedUntilSeconds(toDouble(analysis.getAnalyzedUntilSeconds()))
                 .videoDurationSeconds(toDouble(analysis.getVideoDurationSeconds()))
                 .analyzedRanges(ranges)
                 .build();
+    }
+
+    /** Rows written by older workers hold raw exceptions, with paths of the worker machine; users get a plain sentence. */
+    static String userMessage(String error) {
+        return error != null && INTERNAL_ERROR.matcher(error).find()
+                ? "Không phân tích được video này. File có thể bị hỏng hoặc không đúng định dạng." : error;
     }
 
     public AdminAnalysisResponse toAdminResponse(AiAnalysis analysis) {
@@ -171,8 +184,13 @@ public class AnalysisMapper {
         return r.getWinnerSide();
     }
 
-    /** stats: the stored or freshly aggregated totals; events: for the per-stroke distribution. */
-    public MatchStatisticsResponse toStatisticsResponse(AiAnalysis analysis, MatchStatistic stats, List<AiEvent> events) {
+    /**
+     * stats: the stored or freshly aggregated totals; events: for the per-stroke distribution; rallies: what the
+     * Replay lists. The worker counts every rally it cut, so the rally figures are taken from the listed ones.
+     */
+    public MatchStatisticsResponse toStatisticsResponse(AiAnalysis analysis, MatchStatistic stats, List<AiEvent> events,
+                                                        List<RallyResponse> rallies) {
+        List<RallyResponse> counted = rallies.stream().filter(AnalysisMapper::countsInMatch).toList();
         Map<String, Integer> strokeDistribution = new HashMap<>();
         for (AiEvent evt : events) {
             if (evt.getStroke() != null) {
@@ -184,9 +202,10 @@ public class AnalysisMapper {
                 .matchId(analysis.getMatch().getId())
                 .analysisId(analysis.getId())
                 .totalStrokes(stats.getTotalStrokes())
-                .totalRallies(stats.getTotalRallies())
-                .avgStrokesPerRally(stats.getAvgStrokesPerRally())
-                .avgRallyDuration(stats.getAvgRallyDuration())
+                .totalRallies(counted.size())
+                .uncountedRallies(rallies.size() - counted.size())
+                .avgStrokesPerRally(average(counted, r -> r.getTotalStrokes() == null ? 0 : r.getTotalStrokes()))
+                .avgRallyDuration(average(counted, r -> r.getDuration() == null ? 0 : r.getDuration().doubleValue()))
                 .playerAStrokes(stats.getPlayerAStrokes())
                 .playerBStrokes(stats.getPlayerBStrokes())
                 .forehandCount(stats.getForehandCount())
@@ -201,6 +220,20 @@ public class AnalysisMapper {
                 .tacticalPatterns(jsonObject(analysis.getTacticalPatterns()))
                 .structuredTactics(jsonObject(analysis.getStructuredTactics()))
                 .build();
+    }
+
+    /** The rallies the Replay lists (isShownRally in the frontend) and match cards count (MatchResultService). */
+    static boolean countsInMatch(RallyResponse r) {
+        if (Boolean.TRUE.equals(r.getAfterMatch()) || Boolean.TRUE.equals(r.getBeforeMatch())) {
+            return false;
+        }
+        String side = r.getWinnerSide();
+        return side == null || side.isBlank() || "UPPER".equalsIgnoreCase(side) || "LOWER".equalsIgnoreCase(side)
+                || Boolean.TRUE.equals(r.getWinnerUncertain());
+    }
+
+    private static BigDecimal average(List<RallyResponse> rallies, ToDoubleFunction<RallyResponse> value) {
+        return BigDecimal.valueOf(rallies.stream().mapToDouble(value).average().orElse(0)).setScale(2, RoundingMode.HALF_UP);
     }
 
     private List<List<Double>> analyzedRanges(AiAnalysis analysis) {
