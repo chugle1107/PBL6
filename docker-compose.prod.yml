@@ -31,6 +31,9 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        # Vite bakes this in at build time; without it the Google sign-in button is hidden.
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     container_name: badminton_frontend
     restart: unless-stopped
     depends_on:
