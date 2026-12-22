@@ -17,6 +17,7 @@ const COURT_ROUTES = [
   /^\/$/,
   /^\/public-matches(\/\d+\/replay)?\/?$/,
   /^\/players(\/[^/]+)?\/?$/,
+  /^\/compare\/?$/,
   /^\/scouting(\/.*)?$/,
   /^\/notes\/shared\/.+$/,
   /^\/highlights\/?$/,
