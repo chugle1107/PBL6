@@ -3,7 +3,7 @@ import { can, isSignedIn } from '../auth/session';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
-  ArrowLeft, ArrowUpRight, Crosshair, Flame, History, Lightbulb, Map as MapIcon,
+  ArrowLeft, ArrowLeftRight, ArrowUpRight, Crosshair, Flame, History, Lightbulb, Map as MapIcon,
   PlayCircle, Radar as RadarIcon, ShieldAlert, Swords, Target, Timer, TrendingUp, Users, Zap,
 } from 'lucide-react';
 import { fetchPlayerProfile, playerPath, replayPath, type PlayerProfile } from '../api/players';
@@ -290,6 +290,12 @@ export const PlayerProfilePage: React.FC = () => {
           </div>
           <div className="flex flex-col items-center gap-3">
             <WinGauge rate={rate} />
+            <Link
+              to={`/compare?a=${encodeURIComponent(profile.name)}`}
+              className="inline-flex h-9 items-center gap-2 rounded-md border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden /> So sánh với người khác
+            </Link>
           </div>
         </div>
 
