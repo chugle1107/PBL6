@@ -21,10 +21,10 @@ import com.badminton.repository.match.MatchRepository;
 import com.badminton.repository.analysis.MatchStatisticRepository;
 import com.badminton.repository.user.UserRepository;
 import com.badminton.repository.video.VideoRepository;
+import com.badminton.util.Paging;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -120,7 +120,7 @@ public class MatchService {
                         "Không tìm thấy tài khoản người dùng."
                 ));
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Pageable pageable = Paging.of(page, size, Paging.MAX_SIZE, Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<Match> matchPage;
         if (status != null && !status.isBlank()) {
             matchPage = matchRepository.findByOwnerIdAndStatusAndDeletedAtIsNull(user.getId(), status.toUpperCase(), pageable);
@@ -221,7 +221,7 @@ public class MatchService {
 
     @Transactional(readOnly = true)
     public PagedMatchResponse getPublicMatches(String search, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Pageable pageable = Paging.of(page, size, Paging.MAX_SIZE, Sort.by(Sort.Direction.DESC, "createdAt"));
         String cleanSearch = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
 
         Page<Match> matchPage;
@@ -468,7 +468,7 @@ public class MatchService {
         String column = ADMIN_MATCH_SORT.getOrDefault(sort == null ? "" : sort, "createdAt");
         Sort.Direction direction = "asc".equalsIgnoreCase(dir) ? Sort.Direction.ASC : Sort.Direction.DESC;
         // The id breaks ties, so pages never repeat or skip a row of equal dates.
-        Pageable pageable = PageRequest.of(page, size, Sort.by(direction, column).and(Sort.by(direction, "id")));
+        Pageable pageable = Paging.of(page, size, Paging.MAX_ADMIN_SIZE, Sort.by(direction, column).and(Sort.by(direction, "id")));
         boolean anyStatus = status == null || status.isBlank() || "ALL".equalsIgnoreCase(status);
         boolean bin = "DELETED".equalsIgnoreCase(status);
         Page<Match> matchPage = matchRepository.adminList(

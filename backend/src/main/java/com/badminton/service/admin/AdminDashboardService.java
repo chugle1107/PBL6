@@ -75,6 +75,7 @@ public class AdminDashboardService {
                 .matchStatusBreakdown(matchBreakdown)
                 .aiStatusBreakdown(aiBreakdown)
                 .sharedReports(c.getSharedReports())
+                .sharedNotes(c.getSharedNotes())
                 .highlightReels(c.getHighlightReels())
                 .build();
     }

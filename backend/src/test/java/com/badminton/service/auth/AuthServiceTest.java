@@ -2,9 +2,12 @@ package com.badminton.service.auth;
 
 import com.badminton.common.dto.ErrorType;
 import com.badminton.common.exception.ApiException;
+import com.badminton.config.JwtTokenProvider;
+import com.badminton.dto.auth.ChangePasswordRequest;
 import com.badminton.dto.auth.RegisterRequest;
 import com.badminton.dto.auth.UserResponse;
 import com.badminton.entity.user.User;
+import com.badminton.repository.auth.RefreshTokenRepository;
 import com.badminton.repository.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +19,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,6 +37,12 @@ class AuthServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private RefreshTokenRepository refreshTokenRepository;
+
+    @Mock
+    private JwtTokenProvider jwtTokenProvider;
 
     @InjectMocks
     private AuthService authService;
@@ -81,6 +92,40 @@ class AuthServiceTest {
 
         verify(passwordEncoder, times(1)).encode("rawPassword123");
         verify(userRepository, times(1)).save(any(User.class));
+    }
+
+    private User signedIn() {
+        User user = User.builder().id(10L).email("player@badminton.vn").passwordHash("old_hash").role("ROLE_USER").build();
+        when(userRepository.findByEmail("player@badminton.vn")).thenReturn(Optional.of(user));
+        lenient().when(passwordEncoder.matches("oldPassword", "old_hash")).thenReturn(true);
+        return user;
+    }
+
+    @Test
+    @DisplayName("Đổi mật khẩu: lưu mật khẩu mới, đóng các phiên khác, trả token mới")
+    void changePassword_Success() {
+        User user = signedIn();
+        when(passwordEncoder.encode("newPassword")).thenReturn("new_hash");
+        when(jwtTokenProvider.generateRefreshToken()).thenReturn("new_refresh");
+
+        var response = authService.changePassword("player@badminton.vn", new ChangePasswordRequest("oldPassword", "newPassword"));
+
+        assertEquals("new_hash", user.getPasswordHash());
+        assertEquals("new_refresh", response.getRefreshToken());
+        verify(refreshTokenRepository).revokeAllByUserId(10L);
+    }
+
+    @Test
+    @DisplayName("Đổi mật khẩu: sai mật khẩu hiện tại trả 400 (không phải 401) và không đổi gì")
+    void changePassword_WrongCurrent() {
+        User user = signedIn();
+
+        ApiException e = assertThrows(ApiException.class, () ->
+                authService.changePassword("player@badminton.vn", new ChangePasswordRequest("guess", "newPassword")));
+
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+        assertEquals("old_hash", user.getPasswordHash());
+        verify(refreshTokenRepository, never()).revokeAllByUserId(any());
     }
 
     @Test

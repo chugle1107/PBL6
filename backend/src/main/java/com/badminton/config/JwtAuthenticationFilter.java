@@ -71,7 +71,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (Exception ex) {
+            // The token itself was valid (validateToken answers false for a bad one), so this is the server failing,
+            // usually the database. Going on as a guest would answer 401 and sign the user out.
             log.error("Không thể thiết lập xác thực người dùng trong Security Context: {}", ex.getMessage());
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(String.format(
+                    "{\"errorType\":\"SYSTEM\",\"code\":\"ERR_SERVICE_UNAVAILABLE\",\"message\":\"Máy chủ tạm thời không truy cập được dữ liệu. Vui lòng thử lại sau ít phút.\",\"timestamp\":\"%s\"}",
+                    Instant.now()));
+            return;
         }
 
         filterChain.doFilter(request, response);

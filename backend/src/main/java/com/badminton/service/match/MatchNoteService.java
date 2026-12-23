@@ -2,6 +2,8 @@ package com.badminton.service.match;
 
 import com.badminton.common.exception.ApiException;
 import com.badminton.common.exception.ErrorCodes;
+import com.badminton.dto.admin.AdminSharedNotesResponse;
+import com.badminton.dto.admin.PagedResponse;
 import com.badminton.dto.match.MatchNoteDtos.CreateNote;
 import com.badminton.dto.match.MatchNoteDtos.MyNotes;
 import com.badminton.dto.match.MatchNoteDtos.Note;
@@ -15,7 +17,9 @@ import com.badminton.repository.match.MatchNoteRepository;
 import com.badminton.repository.match.MatchNoteShareRepository;
 import com.badminton.repository.user.UserRepository;
 import com.badminton.service.video.VideoService;
+import com.badminton.util.Paging;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -104,6 +108,24 @@ public class MatchNoteService {
             // Deleted, unpublished or without a video: to the visitor the link simply no longer works.
             throw linkNotFound();
         }
+    }
+
+    /** Notes open to anyone with the link, newest link first: what the admin checks. */
+    @Transactional(readOnly = true)
+    public PagedResponse<AdminSharedNotesResponse> listSharedForAdmin(int page, int size) {
+        return PagedResponse.of(
+                shareRepository.findAllBy(Paging.of(page, size, Paging.MAX_SIZE, Sort.by(Sort.Direction.DESC, "createdAt"))),
+                s -> new AdminSharedNotesResponse(s.getId(), s.getMatch().getId(), s.getMatch().getPlayerAName(),
+                        s.getMatch().getPlayerBName(), s.getAuthor().getEmail(), s.getAuthor().getFullName(), s.getToken(),
+                        s.getCreatedAt()));
+    }
+
+    /** Turns off any user's link and returns the id of its match; the notes stay with their author. */
+    @Transactional
+    public Long revokeShareForAdmin(Long id) {
+        MatchNoteShare share = shareRepository.findById(id).orElseThrow(MatchNoteService::linkNotFound);
+        shareRepository.delete(share);
+        return share.getMatch().getId();
     }
 
     private Match requireViewable(Long matchId, String email) {

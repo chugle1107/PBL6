@@ -34,11 +34,12 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
     boolean existsByIdAndStatusAndDeletedAtIsNull(Long id, String status);
 
+    /** LOCATE, not LIKE: a % or _ the visitor types is searched as it is. */
     @EntityGraph(attributePaths = "owner")
     @Query("SELECT m FROM Match m WHERE m.deletedAt IS NULL AND m.status = 'PUBLISHED' " +
-            "AND (LOWER(m.title) LIKE LOWER(CONCAT('%', :search, '%')) " +
-            "OR LOWER(m.playerAName) LIKE LOWER(CONCAT('%', :search, '%')) " +
-            "OR LOWER(m.playerBName) LIKE LOWER(CONCAT('%', :search, '%')))")
+            "AND (LOCATE(LOWER(:search), LOWER(m.title)) > 0 " +
+            "OR LOCATE(LOWER(:search), LOWER(m.playerAName)) > 0 " +
+            "OR LOCATE(LOWER(:search), LOWER(m.playerBName)) > 0)")
     Page<Match> searchPublicMatches(
             @Param("search") String search,
             Pageable pageable
@@ -52,11 +53,11 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
     @Query("SELECT m FROM Match m JOIN m.owner o WHERE "
             + "((:live = true AND m.deletedAt IS NULL) OR (:bin = true AND m.deletedAt IS NOT NULL)) "
             + "AND (:status IS NULL OR m.status = :status) "
-            + "AND (LOWER(m.playerAName) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(m.playerBName) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(COALESCE(m.title, '')) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(COALESCE(o.fullName, '')) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(o.email) LIKE LOWER(CONCAT('%', :search, '%'))) "
+            + "AND (LOCATE(LOWER(:search), LOWER(m.playerAName)) > 0 "
+            + "OR LOCATE(LOWER(:search), LOWER(m.playerBName)) > 0 "
+            + "OR LOCATE(LOWER(:search), LOWER(COALESCE(m.title, ''))) > 0 "
+            + "OR LOCATE(LOWER(:search), LOWER(COALESCE(o.fullName, ''))) > 0 "
+            + "OR LOCATE(LOWER(:search), LOWER(o.email)) > 0) "
             + "AND (:hideTest = false OR (LOWER(o.email) NOT LIKE 'e2e%' AND LOWER(o.email) NOT LIKE '%test%@%'))")
     Page<Match> adminList(
             @Param("search") String search,
@@ -80,7 +81,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
         long getAnalyzingMatches(); long getDraftMatches(); long getDeletedMatches();
         long getTotalAi(); long getCompletedAi(); long getFailedAi(); long getUnsupportedAi();
         long getProcessingAi(); long getQueuedAi(); long getCancelledAi();
-        long getSharedReports(); long getHighlightReels();
+        long getSharedReports(); long getSharedNotes(); long getHighlightReels();
     }
 
     @Query(nativeQuery = true, value = "SELECT "
@@ -92,6 +93,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
             + "a.unsupported AS \"unsupportedAi\", a.processing AS \"processingAi\", a.queued AS \"queuedAi\", "
             + "a.cancelled AS \"cancelledAi\", "
             + "(SELECT COUNT(*) FROM scouting_reports WHERE share_token IS NOT NULL) AS \"sharedReports\", "
+            + "(SELECT COUNT(*) FROM match_note_shares) AS \"sharedNotes\", "
             + "(SELECT COUNT(*) FROM highlight_reels) AS \"highlightReels\" "
             + "FROM (SELECT COUNT(*) AS total, "
             + "  COUNT(*) FILTER (WHERE status = 'ACTIVE') AS active, "

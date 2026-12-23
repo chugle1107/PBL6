@@ -68,7 +68,13 @@ final class ScoutingPlanBuilder {
     private ScoutingPlanBuilder() {
     }
 
-    static ScoutingPlan build(PlayerProfileResponse opp, PlayerProfileResponse own, List<RallyEnd> ends) {
+    /** Points each side scored in a match, as its result shows them. */
+    record MatchPoints(int own, int opponent) {
+    }
+
+    /** points: per match id, for the matches between the two players. */
+    static ScoutingPlan build(PlayerProfileResponse opp, PlayerProfileResponse own, List<RallyEnd> ends,
+                              Map<Long, MatchPoints> points) {
         List<KeyPoint> keys = new ArrayList<>();
         int decided = opp.totals().ralliesWon() + opp.totals().ralliesLost();
 
@@ -125,7 +131,7 @@ final class ScoutingPlanBuilder {
         return new ScoutingPlan(
                 subject(opp),
                 own == null ? null : subject(own),
-                own == null ? null : headToHead(opp, own.name()),
+                own == null ? null : headToHead(opp, own.name(), points),
                 keys,
                 conceded.stream().map(ScoutingPlanBuilder::mirror).toList(),
                 landing,
@@ -186,12 +192,18 @@ final class ScoutingPlanBuilder {
         return points;
     }
 
-    private static HeadToHead headToHead(PlayerProfileResponse opp, String ownName) {
+    static List<MatchEntry> meetings(PlayerProfileResponse opp, String ownName) {
         String key = PlayerKey.of(ownName);
-        List<HeadToHeadMatch> list = opp.matches().stream()
-                .filter(m -> PlayerKey.of(m.opponent()).equals(key))
-                .map(m -> new HeadToHeadMatch(m.matchId(), m.matchDate(), "PUBLISHED".equals(m.status()),
-                        m.ralliesLost(), m.ralliesWon()))
+        return opp.matches().stream().filter(m -> PlayerKey.of(m.opponent()).equals(key)).toList();
+    }
+
+    /** Scored points, not rallies won: the AI cannot tell the winner of every rally, so those fall short of the score. */
+    private static HeadToHead headToHead(PlayerProfileResponse opp, String ownName, Map<Long, MatchPoints> points) {
+        List<HeadToHeadMatch> list = meetings(opp, ownName).stream()
+                .map(m -> {
+                    MatchPoints p = points.getOrDefault(m.matchId(), new MatchPoints(m.ralliesLost(), m.ralliesWon()));
+                    return new HeadToHeadMatch(m.matchId(), m.matchDate(), "PUBLISHED".equals(m.status()), p.own(), p.opponent());
+                })
                 .toList();
         return new HeadToHead(list.size(),
                 list.stream().mapToInt(HeadToHeadMatch::ownWon).sum(),
@@ -203,7 +215,8 @@ final class ScoutingPlanBuilder {
         if (analyzed >= 3 && decided >= 60) {
             return new DataQuality(analyzed, decided, "HIGH", "Đủ dữ liệu để tin cậy các xu hướng chính.");
         }
-        if (decided >= 20) {
+        // One match shows one day against one opponent, however many rallies it has.
+        if (analyzed >= 2 && decided >= 20) {
             return new DataQuality(analyzed, decided, "MEDIUM",
                     "Dữ liệu vừa đủ; nên kiểm chứng các nhận định bằng video minh chứng.");
         }

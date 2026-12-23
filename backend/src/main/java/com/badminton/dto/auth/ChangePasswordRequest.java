@@ -1,0 +1,14 @@
+package com.badminton.dto.auth;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+/** The signed-in user changing their own password. */
+public record ChangePasswordRequest(
+        @NotBlank(message = "Hãy nhập mật khẩu hiện tại")
+        String currentPassword,
+        @NotBlank(message = "Mật khẩu mới không được để trống")
+        @Size(min = 8, max = 50, message = "Mật khẩu mới phải từ 8 đến 50 ký tự")
+        String newPassword
+) {
+}

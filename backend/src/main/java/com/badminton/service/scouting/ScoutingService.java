@@ -1,19 +1,25 @@
 package com.badminton.service.scouting;
 
+import com.badminton.service.match.MatchResultService;
 import com.badminton.service.player.PlayerProfileService;
 import com.badminton.common.dto.ErrorType;
 import com.badminton.common.exception.ApiException;
 import com.badminton.dto.admin.AdminSharedReportResponse;
 import com.badminton.dto.admin.PagedResponse;
+import com.badminton.dto.match.MatchResult;
 import com.badminton.dto.player.PlayerProfileResponse;
 import com.badminton.dto.scouting.ScoutingPlan;
 import com.badminton.dto.scouting.ScoutingReportRequest;
 import com.badminton.dto.scouting.ScoutingReportResponse;
+import com.badminton.entity.match.Match;
 import com.badminton.entity.scouting.ScoutingReport;
 import com.badminton.entity.user.User;
+import com.badminton.repository.match.MatchRepository;
 import com.badminton.repository.player.PlayerStatsRepository;
 import com.badminton.repository.scouting.ScoutingReportRepository;
 import com.badminton.repository.user.UserRepository;
+import com.badminton.util.Paging;
+import com.badminton.util.PlayerKey;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -26,8 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Scouting reports: a game plan against one opponent, built from the matches the owner may see
@@ -43,6 +51,8 @@ public class ScoutingService {
     private final UserRepository userRepository;
     private final PlayerProfileService playerProfileService;
     private final PlayerStatsRepository playerStatsRepository;
+    private final MatchRepository matchRepository;
+    private final MatchResultService matchResultService;
     private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
@@ -141,7 +151,7 @@ public class ScoutingService {
     /** Reports open to anyone with the link, most recently changed first: what the admin checks. */
     @Transactional(readOnly = true)
     public PagedResponse<AdminSharedReportResponse> listSharedForAdmin(int page, int size) {
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updatedAt"));
+        PageRequest pageable = Paging.of(page, size, Paging.MAX_SIZE, Sort.by(Sort.Direction.DESC, "updatedAt"));
         return PagedResponse.of(scoutingReportRepository.findByShareTokenIsNotNull(pageable), r ->
                 new AdminSharedReportResponse(r.getId(), r.getTitle(), r.getOpponentName(), r.getOwnPlayerName(),
                         r.getOwner().getEmail(), r.getOwner().getFullName(), r.getShareToken(), r.getUpdatedAt()));
@@ -172,7 +182,23 @@ public class ScoutingService {
             }
         }
         var ends = playerStatsRepository.findRallyEnds(owner.getId(), opponentName.trim().toLowerCase(Locale.ROOT));
-        return ScoutingPlanBuilder.build(opponent, own, ends);
+        return ScoutingPlanBuilder.build(opponent, own, ends, own == null ? Map.of() : meetingPoints(opponent, own.name()));
+    }
+
+    private Map<Long, ScoutingPlanBuilder.MatchPoints> meetingPoints(PlayerProfileResponse opponent, String ownName) {
+        List<Match> matches = matchRepository.findAllById(
+                ScoutingPlanBuilder.meetings(opponent, ownName).stream().map(PlayerProfileResponse.MatchEntry::matchId).toList());
+        Map<Long, MatchResult> results = matchResultService.resultsFor(matches);
+        Map<Long, ScoutingPlanBuilder.MatchPoints> points = new HashMap<>();
+        for (Match match : matches) {
+            MatchResult result = results.get(match.getId());
+            if (result == null) continue;
+            int a = result.games().stream().mapToInt(MatchResult.GameScore::scoreA).sum();
+            int b = result.games().stream().mapToInt(MatchResult.GameScore::scoreB).sum();
+            boolean ownIsA = PlayerKey.of(match.getPlayerAName()).equals(PlayerKey.of(ownName));
+            points.put(match.getId(), ownIsA ? new ScoutingPlanBuilder.MatchPoints(a, b) : new ScoutingPlanBuilder.MatchPoints(b, a));
+        }
+        return points;
     }
 
     private ScoutingReportResponse toResponse(ScoutingReport r, boolean owner, boolean withPlan) {

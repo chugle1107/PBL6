@@ -211,12 +211,12 @@ public class CoachService {
         turn.putArray("parts").addObject().put("text", text);
     }
 
-    /** The clickable rally links in an answer; matchId is null when the link names no match. */
-    public static List<VideoCitation> extractCitations(String text) {
+    /** The clickable rally links in an answer; one that names no match is about contextMatchId, the match asked about. */
+    public static List<VideoCitation> extractCitations(String text, Long contextMatchId) {
         List<VideoCitation> out = new ArrayList<>();
         Matcher m = CITATION.matcher(text);
         while (m.find()) {
-            Long matchId = m.group(1) != null ? Long.valueOf(m.group(1)) : null;
+            Long matchId = m.group(1) != null ? Long.valueOf(m.group(1)) : contextMatchId;
             int minutes = Integer.parseInt(m.group(3));
             int seconds = Integer.parseInt(m.group(4));
             out.add(new VideoCitation(Integer.parseInt(m.group(2)), String.format("%02d:%02d", minutes, seconds),

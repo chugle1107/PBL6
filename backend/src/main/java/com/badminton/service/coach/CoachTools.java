@@ -203,7 +203,7 @@ public class CoachTools {
             m.put("end_time_seconds", scale1(r.getEndTime()));
             m.put("duration_seconds", scale1(r.getDuration()));
             m.put("strokes_count", r.getTotalStrokes());
-            m.put("winner", playerName(match, r.getWinnerPlayer()));
+            m.put("winner", RallySearch.winner(match, r));
             if (r.getScoreA() != null && r.getScoreB() != null) {
                 m.put("score_after", match.getPlayerAName() + " " + r.getScoreA() + " - " + r.getScoreB() + " " + match.getPlayerBName());
             }

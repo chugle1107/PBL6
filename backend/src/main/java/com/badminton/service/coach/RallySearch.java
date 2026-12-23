@@ -137,7 +137,7 @@ final class RallySearch {
             m.put("start_clock", CoachTools.clock(r.getStartTime()));
             m.put("duration_seconds", r.getDuration() == null ? null : r.getDuration().setScale(1, RoundingMode.HALF_UP));
             m.put("strokes_count", strokes);
-            m.put("winner", name(match, r.getWinnerPlayer()));
+            m.put("winner", winner(match, r));
             if (r.getScoreA() != null && r.getScoreB() != null) {
                 m.put("score_after", match.getPlayerAName() + " " + r.getScoreA() + " - " + r.getScoreB() + " " + match.getPlayerBName());
             }
@@ -183,6 +183,12 @@ final class RallySearch {
         }
         String lower = "PLAYER_A".equals(upper) ? "PLAYER_B" : "PLAYER_A";
         return "UPPER".equals(side) ? upper : "LOWER".equals(side) ? lower : null;
+    }
+
+    /** Said in words when unknown: given an empty value, the model names a winner of its own. */
+    static String winner(Match match, RallyResponse r) {
+        String winner = name(match, r.getWinnerPlayer());
+        return winner != null ? winner : "chưa xác định (AI không rõ ai thắng pha này)";
     }
 
     private static String name(Match match, String player) {

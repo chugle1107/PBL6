@@ -154,7 +154,7 @@ class CoachServiceTest {
     @Test
     void extractsRallyLinks() {
         List<VideoCitation> citations = CoachService.extractCitations(
-                "Xem [Pha cầu #3 - 01:56] và [Pha cầu #12 - 10:05], không phải [Pha cầu #x].");
+                "Xem [Pha cầu #3 - 01:56] và [Pha cầu #12 - 10:05], không phải [Pha cầu #x].", null);
 
         assertThat(citations).containsExactly(new VideoCitation(3, "01:56", 116, null),
                 new VideoCitation(12, "10:05", 605, null));
@@ -163,9 +163,9 @@ class CoachServiceTest {
     @Test
     void extractCitations_readsTheMatchOfARallyFromAnotherMatch() {
         List<VideoCitation> citations = CoachService.extractCitations(
-                "Mất điểm ở lưới [Trận #308 - Pha cầu #12 - 05:40] [Trận #297 - Pha cầu #3 - 01:02] [Pha cầu #7 - 02:10]");
+                "Mất điểm ở lưới [Trận #308 - Pha cầu #12 - 05:40] [Trận #297 - Pha cầu #3 - 01:02] [Pha cầu #7 - 02:10]", 342L);
 
         assertThat(citations).containsExactly(new VideoCitation(12, "05:40", 340, 308L),
-                new VideoCitation(3, "01:02", 62, 297L), new VideoCitation(7, "02:10", 130, null));
+                new VideoCitation(3, "01:02", 62, 297L), new VideoCitation(7, "02:10", 130, 342L));
     }
 }

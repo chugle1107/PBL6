@@ -14,6 +14,7 @@ import com.badminton.entity.highlight.HighlightReel;
 import com.badminton.entity.match.Match;
 import com.badminton.repository.highlight.HighlightQueryRepository;
 import com.badminton.repository.highlight.HighlightReelRepository;
+import com.badminton.util.Paging;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -188,7 +189,7 @@ public class HighlightReelService {
     /** Every reel in the system, newest first. status: ALL, ACTIVE (queued or rendering), COMPLETED or FAILED. */
     @Transactional(readOnly = true)
     public PagedResponse<AdminHighlightResponse> listForAdmin(String status, int page, int size) {
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageable = Paging.of(page, size, Paging.MAX_SIZE, Sort.by(Sort.Direction.DESC, "createdAt"));
         String key = status == null ? "ALL" : status.trim().toUpperCase();
         Page<HighlightReel> reels = switch (key) {
             case "ALL" -> highlightReelRepository.findAllBy(pageable);
