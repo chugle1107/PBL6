@@ -59,18 +59,65 @@ export const attachYoutubeVideo = async (
 
 export interface UploadCallbacks {
   onStage: (stage: 'uploading' | 'verifying') => void;
-  onProgress: (percent: number) => void;
-  /** e.g. "3.2 MB/s"; only reported for the direct upload to object storage. */
-  onSpeed?: (speed: string) => void;
+  onProgress: (progress: UploadProgress) => void;
 }
+
+export interface UploadProgress {
+  loaded: number;
+  total: number;
+  /** Averaged over the last seconds; 0 until it can be measured. */
+  bytesPerSecond: number;
+}
+
+/** A connection that sends nothing for this long is taken as lost. */
+const STALL_MS = 2 * 60_000;
+/** After the last byte the server still has to store the file before it answers. */
+const CONFIRM_MS = 10 * 60_000;
+
+/**
+ * Request options that report bytes and speed. There is no limit on the total time, since a 500 MB file on a
+ * slow line needs more than any fixed limit: only a connection that has stopped moving is given up.
+ */
+const trackUpload = (file: File, onProgress: UploadCallbacks['onProgress']) => {
+  const controller = new AbortController();
+  let watchdog = window.setTimeout(() => controller.abort(), STALL_MS);
+  let since = Date.now();
+  let measured = 0;
+  let bytesPerSecond = 0;
+  const upload = {
+    sent: 0,
+    stop: () => window.clearTimeout(watchdog),
+    config: {
+      timeout: 0,
+      signal: controller.signal,
+      onUploadProgress: (e: AxiosProgressEvent) => {
+        const total = e.total ?? file.size;
+        upload.sent = e.loaded;
+        window.clearTimeout(watchdog);
+        watchdog = window.setTimeout(() => controller.abort(), e.loaded < total ? STALL_MS : CONFIRM_MS);
+        const elapsed = (Date.now() - since) / 1000;
+        if (elapsed >= 1) {
+          const speed = (e.loaded - measured) / elapsed;
+          bytesPerSecond = bytesPerSecond ? bytesPerSecond * 0.7 + speed * 0.3 : speed;
+          since = Date.now();
+          measured = e.loaded;
+        }
+        onProgress({ loaded: e.loaded, total, bytesPerSecond });
+      },
+    },
+  };
+  return upload;
+};
 
 /**
  * Uploads a video straight to object storage with a presigned URL (NFR-VID-04), then registers it. When
- * presigning or the storage PUT fails, the file goes through the backend instead. A failure while
- * registering does not upload the whole video a second time.
+ * presigning fails or the storage refuses the file, it goes through the backend instead. A connection lost
+ * halfway is reported, not silently started again from 0%, and a failure while registering does not upload
+ * the whole video a second time.
  */
 export const uploadMatchVideo = async (id: string | number, file: File, cb: UploadCallbacks): Promise<MatchVideo> => {
   let storagePath: string;
+  const toStorage = trackUpload(file, cb.onProgress);
   try {
     const presigned = (await apiClient.post<{ uploadUrl: string; storagePath: string }>(
       `/matches/${id}/videos/upload-url`,
@@ -78,33 +125,27 @@ export const uploadMatchVideo = async (id: string | number, file: File, cb: Uplo
     )).data;
     storagePath = presigned.storagePath;
     cb.onStage('uploading');
-    let since = Date.now();
-    let lastLoaded = 0;
-    await axios.put(presigned.uploadUrl, file, {
-      timeout: 600000,
-      onUploadProgress: (e: AxiosProgressEvent) => {
-        if (!e.total) return;
-        cb.onProgress(Math.round((e.loaded * 100) / e.total));
-        const elapsed = (Date.now() - since) / 1000;
-        if (elapsed > 0.5) {
-          cb.onSpeed?.(`${((e.loaded - lastLoaded) / elapsed / (1024 * 1024)).toFixed(1)} MB/s`);
-          since = Date.now();
-          lastLoaded = e.loaded;
-        }
-      },
-    });
+    await axios.put(presigned.uploadUrl, file, toStorage.config);
   } catch (presignErr) {
+    const refused = axios.isAxiosError(presignErr) && presignErr.response;
+    if (toStorage.sent > 0 && !refused) throw presignErr;
     console.warn('Presigned PUT không khả dụng, tự động chuyển sang Direct Upload:', presignErr);
+    toStorage.stop();
+    cb.onProgress({ loaded: 0, total: file.size, bytesPerSecond: 0 });
     cb.onStage('uploading');
+    const toBackend = trackUpload(file, cb.onProgress);
     const form = new FormData();
     form.append('file', file);
-    return (await apiClient.post<MatchVideo>(`/matches/${id}/videos/direct-upload`, form, {
-      timeout: 600000,
-      headers: { 'Content-Type': 'multipart/form-data' },
-      onUploadProgress: (e: AxiosProgressEvent) => {
-        if (e.total) cb.onProgress(Math.round((e.loaded * 100) / e.total));
-      },
-    })).data;
+    try {
+      return (await apiClient.post<MatchVideo>(`/matches/${id}/videos/direct-upload`, form, {
+        ...toBackend.config,
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })).data;
+    } finally {
+      toBackend.stop();
+    }
+  } finally {
+    toStorage.stop();
   }
 
   cb.onStage('verifying');

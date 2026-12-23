@@ -20,6 +20,16 @@ export const stageText = (status?: AnalysisStatus): string => {
 
 export const ANALYSIS_PHASES = ['Hàng đợi', 'Tải video', 'Nạp AI', 'Phân tích', 'Tổng hợp', 'Hoàn tất'] as const;
 
+/**
+ * The percent only once video is being analysed. Before that the bar stands near 0 however long the queue or the
+ * download takes, so a word says more than "0%"; stageText carries the download's own percent.
+ */
+export const progressLabel = (status?: AnalysisStatus): string => {
+  const phase = analysisPhase(status);
+  if (phase === 0) return 'Đang chờ';
+  return phase < 3 ? 'Đang chuẩn bị' : `${status?.progressPercent ?? 0}%`;
+};
+
 /** Index into ANALYSIS_PHASES. Works for the mock engine and the GPU worker alike. */
 export const analysisPhase = (status?: AnalysisStatus): number => {
   if (!status || status.status === 'QUEUED' || status.status === 'NONE') return 0;
