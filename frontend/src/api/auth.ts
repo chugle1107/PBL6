@@ -1,5 +1,5 @@
 import apiClient from './client';
-import { clearSession, getRefreshToken, saveSession, SessionUser } from '../auth/session';
+import { clearSession, getRefreshToken, saveSession, saveTokens, SessionUser } from '../auth/session';
 import type { UserAccount } from '../types/admin';
 
 /** Sign-in, sign-up, password reset and the signed-in user's own profile. */
@@ -43,6 +43,14 @@ export const requestPasswordReset = async (email: string) => {
 
 export const resetPassword = async (token: string | null, newPassword: string) => {
   await apiClient.post('/auth/reset-password', { token, newPassword });
+};
+
+/** Ends every other session; this one goes on with the new tokens. */
+export const changePassword = async (currentPassword: string, newPassword: string) => {
+  const { accessToken, refreshToken } = (await apiClient.post<{ accessToken: string; refreshToken: string }>(
+    '/users/me/password', { currentPassword, newPassword },
+  )).data;
+  saveTokens(accessToken, refreshToken);
 };
 
 export const getMyProfile = async () => (await apiClient.get<UserAccount>('/users/me')).data;

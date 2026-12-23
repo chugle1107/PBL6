@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { Routes, Route, useParams } from 'react-router-dom';
 import { MainLayout } from '../components/layout/MainLayout';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { AuthGuard } from '../components/guard/AuthGuard';
@@ -24,6 +24,7 @@ import { ScoutingListPage } from '../pages/ScoutingListPage';
 import { ScoutingReportPage } from '../pages/ScoutingReportPage';
 import { HighlightsPage } from '../pages/HighlightsPage';
 import { SharedNotesPage } from '../pages/SharedNotesPage';
+import { NotFoundPage } from '../pages/NotFoundPage';
 import { RouteTitle } from './RouteTitle';
 
 /**
@@ -56,6 +57,7 @@ export const AppRouter: React.FC = () => {
         <Route path="content" element={<AdminDashboardPage />} />
         <Route path="audit" element={<AdminDashboardPage />} />
         <Route path="roles" element={<AdminDashboardPage />} />
+        <Route path="*" element={<NotFoundPage home={{ label: 'Về trang quản trị', to: '/admin' }} />} />
       </Route>
 
       {/* GIAO DIỆN NGƯỜI DÙNG & KHÁCH (CLIENT PORTAL) */}
@@ -140,7 +142,7 @@ export const AppRouter: React.FC = () => {
         />
 
         {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
     </>

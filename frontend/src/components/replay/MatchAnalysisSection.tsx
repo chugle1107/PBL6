@@ -12,6 +12,9 @@ interface MatchAnalysisSectionProps {
   playerRallies: RallyData[];
   playerEvents: AiEventData[];
   playerStatistics: MatchStatisticsData | null;
+  statisticsFailed: boolean;
+  onRetryStatistics: () => void;
+  analysisRunning: boolean;
   currentTime: number;
   handlePlayRally: (rally: RallyData) => void;
   handlePlayPlaylist: (title: string, clips: PlaylistClip[]) => void;
@@ -26,6 +29,9 @@ export const MatchAnalysisSection: React.FC<MatchAnalysisSectionProps> = ({
   playerRallies,
   playerEvents,
   playerStatistics,
+  statisticsFailed,
+  onRetryStatistics,
+  analysisRunning,
   currentTime,
   handlePlayRally,
   handlePlayPlaylist,
@@ -99,8 +105,17 @@ export const MatchAnalysisSection: React.FC<MatchAnalysisSectionProps> = ({
               compact={false}
               onSeekTime={handleSeekToTime}
             />
+          ) : statisticsFailed ? (
+            <div className="py-8 text-center text-xs text-ink/70 space-y-2" role="alert">
+              <p>Chưa tải được số liệu thống kê.</p>
+              <button type="button" onClick={onRetryStatistics} className="font-semibold text-pitch hover:text-pitch-deep">
+                Thử lại
+              </button>
+            </div>
           ) : (
-            <p className="text-xs text-ink/70 py-8 text-center">Số liệu sẽ có khi AI phân tích xong.</p>
+            <p className="text-xs text-ink/70 py-8 text-center">
+              {analysisRunning ? 'Số liệu sẽ có khi AI phân tích xong.' : 'Đang tải số liệu…'}
+            </p>
           )
         )}
       </div>

@@ -11,21 +11,6 @@ import { toast } from '../ui/toastBus';
 import { getMyProfile } from '../../api/auth';
 import { can, getAccessToken, getSessionUser, isSignedIn, updateSessionUser } from '../../auth/session';
 
-// Pages in the light "court" identity: every client page (landing, library, players, scouting,
-// the coach's matches, create, detail, replay, account and profile pages).
-const COURT_ROUTES = [
-  /^\/$/,
-  /^\/public-matches(\/\d+\/replay)?\/?$/,
-  /^\/players(\/[^/]+)?\/?$/,
-  /^\/scouting(\/.*)?$/,
-  /^\/notes\/shared\/.+$/,
-  /^\/highlights\/?$/,
-  /^\/my-matches\/?$/,
-  /^\/matches\/create\/?$/,
-  /^\/matches\/\d+(\/replay)?\/?$/,
-  /^\/(login|register|forgot-password|reset-password|profile)\/?$/,
-];
-
 const permissionsKey = () => {
   const user = getSessionUser();
   return `${user?.role}:${[...(user?.permissions ?? [])].sort().join()}`;
@@ -33,7 +18,6 @@ const permissionsKey = () => {
 
 export const MainLayout: React.FC = () => {
   const location = useLocation();
-  const isCourtPage = COURT_ROUTES.some(route => route.test(location.pathname));
 
   // The role may have changed since sign-in: fetch it again. The new key remounts the page only when
   // the permissions differ, so its buttons follow what the role allows now.
@@ -59,10 +43,11 @@ export const MainLayout: React.FC = () => {
     toast.error(notice);
   }, [location.key, notice]);
 
+  // Every client page is in the light "court" identity; the admin area has its own layout.
   useEffect(() => {
-    document.body.classList.toggle('theme-court', isCourtPage);
+    document.body.classList.add('theme-court');
     return () => document.body.classList.remove('theme-court');
-  }, [isCourtPage]);
+  }, []);
 
   return (
     <HighlightJobsProvider>

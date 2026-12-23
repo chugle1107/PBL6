@@ -267,7 +267,7 @@ export const PlayerProgressPanel: React.FC<{ name: string; onShowWeaknesses: () 
       )}
 
       <p className="text-xs text-ink/65 leading-relaxed">
-        Chỉ ghi “tốt lên” hoặc “kém đi” khi mức thay đổi từ 5 điểm phần trăm trở lên và lớn hơn dao động ngẫu nhiên thông thường.
+        Chỉ ghi “tốt lên” hoặc “kém đi” khi mỗi bên có ít nhất 10 pha, mức thay đổi từ 5 điểm phần trăm trở lên và lớn hơn dao động ngẫu nhiên thông thường.
         Kết quả còn phụ thuộc đối thủ, nên so các trận gặp cùng một người là công bằng nhất.
         Số liệu do AI đọc từ video, hãy xem lại trận để kiểm chứng.
         {data.skippedMatches > 0 && ` Đã bỏ qua ${data.skippedMatches} trận có dưới 15 pha cầu xác định được người thắng.`}

@@ -93,7 +93,7 @@ export const ReplayScoreboard: React.FC<ReplayScoreboardProps> = ({
           aria-label="Bảng điểm"
           title={scoreFromScoreboard
             ? 'Tỉ số đọc từ bảng điểm của video, cập nhật theo thời điểm đang xem'
-            : 'Không đọc được bảng điểm: AI tự đếm số pha thắng từ 0-0 ở đầu video'}
+            : 'Không đọc được từng điểm trên bảng điểm: AI tự đếm số pha thắng, có thể lệch'}
         >
           {[
             { name: match.playerAName, score: liveScore?.playerA, bar: playerAColor.replace('text-', 'bg-') },

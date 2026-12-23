@@ -8,6 +8,7 @@ import { useHighlightJobs } from '../highlight/useHighlightJobs';
 import { isRendering } from '../../api/highlights';
 import { logout } from '../../api/auth';
 import { can, getAccessToken, getSessionUser } from '../../auth/session';
+import { AvatarImage } from '../ui/AvatarImage';
 
 /**
  * An ink strip in the language of a broadcast scoreboard: links follow the logo, the current
@@ -46,22 +47,28 @@ export const Navbar: React.FC = () => {
     setMobileNavOpen(false);
   }, [location.pathname]);
 
-  // Matches the AI is working on right now: a live mark on "Trận của tôi", refreshed per page.
+  // Matches the AI is working on right now: a live mark on "Trận của tôi", refreshed per page and, while one runs,
+  // every 20 seconds so that it goes out when the analysis ends.
   const [analyzingCount, setAnalyzingCount] = useState(0);
+  const analyzing = analyzingCount > 0;
   useEffect(() => {
     if (!token) {
       setAnalyzingCount(0);
       return;
     }
     let cancelled = false;
-    apiClient
-      .get('/matches', { params: { status: 'ANALYZING', page: 0, size: 1 } })
-      .then(res => !cancelled && setAnalyzingCount(res.data.pagination?.totalElements ?? 0))
-      .catch(() => !cancelled && setAnalyzingCount(0));
+    const refresh = () =>
+      apiClient
+        .get('/matches', { params: { status: 'ANALYZING', page: 0, size: 1 } })
+        .then(res => !cancelled && setAnalyzingCount(res.data.pagination?.totalElements ?? 0))
+        .catch(() => !cancelled && setAnalyzingCount(0));
+    refresh();
+    const timer = analyzing ? setInterval(() => !document.hidden && refresh(), 20000) : undefined;
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
-  }, [token, location.pathname]);
+  }, [token, location.pathname, analyzing]);
 
   const handleLogout = async () => {
     try {
@@ -189,11 +196,7 @@ export const Navbar: React.FC = () => {
                   className="flex items-center gap-2 rounded-md px-1.5 h-9 text-sm text-white/80 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                 >
                   <span className="w-7 h-7 rounded-full overflow-hidden bg-white/15 flex items-center justify-center text-xs font-semibold text-white shrink-0">
-                    {user?.avatarUrl ? (
-                      <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
-                    ) : initial ?? (
-                      <User className="h-3.5 w-3.5" />
-                    )}
+                    <AvatarImage src={user?.avatarUrl} fallback={initial ?? <User className="h-3.5 w-3.5" />} />
                   </span>
                   <span className="hidden xl:inline max-w-[10rem] truncate">{user?.fullName || 'Tài khoản'}</span>
                   <ChevronDown className={`h-3.5 w-3.5 transition-transform ${accountOpen ? 'rotate-180' : ''}`} />

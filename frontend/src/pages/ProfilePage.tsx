@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Camera, Save, User as UserIcon } from 'lucide-react';
+import { ChangePasswordForm } from '../components/profile/ChangePasswordForm';
+import { AvatarImage } from '../components/ui/AvatarImage';
 import { Notice } from '../components/ui/Notice';
 import { toast } from '../components/ui/toastBus';
 import { getMyProfile, updateMyProfile, uploadAvatar } from '../api/auth';
@@ -131,11 +133,7 @@ export const ProfilePage: React.FC = () => {
       <section className="rounded-lg bg-sheet border border-ink/10 p-6 flex flex-col sm:flex-row items-center sm:items-start gap-6">
         <div className="relative shrink-0">
           <div className="w-24 h-24 rounded-full overflow-hidden bg-pitch-soft text-pitch-deep flex items-center justify-center">
-            {avatarUrl ? (
-              <img src={avatarUrl} alt="Ảnh đại diện" width={96} height={96} className="w-full h-full object-cover" />
-            ) : (
-              <UserIcon className="w-10 h-10" aria-hidden />
-            )}
+            <AvatarImage src={avatarUrl} alt="Ảnh đại diện" fallback={<UserIcon className="w-10 h-10" aria-hidden />} />
           </div>
           {can('PROFILE_EDIT') && (
             <button
@@ -282,6 +280,7 @@ export const ProfilePage: React.FC = () => {
           </form>
         </section>
       )}
+      {can('PROFILE_EDIT') && profile && <ChangePasswordForm email={profile.email} />}
     </div>
   );
 };

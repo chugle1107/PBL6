@@ -92,6 +92,7 @@ export const AUDIT_ACTION: Record<string, { verb: string; tone: 'pitch' | 'loss'
   ANALYSIS_RETRY: { verb: 'chạy lại phân tích', tone: 'progress' },
   ANALYSIS_CANCEL: { verb: 'hủy phân tích', tone: 'neutral' },
   SHARE_REVOKE: { verb: 'tắt link chia sẻ báo cáo', tone: 'neutral' },
+  NOTE_SHARE_REVOKE: { verb: 'tắt link ghi chú của trận', tone: 'neutral' },
   HIGHLIGHT_DELETE: { verb: 'xóa video highlight', tone: 'loss' },
   USER_ROLE_CHANGE: { verb: 'đổi vai trò tài khoản', tone: 'info' },
   ROLE_CREATE: { verb: 'tạo vai trò', tone: 'pitch' },

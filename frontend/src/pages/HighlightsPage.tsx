@@ -1,11 +1,13 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { can } from '../auth/session';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Download, Film, Loader2, Play, Trash2, X } from 'lucide-react';
 import { HighlightReel, isRendering, queuedText } from '../api/highlights';
 import { useHighlightJobs } from '../components/highlight/useHighlightJobs';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Pagination, usePage } from '../components/ui/Pagination';
+import { toast } from '../components/ui/toastBus';
 
 const PAGE_SIZE = 9;
 
@@ -30,13 +32,19 @@ export const HighlightsPage: React.FC = () => {
   const open = (reel: HighlightReel) => setParams({ watch: String(reel.id) });
   const close = () => setParams({});
 
-  const handleDelete = async (reel: HighlightReel) => {
-    if (!window.confirm(`Xóa video "${reel.title}"? Không khôi phục được.`)) return;
+  const [toDelete, setToDelete] = useState<HighlightReel | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const handleDelete = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
     try {
-      await remove(reel);
-      if (watchId === reel.id) close();
+      await remove(toDelete);
+      if (watchId === toDelete.id) close();
+      setToDelete(null);
     } catch {
-      window.alert('Không xóa được video. Hãy thử lại.');
+      toast.error('Không xóa được video. Hãy thử lại.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -76,11 +84,25 @@ export const HighlightsPage: React.FC = () => {
         <>
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {reels.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(reel => (
-              <ReelCard key={reel.id} reel={reel} onOpen={() => open(reel)} onDelete={() => handleDelete(reel)} />
+              <ReelCard key={reel.id} reel={reel} onOpen={() => open(reel)} onDelete={() => setToDelete(reel)} />
             ))}
           </ul>
           <Pagination page={page} totalPages={Math.ceil(reels.length / PAGE_SIZE)} onChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
         </>
+      )}
+
+      {toDelete && (
+        <ConfirmDialog
+          title="Xóa video highlight?"
+          confirmLabel="Xóa video"
+          busyLabel="Đang xóa…"
+          danger
+          busy={deleting}
+          onConfirm={handleDelete}
+          onCancel={() => setToDelete(null)}
+        >
+          <strong className="text-ink">{toDelete.title}</strong> sẽ bị xóa hẳn, không khôi phục được. Trận gốc không bị ảnh hưởng.
+        </ConfirmDialog>
       )}
 
       {watching && watching.videoUrl && (

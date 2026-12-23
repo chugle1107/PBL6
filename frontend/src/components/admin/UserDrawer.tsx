@@ -6,6 +6,7 @@ import { can } from '../../auth/session';
 import type { RoleInfo, UserAccount, UserOverview } from '../../types/admin';
 import { AuditFeed } from './AuditFeed';
 import { matchThumbnail } from './MatchDrawer';
+import { AvatarImage } from '../ui/AvatarImage';
 import { Drawer, DrawerSection, FigureRow, LoadError, MatchStatusBadge, Pill, TextAction } from './adminUi';
 import { formatDate, formatDateTime, getLevelLabel, loadErrorText, numberFormat, timeAgo } from './adminFormat';
 
@@ -71,7 +72,7 @@ export const UserDrawer: React.FC<UserDrawerProps> = ({ user: u, self, busy, onC
       title={
         <span className="flex items-center gap-3">
           <span className="w-10 h-10 rounded-full overflow-hidden bg-pitch-soft text-pitch-deep flex items-center justify-center text-sm font-semibold shrink-0">
-            {u.avatarUrl ? <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" /> : (u.fullName || u.email || '?').charAt(0).toUpperCase()}
+            <AvatarImage src={u.avatarUrl} fallback={(u.fullName || u.email || '?').charAt(0).toUpperCase()} />
           </span>
           <span className="min-w-0">
             <span className="block truncate">{u.fullName || 'Chưa đặt tên'}</span>

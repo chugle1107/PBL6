@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../../api/client';
+import { errorMessage } from '../../api/errors';
 import { saveSession } from '../../auth/session';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
@@ -8,7 +9,14 @@ const GSI_SRC = 'https://accounts.google.com/gsi/client';
 
 declare global {
   interface Window {
-    google?: any;
+    google?: {
+      accounts: {
+        id: {
+          initialize: (options: { client_id: string; callback: (resp: { credential?: string }) => void }) => void;
+          renderButton: (parent: HTMLElement, options: Record<string, string | number>) => void;
+        };
+      };
+    };
   }
 }
 
@@ -46,7 +54,7 @@ export const GoogleSignInButton: React.FC<Props> = ({ onError }) => {
 
     loadGsiScript()
       .then(() => {
-        if (cancelled || !containerRef.current) return;
+        if (cancelled || !containerRef.current || !window.google) return;
         window.google.accounts.id.initialize({
           client_id: GOOGLE_CLIENT_ID,
           callback: async (resp: { credential?: string }) => {
@@ -56,8 +64,8 @@ export const GoogleSignInButton: React.FC<Props> = ({ onError }) => {
               const { accessToken, refreshToken, user } = res.data;
               saveSession(accessToken, refreshToken, user);
               navigate(user.role === 'ROLE_ADMIN' ? '/admin' : '/my-matches');
-            } catch (err: any) {
-              onError?.(err.response?.data?.message || 'Đăng nhập Google không thành công.');
+            } catch (err) {
+              onError?.(errorMessage(err, 'Đăng nhập Google không thành công.'));
             }
           },
         });

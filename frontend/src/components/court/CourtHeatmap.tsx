@@ -32,11 +32,16 @@ const formatClock = (secs: number) => {
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 };
 
-/** "cuối sân, cánh trái": depth from the net and side as seen from the camera. */
-const zoneName = (point: [number, number]) => {
+/**
+ * "cuối sân, cánh trái": depth from the net, and the side as the player whose shots are shown sees it facing the
+ * net, like the player page and scouting reports. The camera stands behind the lower half, so the upper player's
+ * left is on its right.
+ */
+const zoneNameFor = (player: Side, point: [number, number]) => {
   const depth = Math.abs(point[1] - 0.5) * 2;
   const depthName = depth < 1 / 3 ? 'gần lưới' : depth < 2 / 3 ? 'giữa sân' : 'cuối sân';
-  const sideName = point[0] < 1 / 3 ? 'cánh trái' : point[0] > 2 / 3 ? 'cánh phải' : 'giữa';
+  const across = player === 'UPPER' ? 1 - point[0] : point[0];
+  const sideName = across < 1 / 3 ? 'cánh trái' : across > 2 / 3 ? 'cánh phải' : 'giữa';
   return `${depthName}, ${sideName}`;
 };
 
@@ -108,17 +113,17 @@ export const CourtHeatmap: React.FC<CourtHeatmapProps> = ({
 
   const cellW = COURT_RECT.width / ALONG_BINS;
   const cellH = COURT_RECT.height / ACROSS_BINS;
-  const cellCentre = (c: Cell): [number, number] => [(c.across + 0.5) / ACROSS_BINS, (c.along + 0.5) / ALONG_BINS];
+  const zoneName = (c: Cell) => zoneNameFor(player, [(c.across + 0.5) / ACROSS_BINS, (c.along + 0.5) / ALONG_BINS]);
 
   // Top zones in plain words: the 3 x 3 zone of each cell, summed.
   const topZones = useMemo(() => {
     const zones = new Map<string, number>();
     for (const [, c] of cells) {
-      const name = zoneName(cellCentre(c));
+      const name = zoneName(c);
       zones.set(name, (zones.get(name) ?? 0) + c.shots.length);
     }
     return [...zones.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2);
-  }, [cells]);  
+  }, [cells]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hoveredCell = cells.find(([key]) => key === hovered)?.[1];
   const strokeText = stroke === 'ALL' ? 'cú' : `cú ${strokeLabelLower(stroke)}`;
@@ -190,14 +195,14 @@ export const CourtHeatmap: React.FC<CourtHeatmapProps> = ({
                 className="cursor-pointer"
                 onMouseEnter={() => setHovered(key)}
                 onFocus={() => setHovered(key)}
-                onClick={() => onPlayPlaylist(`${subject}: ${zoneName(cellCentre(c))}`, toClips(c.shots))}
+                onClick={() => onPlayPlaylist(`${subject}: ${zoneName(c)}`, toClips(c.shots))}
                 tabIndex={0}
                 role="button"
-                aria-label={`${c.shots.length} cú ở ${zoneName(cellCentre(c))}, bấm để xem`}
+                aria-label={`${c.shots.length} cú ở ${zoneName(c)}, bấm để xem`}
                 onKeyDown={e => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    onPlayPlaylist(`${subject}: ${zoneName(cellCentre(c))}`, toClips(c.shots));
+                    onPlayPlaylist(`${subject}: ${zoneName(c)}`, toClips(c.shots));
                   }
                 }}
               />
@@ -220,7 +225,7 @@ export const CourtHeatmap: React.FC<CourtHeatmapProps> = ({
             }}
           >
             <span className="font-semibold tabular-nums">{hoveredCell.shots.length} cú</span>
-            <span className="text-white/70"> · {Math.round((hoveredCell.shots.length / Math.max(1, placed)) * 100)}% · {zoneName(cellCentre(hoveredCell))}</span>
+            <span className="text-white/70"> · {Math.round((hoveredCell.shots.length / Math.max(1, placed)) * 100)}% · {zoneName(hoveredCell)}</span>
             <div className="text-white/60">Bấm để xem các cú này</div>
           </div>
         )}
@@ -266,7 +271,7 @@ export const CourtHeatmap: React.FC<CourtHeatmapProps> = ({
       )}
 
       <p className="text-[11px] text-ink/65 leading-relaxed">
-        Bấm một ô để xem các cú ở đó. Trái/phải tính theo góc nhìn camera.
+        Bấm một ô để xem các cú ở đó. Trái/phải theo hướng {nameOf(player)} nhìn lên lưới.
         {mode === 'LANDING' && ' Chỗ cầu rơi là ước lượng, lấy theo chỗ đối thủ đứng đỡ cầu, lệch khoảng 1–1,5 m.'}
       </p>
     </div>

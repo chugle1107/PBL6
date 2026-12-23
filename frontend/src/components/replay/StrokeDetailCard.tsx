@@ -1,14 +1,12 @@
 import React from 'react';
 import { 
-  AlertTriangle, CheckCircle2, Zap, Activity,
+  AlertTriangle, CheckCircle2,
   Play, RotateCcw, Target, Sparkles, User, Crosshair
 } from 'lucide-react';
 import { AiEventData } from '../../types/replay';
 import { normalizeStrokeSide } from '../../utils/strokeSide';
 import { strokeLabel } from '../../utils/strokeLabels';
-
-/** A measured value, or a dash: no placeholder numbers when the AI did not measure it. */
-const measured = (value?: number | null) => (value != null && value >= 0.5 ? value.toFixed(0) : '—');
+import { formatLongClock } from '../../utils/clock';
 
 interface StrokeDetailCardProps {
   event: AiEventData | null;
@@ -145,7 +143,7 @@ export const StrokeDetailCard: React.FC<StrokeDetailCardProps> = ({
                 <span className="truncate">{playerName}</span>
               </span>
               <span className="text-ink/40 shrink-0">•</span>
-              <span className="tabular-nums text-ink/70 shrink-0">{event.timeSeconds.toFixed(1)}s</span>
+              <span className="tabular-nums text-ink/70 shrink-0">{formatLongClock(event.timeSeconds)}</span>
             </div>
           </div>
         </div>
@@ -216,31 +214,6 @@ export const StrokeDetailCard: React.FC<StrokeDetailCardProps> = ({
       {/* 3. Grid Thông số Kỹ thuật & Telemetry */}
       <div className="grid grid-cols-2 gap-3 text-xs">
         
-        {/* Tốc độ cầu */}
-        <div className="p-3 rounded-lg bg-ink/[0.04] border border-ink/10 space-y-1">
-          <div className="flex items-center gap-1.5 text-ink/70 text-[11px]">
-            <Zap className="w-3.5 h-3.5 text-amber-700" />
-            <span>Tốc độ cầu</span>
-          </div>
-          <div className="text-base font-black tabular-nums text-ink flex items-baseline gap-1">
-            {/* Measured in pixels per second of video, not km/h: the camera is not calibrated. */}
-            <span>{measured(event.averageShuttleSpeedImagePerSecond)}</span>
-            <span className="text-[11px] font-normal text-ink/70">px/s</span>
-          </div>
-        </div>
-
-        {/* Tốc độ cổ tay */}
-        <div className="p-3 rounded-lg bg-ink/[0.04] border border-ink/10 space-y-1">
-          <div className="flex items-center gap-1.5 text-ink/70 text-[11px]">
-            <Activity className="w-3.5 h-3.5 text-sky-700" />
-            <span>Tốc độ cổ tay</span>
-          </div>
-          <div className="text-base font-black tabular-nums text-ink flex items-baseline gap-1">
-            <span>{measured(event.averageWristSpeedImagePerSecond)}</span>
-            <span className="text-[11px] font-normal text-ink/70">px/s</span>
-          </div>
-        </div>
-
         {/* Trạng thái chiến thuật */}
         <div className="p-3 rounded-lg bg-ink/[0.04] border border-ink/10 space-y-1">
           <div className="flex items-center gap-1.5 text-ink/70 text-[11px]">

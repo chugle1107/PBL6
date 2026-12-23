@@ -6,6 +6,7 @@ import { errorMessage } from '../../api/errors';
 import { can, getSessionUser } from '../../auth/session';
 import type { RoleInfo, UserAccount } from '../../types/admin';
 import type { AdminOutletContext } from '../layout/AdminLayout';
+import { AvatarImage } from '../ui/AvatarImage';
 import { EmptyState } from '../ui/EmptyState';
 import { UserDrawer } from './UserDrawer';
 import { toast } from '../ui/toastBus';
@@ -33,6 +34,7 @@ import {
 } from './adminUi';
 import { usePage } from '../ui/Pagination';
 import { EXPORT_LIMIT, PAGE_SIZE, downloadCsv, formatDate, getLevelLabel, loadErrorText } from './adminFormat';
+import { useLatestRequest } from '../../hooks/useLatestRequest';
 
 const STATUSES = ['ALL', 'ACTIVE', 'LOCKED'];
 
@@ -74,18 +76,20 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
   const [pageIndex, setPageIndex] = usePage(JSON.stringify([search, status, sort, hideTest]));
   const me = getSessionUser();
   const isSelf = (u: UserAccount) => Boolean(me?.email && u.email?.toLowerCase() === me.email.toLowerCase());
-
+  const startRequest = useLatestRequest();
   const fetchUsers = async (q: string, s: string, pg = pageIndex, showSpinner = true) => {
+    const isLatest = startRequest();
     try {
       if (showSpinner) setLoading(true);
       const page = await listUsers(q, s, PAGE_SIZE, listOptions, pg);
+      if (!isLatest()) return;
       setUsers(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
     } catch (err) {
-      setLoadError(loadErrorText(err, 'danh sách người dùng'));
+      if (isLatest()) setLoadError(loadErrorText(err, 'danh sách người dùng'));
     } finally {
-      if (showSpinner) setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   };
 
@@ -176,11 +180,12 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
     }
   };
 
+  // The dashboard figures include test accounts; without them only the open list's own total is known.
   const tabs = [
     { key: 'ALL', label: 'Tất cả', count: metrics?.totalUsers },
     { key: 'ACTIVE', label: 'Đang hoạt động', count: metrics?.activeUsers },
     { key: 'LOCKED', label: 'Đã khóa', count: metrics?.lockedUsers },
-  ];
+  ].map((tab) => (hideTest ? { ...tab, count: tab.key === status && !loading ? total : undefined } : tab));
 
   return (
     <div className="space-y-5">
@@ -243,11 +248,7 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
                       <td className={tdClass}>
                         <div className="flex items-center gap-3 min-w-0">
                           <span className="w-8 h-8 rounded-full overflow-hidden bg-pitch-soft text-pitch-deep flex items-center justify-center text-xs font-semibold shrink-0">
-                            {u.avatarUrl ? (
-                              <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" />
-                            ) : (
-                              (u.fullName || u.email || '?').charAt(0).toUpperCase()
-                            )}
+                            <AvatarImage src={u.avatarUrl} fallback={(u.fullName || u.email || '?').charAt(0).toUpperCase()} />
                           </span>
                           {/* The name opens the drawer by keyboard as well; the row does it by mouse. */}
                           <button type="button" onClick={() => setOpen(u.id)} className="min-w-0 text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pitch/40">

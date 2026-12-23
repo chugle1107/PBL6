@@ -8,6 +8,7 @@ import { AuditFeed } from './AuditFeed';
 import { FilterTabs, LoadError, AdminPager, SectionHeader, Sheet, SkeletonRows } from './adminUi';
 import { usePage } from '../ui/Pagination';
 import { PAGE_SIZE, loadErrorText } from './adminFormat';
+import { useLatestRequest } from '../../hooks/useLatestRequest';
 
 const TYPES = [
   { key: 'ALL', label: 'Tất cả' },
@@ -41,18 +42,20 @@ export const AuditSection: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [pageIndex, setPageIndex] = usePage(type);
-
+  const startRequest = useLatestRequest();
   const fetchLog = async (t: string, pg = pageIndex, spinner = true) => {
+    const isLatest = startRequest();
     try {
       if (spinner) setLoading(true);
       const page = await listAuditLog(t, PAGE_SIZE, pg);
+      if (!isLatest()) return;
       setEntries(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setError(null);
     } catch (err) {
-      setError(loadErrorText(err, 'nhật ký quản trị'));
+      if (isLatest()) setError(loadErrorText(err, 'nhật ký quản trị'));
     } finally {
-      if (spinner) setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   };
 

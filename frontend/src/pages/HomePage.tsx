@@ -58,6 +58,7 @@ const FEATURES = [
     text: 'Các điểm mất được gom thành nhóm: tự đánh hỏng ở lưới, hay bị đối thủ đập ăn điểm ngay sau một cú nâng cầu non. Bấm vào từng nhóm để xem ngay các pha tương ứng mà không phải tua video.',
     image: '/landing/points.webp',
     alt: 'Mục Vì sao mất điểm: Chou Tien Chen mất 20 điểm, 6 điểm kết thúc bằng cú kéo lưới của chính anh',
+    caption: 'Ảnh chụp từ trận Chou Tien Chen gặp Kento Momota',
     width: 720,
     height: 1176,
     narrow: true,
@@ -69,6 +70,7 @@ const FEATURES = [
     text: 'Bản đồ nhiệt trực quan trên sân 2D cho từng vận động viên: khu vực cầu hay tiếp đất, hoặc vị trí đứng khi ra đòn. Dễ dàng lọc theo loại kỹ thuật (Smash, Drop, Net) và nhấp vào từng ô sân để xem lại các cú đánh đó.',
     image: '/landing/heatmap.webp',
     alt: 'Bản đồ nhiệt chỗ cầu rơi của Chou Tien Chen trên sân của Kento Momota',
+    caption: 'Ảnh chụp từ trận Chou Tien Chen gặp Kento Momota',
     width: 1100,
     height: 588,
     narrow: false,
@@ -304,7 +306,7 @@ export const HomePage: React.FC = () => {
                       className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800 group"
                     >
                       <span className="w-6 h-[2px] bg-emerald-600 transition-all group-hover:w-9" aria-hidden />
-                      <span>Xem thử trên trận {showcase.playerAName} gặp {showcase.playerBName}</span>
+                      <span>Mở thử trong thư viện: {showcase.playerAName} gặp {showcase.playerBName}</span>
                       <ChevronRight className="w-4 h-4 -ml-1 transition-transform group-hover:translate-x-1" />
                     </Link>
                   )}
@@ -345,6 +347,7 @@ export const HomePage: React.FC = () => {
                       />
                     </div>
                   </div>
+                  {feature.caption && <p className="mt-3 text-center text-sm text-slate-500">{feature.caption}</p>}
                 </div>
               </div>
             );

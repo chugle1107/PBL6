@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, Film, Link2, Link2Off, Play, Trash2 } from 'lucide-react';
-import { deleteHighlightAsAdmin, listAdminHighlights, listSharedReports, revokeSharedReport } from '../../api/admin';
+import {
+  deleteHighlightAsAdmin, listAdminHighlights, listSharedNotes, listSharedReports, revokeSharedNotes, revokeSharedReport,
+} from '../../api/admin';
 import { errorMessage } from '../../api/errors';
 import { can } from '../../auth/session';
-import type { AdminHighlight, AdminSharedReport } from '../../types/admin';
+import type { AdminHighlight, AdminSharedNotes, AdminSharedReport } from '../../types/admin';
 import type { AdminOutletContext } from '../layout/AdminLayout';
 import { EmptyState } from '../ui/EmptyState';
 import { toast } from '../ui/toastBus';
@@ -27,20 +29,22 @@ import {
 } from './adminUi';
 import { usePage } from '../ui/Pagination';
 import { PAGE_SIZE, formatDateTime, formatDuration, formatSize, loadErrorText, timeAgo } from './adminFormat';
+import { useLatestRequest } from '../../hooks/useLatestRequest';
 
 /**
- * /admin/content: what users make beyond matches. Scouting reports can be opened by anyone holding
- * their link, so the admin can turn a link off; highlight reels take storage, so the admin can remove them.
+ * /admin/content: what users make beyond matches. Scouting reports and match notes can be opened by anyone
+ * holding their link, so the admin can turn a link off; highlight reels take storage, so the admin can remove them.
  */
 export const ContentSection: React.FC<AdminOutletContext> = ({ metrics, refreshMetrics }) => {
   const [params, setParams] = useSearchParams();
-  const view = params.get('view') === 'highlights' ? 'highlights' : 'reports';
+  const param = params.get('view');
+  const view = param === 'highlights' || param === 'notes' ? param : 'reports';
 
   return (
     <div className="space-y-5">
       <SectionHeader
         title="Chia sẻ & highlight"
-        description="Báo cáo trinh sát đang mở bằng link và video highlight người dùng đã dựng."
+        description="Báo cáo trinh sát và ghi chú đang mở bằng link, cùng video highlight người dùng đã dựng."
       />
       <FilterTabs
         label="Chọn loại nội dung"
@@ -48,10 +52,13 @@ export const ContentSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
         onChange={(key) => setParams(key === 'reports' ? {} : { view: key }, { replace: true })}
         tabs={[
           { key: 'reports', label: 'Link trinh sát đang mở', count: metrics?.sharedReports },
+          { key: 'notes', label: 'Link ghi chú đang mở', count: metrics?.sharedNotes },
           { key: 'highlights', label: 'Video highlight', count: metrics?.highlightReels },
         ]}
       />
-      {view === 'reports' ? <SharedReports onChanged={refreshMetrics} /> : <Highlights onChanged={refreshMetrics} />}
+      {view === 'reports' && <SharedReports onChanged={refreshMetrics} />}
+      {view === 'notes' && <SharedNotes onChanged={refreshMetrics} />}
+      {view === 'highlights' && <Highlights onChanged={refreshMetrics} />}
     </div>
   );
 };
@@ -65,18 +72,20 @@ const SharedReports: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
   const [busy, setBusy] = useState(false);
 
   const [pageIndex, setPageIndex] = usePage('');
-
+  const startRequest = useLatestRequest();
   const fetchReports = async (pg = pageIndex, showSpinner = true) => {
+    const isLatest = startRequest();
     try {
       if (showSpinner) setLoading(true);
       const page = await listSharedReports(PAGE_SIZE, pg);
+      if (!isLatest()) return;
       setReports(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
     } catch (err) {
-      setLoadError(loadErrorText(err, 'danh sách link chia sẻ'));
+      if (isLatest()) setLoadError(loadErrorText(err, 'danh sách link chia sẻ'));
     } finally {
-      if (showSpinner) setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   };
 
@@ -185,6 +194,136 @@ const SharedReports: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
   );
 };
 
+const notesTitle = (n: AdminSharedNotes) => `${n.playerAName} gặp ${n.playerBName}`;
+
+const SharedNotes: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
+  const [notes, setNotes] = useState<AdminSharedNotes[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [toRevoke, setToRevoke] = useState<AdminSharedNotes | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [pageIndex, setPageIndex] = usePage('');
+  const startRequest = useLatestRequest();
+  const fetchNotes = async (pg = pageIndex, showSpinner = true) => {
+    const isLatest = startRequest();
+    try {
+      if (showSpinner) setLoading(true);
+      const page = await listSharedNotes(PAGE_SIZE, pg);
+      if (!isLatest()) return;
+      setNotes(page.data || []);
+      setTotal(page.pagination?.totalElements ?? (page.data || []).length);
+      setLoadError(null);
+    } catch (err) {
+      if (isLatest()) setLoadError(loadErrorText(err, 'danh sách link ghi chú'));
+    } finally {
+      if (isLatest()) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchNotes();
+  }, [pageIndex]);
+
+  const revoke = async () => {
+    if (!toRevoke) return;
+    setBusy(true);
+    try {
+      await revokeSharedNotes(toRevoke.id);
+      setNotes((prev) => prev.filter((r) => r.id !== toRevoke.id));
+      setTotal((t) => t - 1);
+      toast.success(`Đã tắt link ghi chú của trận "${notesTitle(toRevoke)}".`);
+      setToRevoke(null);
+      onChanged();
+    } catch (err) {
+      toast.error(errorMessage(err, 'Không tắt được link chia sẻ.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {loadError && <LoadError message={loadError} onRetry={() => fetchNotes()} />}
+      <Sheet className="overflow-hidden">
+        {loading ? (
+          <SkeletonRows rows={4} />
+        ) : !loadError && notes.length === 0 ? (
+          <EmptyState compact icon={Link2} title="Không có link ghi chú nào đang mở" description="Khi người dùng chia sẻ ghi chú của một trận, link sẽ hiện ở đây." />
+        ) : (
+          <div className="relative overflow-x-auto">
+            <table className={tableClass}>
+              <thead className={theadClass}>
+                <tr>
+                  <th className={thClass}>Trận</th>
+                  <th className={thClass}>Người chia sẻ</th>
+                  <th className={thClass}>Mở link</th>
+                  <th className={`${thClass} text-right`}>
+                    <span className="sr-only">Thao tác</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {notes.map((r) => (
+                  <tr key={r.id} className={rowClass}>
+                    <td className={`${tdClass} max-w-[24rem]`}>
+                      <p className="font-medium text-ink truncate">{notesTitle(r)}</p>
+                    </td>
+                    <td className={`${tdClass} max-w-[16rem]`}>
+                      <p className="text-ink truncate">{r.authorName || r.authorEmail}</p>
+                      {r.authorName && <p className="text-xs text-ink/60 truncate">{r.authorEmail}</p>}
+                    </td>
+                    <td className={`${tdClass} whitespace-nowrap text-ink/70`} title={formatDateTime(r.createdAt)}>
+                      {timeAgo(r.createdAt)}
+                    </td>
+                    <td className={`${tdClass} text-right whitespace-nowrap`}>
+                      <div className="inline-flex items-center gap-1.5">
+                        <a
+                          href={`/notes/shared/${r.shareToken}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Mở link như khách"
+                          aria-label={`Mở link của ghi chú ${notesTitle(r)} như khách`}
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-md text-ink/60 hover:text-ink hover:bg-ink/[0.06]"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                        {can('ADMIN_CONTENT_MANAGE') && (
+                          <TextAction onClick={() => setToRevoke(r)} className="hover:!border-loss hover:!text-loss">
+                            <Link2Off className="w-3.5 h-3.5" aria-hidden />
+                            Tắt link
+                          </TextAction>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!loading && <AdminPager page={pageIndex} total={total} onChange={setPageIndex} />}
+      </Sheet>
+
+      {toRevoke && (
+        <ConfirmDialog
+          title="Tắt link chia sẻ?"
+          confirmLabel="Tắt link"
+          busyLabel="Đang tắt…"
+          danger
+          busy={busy}
+          onConfirm={revoke}
+          onCancel={() => setToRevoke(null)}
+        >
+          Ai đang giữ link ghi chú của trận <strong className="text-ink">{notesTitle(toRevoke)}</strong> sẽ không mở được nữa. Ghi chú vẫn còn
+          trong tài khoản của người viết, và họ có thể chia sẻ lại bằng link mới.
+        </ConfirmDialog>
+      )}
+    </>
+  );
+};
+
 const REEL_STATUS: Record<string, { label: string; tone: 'pitch' | 'progress' | 'loss' }> = {
   COMPLETED: { label: 'Đã dựng xong', tone: 'pitch' },
   RENDERING: { label: 'Đang dựng', tone: 'progress' },
@@ -202,18 +341,20 @@ const Highlights: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
   const [busy, setBusy] = useState(false);
 
   const [pageIndex, setPageIndex] = usePage(status);
-
+  const startRequest = useLatestRequest();
   const fetchReels = async (s: string, pg = pageIndex, showSpinner = true) => {
+    const isLatest = startRequest();
     try {
       if (showSpinner) setLoading(true);
       const page = await listAdminHighlights(s, PAGE_SIZE, pg);
+      if (!isLatest()) return;
       setReels(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
     } catch (err) {
-      setLoadError(loadErrorText(err, 'danh sách video highlight'));
+      if (isLatest()) setLoadError(loadErrorText(err, 'danh sách video highlight'));
     } finally {
-      if (showSpinner) setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   };
 
