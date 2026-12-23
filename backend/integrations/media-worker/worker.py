@@ -21,6 +21,8 @@ from typing import Any, Dict
 
 import pika
 import psycopg2
+from boto3.exceptions import S3UploadFailedError
+from botocore.exceptions import ConnectionError as BotoConnectionError, HTTPClientError
 
 from config import settings
 from render import Clip, RenderError, render_reel
@@ -33,6 +35,9 @@ logger = logging.getLogger(__name__)
 # Over this the storage provider refuses the upload (Supabase: 50 MB per file).
 MAX_UPLOAD_BYTES = int(os.getenv("HIGHLIGHT_MAX_UPLOAD_BYTES", str(49 * 1024 * 1024)))
 DB_RETRY_SECONDS = 30
+MAX_THUMBNAIL_RETRIES = 5
+TRANSIENT_ERRORS = (psycopg2.OperationalError, S3UploadFailedError, BotoConnectionError, HTTPClientError)
+thumbnail_retries: Dict[Any, int] = {}
 GENERIC_FAILURE = "Dựng video thất bại. Hãy thử lại; nếu vẫn lỗi, hãy chọn ít pha cầu hơn."
 
 
@@ -157,11 +162,27 @@ def _settle(connection, channel, delivery_tag: int, ack: bool, requeue: bool = F
 
 
 def _run_thumbnail(connection, channel, delivery_tag: int, payload: Dict[str, Any]) -> None:
-    """A card thumbnail is a nicety: on failure the card keeps its placeholder, so the job is dropped."""
+    """A card thumbnail is a nicety: on failure the card keeps its placeholder, so the job is dropped.
+
+    Unless the database or storage was out of reach, which passes: then it is tried again a few times.
+    """
+    match_id = payload.get("matchId")
     try:
         process_thumbnail_job(payload)
+        thumbnail_retries.pop(match_id, None)
+    except TRANSIENT_ERRORS as e:
+        tries = thumbnail_retries.get(match_id, 0) + 1
+        if tries <= MAX_THUMBNAIL_RETRIES:
+            thumbnail_retries[match_id] = tries
+            logger.warning("Thumbnail for match %s: no connection (%s). Requeueing in %s seconds (%s/%s).",
+                           match_id, e, DB_RETRY_SECONDS, tries, MAX_THUMBNAIL_RETRIES)
+            time.sleep(DB_RETRY_SECONDS)
+            _settle(connection, channel, delivery_tag, ack=False, requeue=True)
+            return
+        thumbnail_retries.pop(match_id, None)
+        logger.warning("Thumbnail for match %s given up after %s retries: %s", match_id, MAX_THUMBNAIL_RETRIES, e)
     except Exception as e:
-        logger.warning("Thumbnail for match %s failed: %s", payload.get("matchId"), e)
+        logger.warning("Thumbnail for match %s failed: %s", match_id, e)
     _settle(connection, channel, delivery_tag, ack=True)
 
 

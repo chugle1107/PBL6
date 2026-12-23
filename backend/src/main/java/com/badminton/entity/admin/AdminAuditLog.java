@@ -23,7 +23,7 @@ public class AdminAuditLog {
     @Column(name = "admin_email", nullable = false, length = 255)
     private String adminEmail;
 
-    /** MATCH_PUBLISH, MATCH_UNPUBLISH, MATCH_DELETE, MATCH_RESTORE, USER_LOCK, USER_UNLOCK, ANALYSIS_RETRY, ANALYSIS_CANCEL, SHARE_REVOKE, HIGHLIGHT_DELETE */
+    /** MATCH_PUBLISH, MATCH_UNPUBLISH, MATCH_DELETE, MATCH_RESTORE, USER_LOCK, USER_UNLOCK, ANALYSIS_RETRY, ANALYSIS_CANCEL, SHARE_REVOKE, NOTE_SHARE_REVOKE, HIGHLIGHT_DELETE */
     @Column(nullable = false, length = 40)
     private String action;
 

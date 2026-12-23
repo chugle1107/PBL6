@@ -89,6 +89,16 @@ class MatchNoteServiceTest {
     }
 
     @Test
+    void theAdminTurnsOffAnyonesLinkAndLearnsTheMatch() {
+        MatchNoteShare share = MatchNoteShare.builder().id(4L).match(match).author(coach).token("t").build();
+        when(shares.findById(4L)).thenReturn(Optional.of(share));
+
+        assertThat(service.revokeShareForAdmin(4L)).isEqualTo(7L);
+        verify(shares).delete(share);
+        verify(notes, never()).delete(any());
+    }
+
+    @Test
     void theLinkShowsTheAuthorsNotesUntilTheyLoseTheMatch() {
         when(shares.findByToken("t")).thenReturn(Optional.of(
                 MatchNoteShare.builder().match(match).author(coach).token("t").build()));

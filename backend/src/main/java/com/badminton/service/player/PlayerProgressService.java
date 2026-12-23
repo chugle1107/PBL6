@@ -39,6 +39,8 @@ public class PlayerProgressService {
     static final int MIN_RALLIES = 15;
     private static final int MIN_BUCKET_RALLIES = 8;
     private static final int MIN_STROKE_RALLIES = 5;
+    /** Rates are shown from fewer rallies, but "better" or "worse" is only said from this many on each side. */
+    private static final int MIN_TREND_RALLIES = 10;
     /** Smallest change, in percentage points, worth telling the player about. */
     private static final double MIN_CHANGE = 5;
 
@@ -147,7 +149,8 @@ public class PlayerProgressService {
      * difference, so a few lucky rallies in a small sample are not called progress.
      */
     static String trend(Share baseline, Share latest, boolean higherIsBetter) {
-        if (baseline == null || latest == null) {
+        if (baseline == null || latest == null
+                || baseline.total() < MIN_TREND_RALLIES || latest.total() < MIN_TREND_RALLIES) {
             return "NOT_ENOUGH_DATA";
         }
         double before = (double) baseline.count() / baseline.total();

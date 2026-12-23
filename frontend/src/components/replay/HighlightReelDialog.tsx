@@ -13,6 +13,8 @@ import {
   queuedText,
 } from '../../api/highlights';
 import { useHighlightJobs } from '../highlight/useHighlightJobs';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { toast } from '../ui/toastBus';
 import { RallyPreviewPlayer } from './RallyPreviewPlayer';
 
 interface HighlightReelDialogProps {
@@ -71,6 +73,8 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [watching, setWatching] = useState<number | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [toDelete, setToDelete] = useState<HighlightReel | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Load once, on first open.
   useEffect(() => {
@@ -144,7 +148,8 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
 
   // ↑/↓ move through the list and play, Space ticks the rally being watched.
   useEffect(() => {
-    if (!open) return;
+    // While a delete is being confirmed, the keys belong to that dialog.
+    if (!open || toDelete) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -165,7 +170,7 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose, candidates, current]);  
+  }, [open, onClose, candidates, current, toDelete]);  
 
   const submit = async () => {
     if (chosen.length === 0 || overLimit) return;
@@ -184,13 +189,17 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
     }
   };
 
-  const remove = async (reel: HighlightReel) => {
-    if (!window.confirm(`Xóa video "${reel.title}"?`)) return;
+  const remove = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
     try {
-      await jobs.remove(reel);
-      if (watching === reel.id) setWatching(null);
+      await jobs.remove(toDelete);
+      if (watching === toDelete.id) setWatching(null);
+      setToDelete(null);
     } catch (e) {
-      window.alert(errorMessage(e, 'Không xóa được video.'));
+      toast.error(errorMessage(e, 'Không xóa được video.'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -309,7 +318,7 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
                         reel={reel}
                         watching={watching === reel.id}
                         onWatch={() => setWatching(watching === reel.id ? null : reel.id)}
-                        onDelete={() => remove(reel)}
+                        onDelete={() => setToDelete(reel)}
                       />
                     ))}
                   </ul>
@@ -438,6 +447,19 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
           </footer>
         )}
       </div>
+      {toDelete && (
+        <ConfirmDialog
+          title="Xóa video highlight?"
+          confirmLabel="Xóa video"
+          busyLabel="Đang xóa…"
+          danger
+          busy={deleting}
+          onConfirm={remove}
+          onCancel={() => setToDelete(null)}
+        >
+          <strong className="text-ink">{toDelete.title}</strong> sẽ bị xóa hẳn, không khôi phục được. Trận gốc không bị ảnh hưởng.
+        </ConfirmDialog>
+      )}
     </div>
   );
 };

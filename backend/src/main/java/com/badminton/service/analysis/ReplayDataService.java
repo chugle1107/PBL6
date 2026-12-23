@@ -2,11 +2,13 @@ package com.badminton.service.analysis;
 
 import com.badminton.service.highlight.HighlightSelector;
 import com.badminton.service.match.MatchAccessService;
+import com.badminton.service.match.MatchResultService;
 import com.badminton.common.exception.ApiException;
 import com.badminton.common.exception.ErrorCodes;
 import com.badminton.dto.analysis.AiEventResponse;
 import com.badminton.dto.analysis.MatchStatisticsResponse;
 import com.badminton.dto.analysis.RallyResponse;
+import com.badminton.dto.match.MatchResult;
 import com.badminton.entity.analysis.AiAnalysis;
 import com.badminton.entity.analysis.AiEvent;
 import com.badminton.entity.match.Match;
@@ -39,6 +41,7 @@ public class ReplayDataService {
     private final AiEventRepository aiEventRepository;
     private final RallyRepository rallyRepository;
     private final MatchStatisticRepository matchStatisticRepository;
+    private final MatchResultService matchResultService;
     private final AnalysisMapper mapper;
 
     @Transactional(readOnly = true)
@@ -111,7 +114,11 @@ public class ReplayDataService {
         List<Rally> rallies = rallyRepository.findByAnalysisIdOrderByRallyNumberAsc(analysis.getId());
         MatchStatistic stats = matchStatisticRepository.findByAnalysisId(analysis.getId())
                 .orElseGet(() -> aggregate(analysis, events, rallies));
-        return mapper.toStatisticsResponse(analysis, stats, events, rallies(analysis.getMatch(), rallies));
+        // The result is read from the current analysis; an older one keeps the score it was written with.
+        MatchResult result = Boolean.TRUE.equals(analysis.getIsCurrent())
+                ? matchResultService.resultsFor(List.of(analysis.getMatch())).get(analysis.getMatch().getId()) : null;
+        return mapper.toStatisticsResponse(analysis, stats, events, rallies(analysis.getMatch(), rallies), result,
+                aiAnalysisRepository.findStructuredTactics(analysis.getId()));
     }
 
     /** Totals computed on the fly when the AI worker has not stored match_statistics. Not saved. */

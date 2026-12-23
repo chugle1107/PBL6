@@ -6,6 +6,7 @@ import com.badminton.dto.analysis.AiEventResponse;
 import com.badminton.dto.analysis.AnalysisStatusResponse;
 import com.badminton.dto.analysis.MatchStatisticsResponse;
 import com.badminton.dto.analysis.RallyResponse;
+import com.badminton.dto.match.MatchResult;
 import com.badminton.entity.analysis.AiAnalysis;
 import com.badminton.entity.analysis.AiEvent;
 import com.badminton.entity.match.Match;
@@ -187,9 +188,11 @@ public class AnalysisMapper {
     /**
      * stats: the stored or freshly aggregated totals; events: for the per-stroke distribution; rallies: what the
      * Replay lists. The worker counts every rally it cut, so the rally figures are taken from the listed ones.
+     * result: what the match card shows, null when unknown; structuredTactics: the JSON column of that name.
      */
     public MatchStatisticsResponse toStatisticsResponse(AiAnalysis analysis, MatchStatistic stats, List<AiEvent> events,
-                                                        List<RallyResponse> rallies) {
+                                                        List<RallyResponse> rallies, MatchResult result,
+                                                        String structuredTactics) {
         List<RallyResponse> counted = rallies.stream().filter(AnalysisMapper::countsInMatch).toList();
         Map<String, Integer> strokeDistribution = new HashMap<>();
         for (AiEvent evt : events) {
@@ -216,9 +219,10 @@ public class AnalysisMapper {
                 .strokeDistribution(strokeDistribution)
                 .summaryData(jsonObject(analysis.getSummaryData()))
                 .radarChart(jsonObject(analysis.getRadarChart()))
-                .coachInsights(jsonObject(analysis.getCoachInsights()))
+                .coachInsights(CoachInsightText.current(
+                        jsonObject(analysis.getCoachInsights()), analysis.getMatch(), events, result))
                 .tacticalPatterns(jsonObject(analysis.getTacticalPatterns()))
-                .structuredTactics(jsonObject(analysis.getStructuredTactics()))
+                .structuredTactics(jsonObject(structuredTactics))
                 .build();
     }
 

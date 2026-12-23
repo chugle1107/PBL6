@@ -33,6 +33,14 @@ export const EditMatchInfo: React.FC<{ match: Match; onSaved: (match: Match) => 
     setOpen(true);
   };
 
+  /** A title made from the old names ("A gặp B", as the create page writes it) follows a rename; one typed by hand stays. */
+  const retitled = (a: string, b: string) => {
+    const typed = title.trim();
+    if (typed === `${match.playerAName} gặp ${match.playerBName}`) return `${a} gặp ${b}`;
+    if (typed === `${match.playerBName} gặp ${match.playerAName}`) return `${b} gặp ${a}`;
+    return typed;
+  };
+
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const a = playerAName.trim();
@@ -45,7 +53,7 @@ export const EditMatchInfo: React.FC<{ match: Match; onSaved: (match: Match) => 
       const saved = await updateMatch(match.id, {
         playerAName: a,
         playerBName: b,
-        title: title.trim() || null,
+        title: retitled(a, b) || null,
         matchDate: matchDate || match.matchDate,
         description: description.trim() || null,
       });

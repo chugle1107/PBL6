@@ -49,6 +49,10 @@ public interface AiAnalysisRepository extends JpaRepository<AiAnalysis, Long> {
 
     long countByStatusIgnoreCase(String status);
 
+    /** Up to 0.3 MB and shown only in the statistics tab, so it is not a field of AiAnalysis. */
+    @Query(value = "SELECT CAST(structured_tactics AS text) FROM ai_analyses WHERE id = :id", nativeQuery = true)
+    String findStructuredTactics(@Param("id") Long id);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE AiAnalysis a SET a.isCurrent = false WHERE a.match.id = :matchId")
     void demoteAllCurrentByMatchId(@Param("matchId") Long matchId);

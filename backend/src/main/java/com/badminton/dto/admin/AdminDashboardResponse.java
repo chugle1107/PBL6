@@ -33,6 +33,8 @@ public class AdminDashboardResponse {
 
     /** Scouting reports open to anyone with the link. */
     private long sharedReports;
+    /** Share links of match notes. */
+    private long sharedNotes;
     private long highlightReels;
 }
 

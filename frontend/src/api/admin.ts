@@ -2,6 +2,7 @@ import apiClient from './client';
 import type {
   AdminAnalysis,
   AdminHighlight,
+  AdminSharedNotes,
   AdminSharedReport,
   AdminTrends,
   AuditEntry,
@@ -109,6 +110,15 @@ export const listSharedReports = async (size: number, page = 0) =>
 /** Turns the link off; the report stays with its owner. */
 export const revokeSharedReport = async (id: number) => {
   await apiClient.post(`/admin/content/shared-reports/${id}/revoke`);
+};
+
+/** Match notes that are open to anyone with the link. */
+export const listSharedNotes = async (size: number, page = 0) =>
+  (await apiClient.get<Paged<AdminSharedNotes>>('/admin/content/shared-notes', { params: { page, size } })).data;
+
+/** Turns the link off; the notes stay with their author. */
+export const revokeSharedNotes = async (id: number) => {
+  await apiClient.post(`/admin/content/shared-notes/${id}/revoke`);
 };
 
 /** status: ALL, ACTIVE (queued or rendering), COMPLETED or FAILED. */

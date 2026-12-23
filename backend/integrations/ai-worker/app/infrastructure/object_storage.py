@@ -113,13 +113,17 @@ def choose_youtube_format(info: dict, max_bytes: int = MAX_YOUTUBE_BYTES) -> dic
         f for f in info.get("formats", [])
         if f.get("vcodec") not in (None, "none") and f.get("acodec") in (None, "none") and f.get("height")
     ]
+    usable = [f for f in video_only if f["height"] in YOUTUBE_HEIGHTS and _estimated_bytes(f, duration) is not None]
+    if not usable:
+        raise UserError(
+            "Video YouTube này không có bản 480p hoặc 720p mà AI cần. Hãy chọn video khác, hoặc tải lên file MP4."
+        )
     for height in YOUTUBE_HEIGHTS:
-        candidates = [f for f in video_only if f["height"] == height]
+        candidates = [f for f in usable if f["height"] == height]
         # H.264 first, then whichever codec is smallest.
-        candidates.sort(key=lambda f: (not str(f.get("vcodec", "")).startswith("avc1"), _estimated_bytes(f, duration) or float("inf")))
+        candidates.sort(key=lambda f: (not str(f.get("vcodec", "")).startswith("avc1"), _estimated_bytes(f, duration)))
         for fmt in candidates:
-            size = _estimated_bytes(fmt, duration)
-            if size is not None and size <= max_bytes:
+            if _estimated_bytes(fmt, duration) <= max_bytes:
                 return fmt
     minutes = round((duration or 0) / 60)
     limit = f"{max_bytes / 1024 ** 3:g} GB"

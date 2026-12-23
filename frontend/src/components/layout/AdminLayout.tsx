@@ -5,6 +5,7 @@ import { getMyProfile, logout } from '../../api/auth';
 import { getDashboardMetrics, getSystemHealth } from '../../api/admin';
 import { can, getSessionUser, updateSessionUser } from '../../auth/session';
 import { BrandLogo } from '../brand/BrandLogo';
+import { AvatarImage } from '../ui/AvatarImage';
 import { Toaster } from '../ui/Toast';
 import { loadErrorText } from '../admin/adminFormat';
 import type { DashboardMetrics, SystemHealth } from '../../types/admin';
@@ -200,7 +201,7 @@ export const AdminLayout: React.FC = () => {
 
   const avatar = (
     <span className="w-8 h-8 rounded-full overflow-hidden bg-white/15 flex items-center justify-center text-xs font-semibold text-white shrink-0">
-      {user?.avatarUrl ? <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" /> : initial ?? <User className="h-4 w-4" />}
+      <AvatarImage src={user?.avatarUrl} fallback={initial ?? <User className="h-4 w-4" />} />
     </span>
   );
 

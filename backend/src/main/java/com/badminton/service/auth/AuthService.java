@@ -5,6 +5,7 @@ import com.badminton.common.dto.MessageResponse;
 import com.badminton.common.exception.ApiException;
 import com.badminton.config.JwtTokenProvider;
 import com.badminton.dto.auth.AuthResponse;
+import com.badminton.dto.auth.ChangePasswordRequest;
 import com.badminton.dto.auth.ForgotPasswordRequest;
 import com.badminton.dto.auth.LoginRequest;
 import com.badminton.dto.auth.RefreshTokenRequest;
@@ -387,6 +388,23 @@ public class AuthService {
         return MessageResponse.builder()
                 .message("Đặt lại mật khẩu thành công. Bạn có thể đăng nhập ngay bằng mật khẩu mới.")
                 .build();
+    }
+
+    /**
+     * Changes the password of a signed-in user. Every other session ends; the caller goes on with the new
+     * tokens. A wrong current password is a 400, not a 401: the session itself is fine.
+     */
+    @Transactional
+    public AuthResponse changePassword(String email, ChangePasswordRequest request) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> ApiException.notFound("ERR_USER_NOT_FOUND", "Người dùng không tồn tại"));
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw ApiException.badRequest("ERR_WRONG_PASSWORD", "Mật khẩu hiện tại không đúng.");
+        }
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+        log.info("Đổi mật khẩu thành công: userId={}", user.getId());
+        return issueTokens(user);
     }
 
     private String hashToken(String token) {

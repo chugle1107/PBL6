@@ -9,10 +9,13 @@ import {
   clipPath, deleteReport, getReport, getSharedReport, regenerateReport, shareReport, sharedReportUrl,
   unshareReport, updateReport, type KeyCategory, type ScoutingKeyPoint, type ScoutingPlan, type ScoutingReport,
 } from '../api/scouting';
+import { errorMessage } from '../api/errors';
 import { can } from '../auth/session';
 import { playerPath } from '../api/players';
 import { AnalysisFlow } from '../components/flow/AnalysisFlow';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Evidence } from '../components/ui/Evidence';
+import { toast } from '../components/ui/toastBus';
 import { PlayerMonogram } from '../components/player/PlayerMonogram';
 import { PlayerRadarChart } from '../components/player/PlayerRadarChart';
 import { ScoutingCourt } from '../components/player/ScoutingCourt';
@@ -76,6 +79,7 @@ export const ScoutingReportPage: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [notesState, setNotesState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [copied, setCopied] = useState(false);
+  const [confirming, setConfirming] = useState<'share' | 'delete' | null>(null);
   const savedNotes = useRef('');
 
   useEffect(() => {
@@ -135,6 +139,9 @@ export const ScoutingReportPage: React.FC = () => {
     try {
       const updated = await action();
       setReport(updated);
+      if (kind === 'regen') toast.success('Đã cập nhật số liệu mới nhất.');
+    } catch (err) {
+      toast.error(errorMessage(err, kind === 'regen' ? 'Không cập nhật được số liệu. Hãy thử lại.' : 'Không đổi được chế độ chia sẻ. Hãy thử lại.'));
     } finally {
       setBusy(null);
     }
@@ -148,8 +155,9 @@ export const ScoutingReportPage: React.FC = () => {
       savedNotes.current = notes;
       setNotesState('saved');
       setTimeout(() => setNotesState('idle'), 2000);
-    } catch {
+    } catch (err) {
       setNotesState('idle');
+      toast.error(errorMessage(err, 'Chưa lưu được ghi chú. Bấm vào ô ghi chú rồi bấm ra ngoài để lưu lại.'));
     }
   };
 
@@ -157,10 +165,10 @@ export const ScoutingReportPage: React.FC = () => {
     if (!report.shareToken) return;
     const url = sharedReportUrl(report.shareToken);
     // navigator.clipboard only exists on HTTPS or localhost.
-    if (navigator.clipboard) {
+    try {
       await navigator.clipboard.writeText(url);
-    } else {
-      window.prompt('Copy link chia sẻ:', url);
+    } catch {
+      toast.info('Trình duyệt không cho chép tự động. Hãy bôi đen link rồi nhấn Ctrl+C.');
       return;
     }
     setCopied(true);
@@ -168,10 +176,19 @@ export const ScoutingReportPage: React.FC = () => {
   };
 
   const remove = async () => {
-    if (!window.confirm('Xoá báo cáo này? Link chia sẻ (nếu có) cũng ngừng hoạt động.')) return;
     setBusy('delete');
-    await deleteReport(report.id);
-    navigate('/scouting');
+    try {
+      await deleteReport(report.id);
+      navigate('/scouting');
+    } catch (err) {
+      toast.error(errorMessage(err, 'Không xoá được báo cáo. Hãy thử lại.'));
+      setBusy(null);
+    }
+  };
+
+  const share = () => {
+    setConfirming(null);
+    run('share', () => shareReport(report.id));
   };
 
   const btn = 'inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50';
@@ -199,13 +216,13 @@ export const ScoutingReportPage: React.FC = () => {
                 <Link2Off className="w-4 h-4" /> Tắt chia sẻ
               </button>
             ) : (
-              <button type="button" disabled={busy != null} onClick={() => run('share', () => shareReport(report.id))}
+              <button type="button" disabled={busy != null} onClick={() => (notes.trim() ? setConfirming('share') : share())}
                 className={`${btn} bg-pitch text-white hover:bg-pitch-deep`}>
                 {busy === 'share' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />} Chia sẻ
               </button>
             ))}
             {mayEdit && (
-              <button type="button" disabled={busy != null} onClick={remove} className={`${btn} text-ink/65 hover:text-loss hover:bg-loss/5`} aria-label="Xoá báo cáo">
+              <button type="button" disabled={busy != null} onClick={() => setConfirming('delete')} className={`${btn} text-ink/65 hover:text-loss hover:bg-loss/5`} aria-label="Xoá báo cáo">
                 <Trash2 className="w-4 h-4" />
               </button>
             )}
@@ -216,12 +233,39 @@ export const ScoutingReportPage: React.FC = () => {
       {isOwner && report.shareToken && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-pa/25 bg-pa/5 px-3 py-2 print:hidden">
           <Link2 className="w-4 h-4 text-pa" />
-          <span className="text-sm text-ink/70">Ai có link đều xem được (không cần đăng nhập, video trận riêng tư bị ẩn):</span>
+          <span className="text-sm text-ink/70">Ai có link đều xem được (không cần đăng nhập, video trận riêng tư bị ẩn){notes.trim() && <strong className="text-ink">, kể cả ghi chú của huấn luyện viên</strong>}:</span>
           <code className="flex-1 min-w-0 truncate text-xs bg-sheet border border-ink/10 rounded px-2 py-1">{sharedReportUrl(report.shareToken)}</code>
           <button type="button" onClick={copyLink} className={`${btn} h-8 bg-pa text-white hover:opacity-90`}>
             {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied ? 'Đã chép' : 'Chép link'}
           </button>
         </div>
+      )}
+
+      {confirming === 'share' && (
+        <ConfirmDialog
+          title="Chia sẻ cả ghi chú?"
+          confirmLabel="Vẫn chia sẻ"
+          busyLabel="Đang chia sẻ…"
+          busy={false}
+          onConfirm={share}
+          onCancel={() => setConfirming(null)}
+        >
+          Báo cáo này có <strong className="text-ink">ghi chú của huấn luyện viên</strong>. Ai có link đều đọc được ghi chú đó, không cần
+          đăng nhập. Nếu không muốn, hãy xóa ghi chú ở cuối báo cáo trước khi chia sẻ.
+        </ConfirmDialog>
+      )}
+      {confirming === 'delete' && (
+        <ConfirmDialog
+          title="Xoá báo cáo?"
+          confirmLabel="Xoá báo cáo"
+          busyLabel="Đang xoá…"
+          danger
+          busy={busy === 'delete'}
+          onConfirm={remove}
+          onCancel={() => setConfirming(null)}
+        >
+          Báo cáo bị xoá hẳn, không khôi phục được. Link chia sẻ (nếu có) cũng ngừng hoạt động.
+        </ConfirmDialog>
       )}
 
       {isOwner && <AnalysisFlow current={4} links={{ 3: playerPath(opp.name) }} />}

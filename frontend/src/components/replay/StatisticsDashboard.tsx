@@ -127,6 +127,9 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
   const hasStyleData = Boolean(
     (stats.radarChart?.axes && stats.radarChart.axes.length >= 3) || coachInsights.length > 0
   );
+  // Blue for who started on the upper half, as on the rest of the page.
+  const playerABar = upperPlayer === 'PLAYER_A' ? 'bg-pa' : 'bg-pb';
+  const playerBBar = upperPlayer === 'PLAYER_A' ? 'bg-pb' : 'bg-pa';
   // Insight targets are 'upper'/'lower' in older data and player names (or "General") otherwise.
   const insightTargetName = (target: string) =>
     target === 'upper' || target === 'lower'
@@ -188,7 +191,8 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
   // Tính toán tỷ lệ đối đầu Người chơi A & B
   const playerAStrokes = stats.playerAStrokes || Math.round(stats.totalStrokes / 2);
   const playerBStrokes = stats.playerBStrokes || (stats.totalStrokes - playerAStrokes);
-  const playerAPercent = Math.round((playerAStrokes / (stats.totalStrokes || 1)) * 100);
+  // Of the strokes of the two players: totalStrokes also counts those after the match ended.
+  const playerAPercent = Math.round((playerAStrokes / (playerAStrokes + playerBStrokes || 1)) * 100);
   const playerBPercent = 100 - playerAPercent;
 
   // Thuận tay vs Trái tay (Gộp Around the head vào Thuận tay / Forehand vì bản chất cơ học là forehand)
@@ -393,26 +397,26 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
 
             {/* Tên và số liệu 2 người chơi */}
             <div className="flex items-center justify-between mb-2 text-xs font-semibold">
-              <div className="flex items-center gap-1.5 text-pitch min-w-0">
-                <span className="w-2 h-2 rounded-full bg-pitch shrink-0" />
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className={`w-2 h-2 rounded-full shrink-0 ${playerABar}`} />
                 <span className="truncate max-w-[110px]">{playerAName}</span>
                 <span className="font-bold text-ink tabular-nums shrink-0">({playerAStrokes})</span>
               </div>
-              <div className="flex items-center gap-1.5 text-amber-700 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <span className="font-bold text-ink tabular-nums shrink-0">({playerBStrokes})</span>
                 <span className="truncate max-w-[110px]">{playerBName}</span>
-                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                <span className={`w-2 h-2 rounded-full shrink-0 ${playerBBar}`} />
               </div>
             </div>
 
             {/* Thanh so sánh tương quan */}
             <div className="h-2.5 w-full bg-ink/[0.04] rounded-full overflow-hidden flex p-0.5 border border-ink/10">
               <div 
-                className="h-full bg-pitch rounded-l-full transition-all duration-500" 
+                className={`h-full rounded-l-full transition-all duration-500 ${playerABar}`}
                 style={{ width: `${playerAPercent}%` }}
               />
               <div 
-                className="h-full rounded-r-full transition-all duration-500" 
+                className={`h-full rounded-r-full transition-all duration-500 ${playerBBar}`}
                 style={{ width: `${playerBPercent}%` }}
               />
             </div>

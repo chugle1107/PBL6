@@ -22,6 +22,7 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
   const [rallies, setRallies] = useState<RallyData[]>([]);
   const [selectedRally, setSelectedRally] = useState<RallyData | null>(null);
   const [statistics, setStatistics] = useState<MatchStatisticsData | null>(null);
+  const [statisticsFailed, setStatisticsFailed] = useState(false);
   const [analysisLive, setAnalysisLive] = useState<AnalysisStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +38,7 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
         setLoading(true);
         setError(null);
         setServerDown(false);
+        setStatisticsFailed(false);
         // All at once: one after the other they add up to several seconds.
         const eventsRequest = getReplayEvents(id, isPublic);
         const ralliesRequest = getReplayRallies(id, isPublic);
@@ -77,6 +79,8 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
           setStatistics(await statisticsRequest);
         } catch (statsErr) {
           console.warn('Chưa có dữ liệu Thống kê:', statsErr);
+          // While the analysis runs there are none yet; afterwards it is a failed request.
+          setStatisticsFailed(!streaming);
         }
       } catch (err) {
         console.error('Lỗi khi tải dữ liệu Replay:', err);
@@ -114,7 +118,7 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
             const stats = await getReplayStatistics(id);
             if (!cancelled) setStatistics(stats);
           } catch {
-            // Statistics may not be ready yet.
+            if (!cancelled) setStatisticsFailed(true);
           }
           onAnalysisDone();
         }
@@ -131,6 +135,16 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
     };
   }, [id, isAnalysisLive]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const retryStatistics = async () => {
+    if (!id) return;
+    setStatisticsFailed(false);
+    try {
+      setStatistics(await getReplayStatistics(id, isPublic));
+    } catch {
+      setStatisticsFailed(true);
+    }
+  };
+
   return {
     match,
     video,
@@ -141,6 +155,8 @@ export const useReplayData = (id: string | undefined, isPublic: boolean, onAnaly
     selectedRally,
     setSelectedRally,
     statistics,
+    statisticsFailed,
+    retryStatistics,
     analysisLive,
     isAnalysisLive,
     loading,

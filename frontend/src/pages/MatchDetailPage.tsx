@@ -8,8 +8,11 @@ import { CameraCourt } from '../components/court/CameraCourt';
 import { StartScoreForm } from '../components/match/StartScoreForm';
 import { StepIndicator } from '../components/match/StepIndicator';
 import { EditMatchInfo } from '../components/match/EditMatchInfo';
+import { UploadProgressPanel } from '../components/match/UploadProgressPanel';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { ConnectionError } from '../components/ui/ConnectionError';
 import { attachYoutubeVideo, getMatch, getMatchVideo, updateMatch, uploadMatchVideo } from '../api/matches';
+import type { UploadProgress } from '../api/matches';
 import { cancelAnalysis, dispatchAnalysis, getAnalysisStatus, retryAnalysis } from '../api/analysis';
 import { errorMessage, isNetworkError, isServerDown } from '../api/errors';
 import { can, canAny } from '../auth/session';
@@ -36,6 +39,27 @@ const ElapsedSince: React.FC<{ startedAt?: string | null }> = ({ startedAt }) =>
   return <li className="ml-auto text-ink/55 tabular-nums">Đã chạy {formatLongClock((now - started) / 1000)}</li>;
 };
 
+const QUEUE_HINT_MS = 30_000;
+
+/** Shown while a run waits in the queue: a worker normally takes it within seconds, so a longer wait needs a reason. */
+const QueueHint: React.FC = () => {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(true), QUEUE_HINT_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!late) return null;
+  return (
+    <p className="px-3 py-2.5 rounded-md bg-pb/10 text-sm text-ink flex items-start gap-2" role="status">
+      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-pb" aria-hidden />
+      <span>
+        Chưa có máy phân tích nào nhận trận này. Máy có thể đang tắt hoặc đang bận với trận khác. Trận vẫn giữ chỗ trong hàng đợi
+        và tự chạy khi có máy, bạn có thể đóng trang này.
+      </span>
+    </p>
+  );
+};
+
 /** Name plates laid over the video frame: upper (far) player at the top, lower (near) at the bottom. */
 const SidePlates: React.FC<{ upper: string; lower: string }> = ({ upper, lower }) => (
   <div className="pointer-events-none absolute inset-0 flex flex-col justify-between items-start p-3 pb-14">
@@ -59,13 +83,13 @@ export const MatchDetailPage: React.FC = () => {
   const [retryingAnalysis, setRetryingAnalysis] = useState(false);
   const [cancelSuccessMsg, setCancelSuccessMsg] = useState<string | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<'again' | 'cancel' | null>(null);
 
   // Upload state
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress>({ loaded: 0, total: 0, bytesPerSecond: 0 });
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'presigning' | 'uploading' | 'verifying' | 'error'>('idle');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [uploadSpeed, setUploadSpeed] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // A YouTube link instead of a file
@@ -156,6 +180,7 @@ export const MatchDetailPage: React.FC = () => {
 
   const handleStartAnalysis = async () => {
     if (!id) return;
+    setConfirming(null);
     setDispatchingAnalysis(true);
     setAnalysisError(null);
     setCancelSuccessMsg(null);
@@ -176,7 +201,7 @@ export const MatchDetailPage: React.FC = () => {
 
   const handleCancelAnalysis = async () => {
     if (!id) return;
-    if (!window.confirm('Bạn có chắc chắn muốn hủy phiên phân tích AI đang chạy?')) return;
+    setConfirming(null);
 
     setCancellingAnalysis(true);
     setAnalysisError(null);
@@ -234,7 +259,7 @@ export const MatchDetailPage: React.FC = () => {
     setSelectedFile(file);
     setUploadError(null);
     setUploadStatus('idle');
-    setUploadProgress(0);
+    setUploadProgress({ loaded: 0, total: file.size, bytesPerSecond: 0 });
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -315,13 +340,12 @@ export const MatchDetailPage: React.FC = () => {
 
     setUploadStatus('presigning');
     setUploadError(null);
-    setUploadProgress(0);
+    setUploadProgress({ loaded: 0, total: selectedFile.size, bytesPerSecond: 0 });
 
     try {
       const uploaded = await uploadMatchVideo(id, selectedFile, {
         onStage: setUploadStatus,
         onProgress: setUploadProgress,
-        onSpeed: setUploadSpeed,
       });
       setVideo(uploaded);
       if (match) {
@@ -337,7 +361,7 @@ export const MatchDetailPage: React.FC = () => {
         errorMessage(
           err,
           isNetworkError(err)
-            ? 'Mất kết nối mạng trong quá trình upload video. Vui lòng bấm "Thử lại".'
+            ? 'Mất kết nối trong lúc tải video lên. Hãy kiểm tra mạng rồi bấm "Thử tải lại".'
             : 'Upload video không thành công. Vui lòng kiểm tra lại file.',
         ),
       );
@@ -389,6 +413,18 @@ export const MatchDetailPage: React.FC = () => {
   const step = choosingVideo ? 2 : analyzed ? 4 : 3;
   const progress = analysisStatus?.progressPercent ?? 0;
   const lastRunFailed = analysisStatus?.status === 'FAILED' || analysisStatus?.status === 'UNSUPPORTED';
+
+  // Beside what is wrong: under the link while the link is not readable, else by the times and the button.
+  const youtubeErrorBox = youtubeError && (
+    <div
+      ref={el => el?.scrollIntoView({ block: 'nearest' })}
+      className="px-3 py-2.5 rounded-md bg-loss/10 text-sm text-loss flex items-center gap-2"
+      role="alert"
+    >
+      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />
+      <span>{youtubeError}</span>
+    </div>
+  );
 
   return (
     <div className="w-full py-8 max-w-6xl mx-auto space-y-6 font-vn">
@@ -531,6 +567,7 @@ export const MatchDetailPage: React.FC = () => {
                       className="w-full h-11 pl-9 pr-3 rounded-md bg-sheet border border-ink/15 text-sm text-ink placeholder:text-ink/55 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20"
                     />
                   </div>
+                  {!youtubeId && youtubeErrorBox}
                   <div className="relative aspect-video rounded-lg overflow-hidden bg-ink flex items-center justify-center">
                     {youtubeId ? (
                       <>
@@ -586,12 +623,7 @@ export const MatchDetailPage: React.FC = () => {
                       </p>
                     </fieldset>
                   )}
-                  {youtubeError && (
-                    <div className="px-3 py-2.5 rounded-md bg-loss/10 text-sm text-loss flex items-center gap-2" role="alert">
-                      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />
-                      <span>{youtubeError}</span>
-                    </div>
-                  )}
+                  {youtubeId && youtubeErrorBox}
                 </form>
               )}
 
@@ -615,23 +647,7 @@ export const MatchDetailPage: React.FC = () => {
               )}
 
               {videoSource === 'file' && uploadStatus !== 'idle' && (
-                <div className="space-y-2" aria-live="polite">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-ink">
-                      {uploadStatus === 'presigning' && 'Đang chuẩn bị tải lên…'}
-                      {uploadStatus === 'uploading' && `Đang tải lên (${uploadProgress}%)`}
-                      {uploadStatus === 'verifying' && 'Đang kiểm tra video…'}
-                      {uploadStatus === 'error' && 'Tải lên bị gián đoạn'}
-                    </span>
-                    {uploadStatus === 'uploading' && uploadSpeed && <span className="text-ink/70 tabular-nums">{uploadSpeed}</span>}
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-ink/10 overflow-hidden">
-                    <div
-                      className={`h-full transition-[width] duration-300 rounded-full ${uploadStatus === 'error' ? 'bg-loss' : 'bg-pitch'}`}
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                </div>
+                <UploadProgressPanel status={uploadStatus} progress={uploadProgress} />
               )}
 
               {videoSource === 'file' && uploadError && (
@@ -756,7 +772,7 @@ export const MatchDetailPage: React.FC = () => {
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span className="text-ink/70 truncate">{stageText(analysisStatus ?? undefined)}</span>
-                  <span className="text-ink font-semibold tabular-nums">{progress}%</span>
+                  {analysisPhase(analysisStatus ?? undefined) >= 3 && <span className="text-ink font-semibold tabular-nums">{progress}%</span>}
                 </div>
                 <div
                   className="relative w-full h-2 rounded-full bg-ink/10 overflow-hidden"
@@ -784,6 +800,7 @@ export const MatchDetailPage: React.FC = () => {
                   <ElapsedSince startedAt={analysisStatus?.startedAt} />
                 </ol>
               </div>
+              {analysisStatus?.status === 'QUEUED' && <QueueHint />}
               <Link
                 to={`/matches/${id}/replay`}
                 className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
@@ -794,7 +811,7 @@ export const MatchDetailPage: React.FC = () => {
               {mayControlRun && (
                 <button
                   type="button"
-                  onClick={handleCancelAnalysis}
+                  onClick={() => setConfirming('cancel')}
                   disabled={cancellingAnalysis}
                   className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-loss transition-colors disabled:opacity-50"
                 >
@@ -838,7 +855,7 @@ export const MatchDetailPage: React.FC = () => {
               {mayAnalyze && (
                 <button
                   type="button"
-                  onClick={handleStartAnalysis}
+                  onClick={() => setConfirming('again')}
                   disabled={dispatchingAnalysis}
                   className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink transition-colors disabled:opacity-50"
                 >
@@ -940,6 +957,33 @@ export const MatchDetailPage: React.FC = () => {
         </aside>
         )}
       </div>
+
+      {confirming === 'again' && (
+        <ConfirmDialog
+          title="Phân tích lại từ đầu?"
+          confirmLabel="Phân tích lại"
+          busyLabel="Đang gửi…"
+          busy={false}
+          onConfirm={handleStartAnalysis}
+          onCancel={() => setConfirming(null)}
+        >
+          AI xem lại cả video, thường mất nhiều phút. Kết quả hiện tại (pha cầu, tỉ số, thống kê) sẽ không còn hiển thị ngay khi bắt
+          đầu, và được thay bằng kết quả mới.
+        </ConfirmDialog>
+      )}
+      {confirming === 'cancel' && (
+        <ConfirmDialog
+          title="Dừng phân tích?"
+          confirmLabel="Dừng phân tích"
+          busyLabel="Đang dừng…"
+          danger
+          busy={false}
+          onConfirm={handleCancelAnalysis}
+          onCancel={() => setConfirming(null)}
+        >
+          Phần AI đã phân tích của lần này sẽ không dùng tiếp được. Muốn có kết quả, bạn phải phân tích lại từ đầu.
+        </ConfirmDialog>
+      )}
     </div>
   );
 };

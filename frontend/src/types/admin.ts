@@ -18,6 +18,8 @@ export interface DashboardMetrics {
   aiStatusBreakdown?: Record<string, number>;
   /** Scouting reports open to anyone with the link. */
   sharedReports?: number;
+  /** Match notes open to anyone with the link. */
+  sharedNotes?: number;
   highlightReels?: number;
 }
 
@@ -31,6 +33,18 @@ export interface AdminSharedReport {
   ownerName: string | null;
   shareToken: string;
   updatedAt: string;
+}
+
+/** One user's notes on a match, open to anyone with the link (AdminSharedNotesResponse). */
+export interface AdminSharedNotes {
+  id: number;
+  matchId: number;
+  playerAName: string;
+  playerBName: string;
+  authorEmail: string;
+  authorName: string | null;
+  shareToken: string;
+  createdAt: string;
 }
 
 /** A highlight reel of any user (HighlightReelResponse plus ownerEmail). */

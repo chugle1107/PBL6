@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Clock, LogIn, UserPlus } from 'lucide-react';
 
@@ -7,6 +7,11 @@ export const GuestLimitModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   // After signing in, come back to this replay instead of "Trận của tôi".
   const location = useLocation();
   const from = { pathname: location.pathname, search: location.search };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <div
       className="!m-0 fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 backdrop-blur-sm p-4 animate-in fade-in duration-200"

@@ -142,6 +142,21 @@ class CoachToolsTest {
                 .containsEntry("start_clock", "00:33");
     }
 
+    @SuppressWarnings("unchecked")
+    @Test
+    void anUnknownWinnerIsSaidInWords() {
+        when(matchAccess.findActive(5L)).thenReturn(privateMatch);
+        when(replayDataService.getRallies(5L, "owner@badminton.vn")).thenReturn(List.of(
+                RallyResponse.builder().rallyNumber(3).gameNumber(1).totalStrokes(9).winnerUncertain(true).build()));
+        CoachCaller owner = new CoachCaller("owner@badminton.vn", 1L, false);
+
+        for (String tool : List.of("get_match_rallies", "find_rallies")) {
+            Map<String, Object> result = (Map<String, Object>) tools.call(tool, mapper.createObjectNode().put("match_id", 5), owner);
+            assertThat(((List<Map<String, Object>>) result.get("rallies")).get(0).get("winner").toString())
+                    .startsWith("chưa xác định");
+        }
+    }
+
     @Test
     void clockKeepsCountingMinutesPastAnHour() {
         assertThat(CoachTools.clock(new BigDecimal("607.4"))).isEqualTo("10:07");

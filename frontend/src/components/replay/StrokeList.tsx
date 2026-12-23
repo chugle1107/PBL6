@@ -2,6 +2,7 @@ import React from 'react';
 import { Play, AlertTriangle, ChevronRight } from 'lucide-react';
 import { strokeLabel, LOW_CONFIDENCE } from '../../utils/strokeLabels';
 import { normalizeStrokeSide, strokeSideLabel } from '../../utils/strokeSide';
+import { formatLongClock } from '../../utils/clock';
 import type { AiEventData } from '../../types/replay';
 
 const getStrokeBadgeClass = (stroke: string) => {
@@ -130,10 +131,10 @@ export const StrokeList: React.FC<StrokeListProps> = ({
                   </div>
                   <div className="text-[11px] text-ink/70 flex items-center gap-1.5 min-w-0">
                     {/* The colour and name follow the player, not the half they stand on now. */}
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${hitByStartingUpper(evt) ? 'bg-pa' : 'bg-amber-400'}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${hitByStartingUpper(evt) ? 'bg-pa' : 'bg-pb'}`} />
                     <span className="font-semibold truncate">{hitByStartingUpper(evt) ? upperName : lowerName}</span>
                     <span className="text-ink/40 shrink-0">•</span>
-                    <span className="tabular-nums text-ink/70 shrink-0">{evt.timeSeconds.toFixed(1)}s</span>
+                    <span className="tabular-nums text-ink/70 shrink-0">{formatLongClock(evt.timeSeconds)}</span>
                   </div>
                 </div>
               </div>

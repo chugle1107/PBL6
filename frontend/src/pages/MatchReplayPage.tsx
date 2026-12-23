@@ -95,7 +95,7 @@ export const MatchReplayPage: React.FC = () => {
 
   const {
     match, video, events, selectedEvent, setSelectedEvent, rallies, selectedRally, setSelectedRally,
-    statistics, analysisLive, isAnalysisLive, loading, error, serverDown, retry,
+    statistics, statisticsFailed, retryStatistics, analysisLive, isAnalysisLive, loading, error, serverDown, retry,
   } = useReplayData(id, isPublic, () => showOsd('AI đã phân tích xong toàn trận'));
 
   // Links to a match (from the AI Coach, shared rallies) use the public replay. A signed-in owner's own,
@@ -162,11 +162,12 @@ export const MatchReplayPage: React.FC = () => {
     : null;
   const isGuest = isPublic && !isSignedIn();
   // A broadcast opens with walk-on and warm-up: the guest's 5 minutes start with the first rally, not at 0:00.
-  const guestPreviewEnd = (() => {
-    const starts = rallies.map((r) => Number(r.startTime)).filter((t) => Number.isFinite(t));
-    const firstRally = starts.length ? Math.min(...starts) : 0;
-    return Math.max(0, firstRally - 2) + GUEST_PREVIEW_SECONDS;
-  })();
+  const leadInTo = (list: typeof rallies) => {
+    const starts = list.map((r) => Number(r.startTime)).filter((t) => Number.isFinite(t));
+    return starts.length ? Math.max(0, Math.min(...starts) - 2) : 0;
+  };
+  const guestPreviewEnd = leadInTo(rallies) + GUEST_PREVIEW_SECONDS;
+  const matchStart = leadInTo(rallies.filter((r) => !r.beforeMatch));
 
   // Hover controls & auto-hide
   const [isControlsVisible, setIsControlsVisible] = useState(true);
@@ -417,6 +418,7 @@ export const MatchReplayPage: React.FC = () => {
   const outsideSegment = segment != null
     && (currentTime < segment.start - 1 || (segment.end != null && currentTime > segment.end + 1));
   const watchingUnanalyzed = liveRanges != null && !outsideSegment && !isAnalyzedAt(liveRanges, currentTime);
+  const beforeFirstRally = !outsideSegment && !watchingUnanalyzed && currentTime < matchStart - 10;
 
   // Mức 2: báo vị trí xem để worker nhảy tới đó (giới hạn tần suất, bỏ qua dịch chuyển nhỏ)
   useEffect(() => {
@@ -996,6 +998,19 @@ export const MatchReplayPage: React.FC = () => {
               </div>
             )}
 
+            {/* Video truyền hình mở đầu bằng giới thiệu, khởi động: cho nhảy thẳng tới pha đầu */}
+            {beforeFirstRally && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30">
+                <button
+                  type="button"
+                  onClick={() => handleSeekToTime(matchStart, 'Pha cầu đầu tiên')}
+                  className="rounded-full border border-white/25 bg-slate-950/85 hover:bg-slate-800 backdrop-blur-md px-4 py-2 text-[13px] font-semibold text-white shadow-2xl transition-colors"
+                >
+                  Tới pha cầu đầu tiên ({formatClock(matchStart)})
+                </button>
+              </div>
+            )}
+
             {/* Mức 1: đang xem đoạn AI chưa phân tích, nói rõ AI đang làm gì và khi nào có */}
             {watchingUnanalyzed && (
               <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 w-[min(92%,30rem)]" role="status" aria-live="polite">
@@ -1246,6 +1261,7 @@ export const MatchReplayPage: React.FC = () => {
                   playerAName={match.playerAName}
                   playerBName={match.playerBName}
                   upperPlayer={sides.liveUpperPlayer}
+                  startingUpper={sides.startingUpper}
                   compact
                 />
                 <StrokeDetailCard
@@ -1291,6 +1307,9 @@ export const MatchReplayPage: React.FC = () => {
         playerRallies={sides.playerRallies}
         playerEvents={sides.playerEvents}
         playerStatistics={sides.playerStatistics}
+        statisticsFailed={statisticsFailed}
+        onRetryStatistics={retryStatistics}
+        analysisRunning={isAnalysisLive}
         currentTime={currentTime}
         handlePlayRally={handlePlayRally}
         handlePlayPlaylist={handlePlayPlaylist}

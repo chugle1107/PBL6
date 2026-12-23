@@ -320,7 +320,7 @@ export const ScoreFlow: React.FC<ScoreFlowProps> = ({
 
       <p className="text-[11px] text-ink/65 leading-relaxed">
         Đường càng lên cao thì {upperName} dẫn càng nhiều, càng xuống thấp thì {lowerName} dẫn. Bấm vào biểu đồ để xem pha đó.
-        {!ocrAnchored && ' Không đọc được bảng điểm, nên tỉ số do AI đếm từ 0–0 ở đầu video.'}
+        {!ocrAnchored && ' Không đọc được từng điểm trên bảng điểm, nên tỉ số do AI tự đếm và có thể lệch.'}
       </p>
     </div>
   );

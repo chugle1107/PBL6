@@ -6,6 +6,7 @@ import {
   Mic, MicOff, Volume2, VolumeX, Scale, Loader2,
   Sparkles, CheckCircle2, Target, Shield, Zap
 } from 'lucide-react';
+import { toast } from '../ui/toastBus';
 import { ASK_COACH_EVENT, AskCoachDetail, playRallies, PlaylistRally, replayPlaylistUrl } from '../../utils/coachEvents';
 
 interface Citation {
@@ -40,6 +41,31 @@ interface Message {
   video_citations?: Citation[];
   timestamp?: string;
   isStreaming?: boolean;
+}
+
+/** A message as the server returns it for an earlier conversation. */
+interface SavedMessage extends Omit<Message, 'timestamp' | 'isStreaming'> {
+  created_at?: string;
+}
+
+/** The parts used here of the browser's Web Speech API, which TypeScript's DOM types leave out. */
+interface SpeechRecognizer {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onstart: (() => void) | null;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+declare global {
+  interface Window {
+    SpeechRecognition?: new () => SpeechRecognizer;
+    webkitSpeechRecognition?: new () => SpeechRecognizer;
+  }
 }
 
 interface ChatSessionItem {
@@ -132,7 +158,7 @@ export const ChatWidget: React.FC = () => {
   const [isListening, setIsListening] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [speechSupported, setSpeechSupported] = useState(true);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechRecognizer | null>(null);
 
   // Tính năng 3: So sánh phong độ giữa 2 trận đấu
   const [availableMatches, setAvailableMatches] = useState<MatchOption[]>([]);
@@ -176,7 +202,7 @@ export const ChatWidget: React.FC = () => {
 
   // Kiểm tra hỗ trợ Web Speech API trên trình duyệt
   useEffect(() => {
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
       setSpeechSupported(false);
     }
@@ -222,9 +248,9 @@ export const ChatWidget: React.FC = () => {
       return;
     }
 
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert('Trình duyệt của bạn chưa hỗ trợ Web Speech API. Hãy sử dụng Google Chrome hoặc Microsoft Edge.');
+      toast.error('Trình duyệt này không hỗ trợ nói thay gõ. Hãy dùng Google Chrome hoặc Microsoft Edge.');
       return;
     }
 
@@ -238,7 +264,7 @@ export const ChatWidget: React.FC = () => {
         setIsListening(true);
       };
 
-      recognition.onresult = (event: any) => {
+      recognition.onresult = (event) => {
         let transcript = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
           transcript += event.results[i][0].transcript;
@@ -248,7 +274,7 @@ export const ChatWidget: React.FC = () => {
         }
       };
 
-      recognition.onerror = (event: any) => {
+      recognition.onerror = (event) => {
         console.warn('Speech Recognition error:', event.error);
         setIsListening(false);
       };
@@ -268,7 +294,7 @@ export const ChatWidget: React.FC = () => {
   // Đọc to câu trả lời của AI Coach bằng Text-to-Speech
   const handleSpeakMessage = (msgId: string, text: string) => {
     if (!('speechSynthesis' in window)) {
-      alert('Trình duyệt không hỗ trợ Text-to-Speech');
+      toast.error('Trình duyệt này không hỗ trợ đọc to câu trả lời.');
       return;
     }
 
@@ -318,7 +344,7 @@ export const ChatWidget: React.FC = () => {
       const data = await res.json();
       if (restoring && userActedRef.current) return; // the user moved on while this was loading
       if (data && data.messages && data.messages.length > 0) {
-        const loaded: Message[] = data.messages.map((m: any) => ({
+        const loaded: Message[] = data.messages.map((m: SavedMessage) => ({
           id: m.id,
           role: m.role,
           content: m.content,
@@ -419,7 +445,7 @@ export const ChatWidget: React.FC = () => {
     const currentPath = window.location.pathname;
     const pathMatch = currentPath.match(/\/(?:public-matches|matches)\/(\d+)/);
     const currentUrlMatchId = pathMatch ? pathMatch[1] : null;
-    const isOnReplayPage = currentPath.includes('/replay') || (Boolean(currentUrlMatchId) && !currentPath.includes('/edit'));
+    const isOnReplayPage = currentPath.includes('/replay');
 
     const effectiveTargetId = targetMatchId 
       ? String(targetMatchId) 
@@ -571,13 +597,13 @@ export const ChatWidget: React.FC = () => {
                   )
                 );
               }
-            } catch (err) {
+            } catch {
               // Ignore line parse error
             }
           }
         }
       }
-    } catch (err) {
+    } catch {
       setMessages(prev =>
         prev.map(m =>
           m.id === aiMsgId
@@ -661,7 +687,7 @@ export const ChatWidget: React.FC = () => {
   const handleExecuteComparison = () => {
     if (!selectedMatchA || !selectedMatchB) return;
     if (selectedMatchA === selectedMatchB) {
-      alert('Vui lòng chọn 2 trận đấu khác nhau để so sánh phong độ.');
+      toast.error('Hãy chọn 2 trận khác nhau để so sánh phong độ.');
       return;
     }
     const matchAInfo = availableMatches.find(m => m.id === selectedMatchA);
@@ -698,7 +724,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
       ];
 
   // Định dạng nội dung tin nhắn, hỗ trợ Headings, Lists, Bold, Clickable Citations, Match Links và Markdown Tables
-  const formatContent = (content: string) => {
+  const formatContent = (content: string, citations: Citation[] = []) => {
     const rawLines = content.split('\n');
     const elements: React.ReactNode[] = [];
     let tableBuffer: string[] = [];
@@ -706,6 +732,8 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
     // Tìm match_id bao quát trong cả nội dung tin nhắn nếu có
     const globalMatchId = content.match(/\[Xem trận(?:\s*đấu)?\s*#(\d+)\]/)?.[1]
       || content.match(/(?:Trận|trận)\s*#(\d+)/)?.[1]
+      // The match the question was about, which need not be the one on screen now.
+      || citations.find(c => c.match_id != null)?.match_id?.toString()
       || (currentMatchId ? String(currentMatchId) : null);
 
     const flushTable = (tableKey: string, tableMatchId?: string | null) => {
@@ -770,7 +798,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
         } else if (heading) {
           elements.push(<h3 key={idx} className="font-bold text-slate-900 mt-3 mb-1 text-base">{renderBoldAndCitations(heading[2].replace(/\*\*/g, ''), lineMatchId)}</h3>);
         } else if (line.trim().startsWith('* ') || line.trim().startsWith('- ')) {
-          const text = line.trim().replace(/^[\*\-]\s+/, '');
+          const text = line.trim().replace(/^[*-]\s+/, '');
           elements.push(
             <li key={idx} className="ml-4 list-disc text-sm text-slate-700 my-0.5 leading-relaxed">
               {renderBoldAndCitations(text, lineMatchId)}
@@ -826,7 +854,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
       const citeMatch = part.match(RALLY_LINK);
       if (citeMatch) {
         const link = parseRallyLink(citeMatch, targetMatchId);
-        const otherMatch = citeMatch[1] != null && citeMatch[1] !== String(currentMatchId) ? citeMatch[1] : null;
+        const otherMatch = link.matchId !== String(currentMatchId) ? link.matchId : null;
         return (
           <button
             key={i}
@@ -882,7 +910,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
 
       {/* CỬA SỔ CHAT POPUP (GIAO DIỆN SÁNG - LIGHT THEME) */}
       {isOpen && (
-        <div className="flex flex-col w-[380px] sm:w-[480px] h-[610px] bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="flex flex-col w-[380px] sm:w-[420px] h-[610px] max-h-[calc(100vh-5.5rem)] bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden">
           {/* HEADER TRẮNG SÁNG */}
           <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200/90">
             <div className="flex items-center gap-2">
@@ -1265,7 +1293,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                         <p className="whitespace-pre-wrap">{msg.content}</p>
                       ) : (
                         <div>
-                          {formatContent(msg.content)}
+                          {formatContent(msg.content, msg.video_citations)}
                           {msg.isStreaming && (
                             <span className="inline-block w-1.5 h-3.5 ml-1 bg-emerald-600 animate-pulse align-middle" />
                           )}

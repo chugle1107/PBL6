@@ -1,5 +1,5 @@
 import React from 'react';
-import { Target, Zap, Wind, ArrowRight } from 'lucide-react';
+import { Target, Wind, ArrowRight } from 'lucide-react';
 import { strokeSideLabel } from '../../utils/strokeSide';
 import { AiEventData } from '../../types/replay';
 
@@ -8,6 +8,8 @@ interface Court2DViewerProps {
   playerAName: string;
   playerBName: string;
   upperPlayer: string;
+  /** Who started on the upper half: that player is blue all over the page, also after changing ends. */
+  startingUpper: string;
   /** Narrow side panel: court and player key only; the shot details are shown elsewhere. */
   compact?: boolean;
 }
@@ -17,11 +19,17 @@ export const Court2DViewer: React.FC<Court2DViewerProps> = ({
   playerAName,
   playerBName,
   upperPlayer,
+  startingUpper,
   compact = false,
 }) => {
   // Tên người chơi
   const upperPlayerName = upperPlayer === 'PLAYER_A' ? playerAName : playerBName;
   const lowerPlayerName = upperPlayer === 'PLAYER_A' ? playerBName : playerAName;
+  const swapped = upperPlayer !== startingUpper;
+  const upperDot = swapped ? 'bg-pb' : 'bg-pa';
+  const lowerDot = swapped ? 'bg-pa' : 'bg-pb';
+  const upperFill = swapped ? '#C9701F' : '#2B59C3';
+  const lowerFill = swapped ? '#2B59C3' : '#C9701F';
 
   // SÂN NẰM NGANG:
   // Kích thước viewBox: rộng 600, cao 320
@@ -219,11 +227,11 @@ export const Court2DViewer: React.FC<Court2DViewerProps> = ({
           >
             {/* Vòng sáng viền khi là người đánh cú hiện tại */}
             {hitterSide === 'UPPER' && (
-              <circle r="18" fill="none" stroke="#60a5fa" strokeWidth="2" strokeDasharray="3 3">
+              <circle r="18" fill="none" stroke={upperFill} strokeWidth="2" strokeDasharray="3 3">
                 <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="4s" repeatCount="indefinite" />
               </circle>
             )}
-            <circle r="13" fill="#3b82f6" stroke="#ffffff" strokeWidth="2.5" className="" />
+            <circle r="13" fill={upperFill} stroke="#ffffff" strokeWidth="2.5" className="" />
             <text y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">
               {upperPlayerName.substring(0, 1).toUpperCase()}
             </text>
@@ -236,11 +244,11 @@ export const Court2DViewer: React.FC<Court2DViewerProps> = ({
           >
             {/* Vòng sáng viền khi là người đánh cú hiện tại */}
             {hitterSide === 'LOWER' && (
-              <circle r="18" fill="none" stroke="#fbbf24" strokeWidth="2" strokeDasharray="3 3">
+              <circle r="18" fill="none" stroke={lowerFill} strokeWidth="2" strokeDasharray="3 3">
                 <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="4s" repeatCount="indefinite" />
               </circle>
             )}
-            <circle r="13" fill="#f59e0b" stroke="#ffffff" strokeWidth="2.5" className="" />
+            <circle r="13" fill={lowerFill} stroke="#ffffff" strokeWidth="2.5" className="" />
             <text y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">
               {lowerPlayerName.substring(0, 1).toUpperCase()}
             </text>
@@ -249,13 +257,13 @@ export const Court2DViewer: React.FC<Court2DViewerProps> = ({
 
         {/* Legend nhãn bên sân */}
         {!compact && (<>
-        <div className="absolute top-3 left-4 bg-ink/[0.04] px-3 py-1.5 rounded-xl border border-blue-500/30 text-xs text-blue-700 font-bold flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded-full bg-pa" />
+        <div className="absolute top-3 left-4 bg-ink/[0.04] px-3 py-1.5 rounded-xl border border-ink/10 text-xs text-ink font-bold flex items-center gap-1.5">
+          <div className={`w-2.5 h-2.5 rounded-full ${upperDot}`} />
           <span>{upperPlayerName}</span>
         </div>
 
-        <div className="absolute top-3 right-4 bg-ink/[0.04] px-3 py-1.5 rounded-xl border border-amber-500/30 text-xs text-amber-700 font-bold flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+        <div className="absolute top-3 right-4 bg-ink/[0.04] px-3 py-1.5 rounded-xl border border-ink/10 text-xs text-ink font-bold flex items-center gap-1.5">
+          <div className={`w-2.5 h-2.5 rounded-full ${lowerDot}`} />
           <span>{lowerPlayerName}</span>
         </div>
         </>)}
@@ -264,11 +272,11 @@ export const Court2DViewer: React.FC<Court2DViewerProps> = ({
       {compact && (
         <div className="flex items-center justify-between gap-2 text-[11px] text-ink/70">
           <span className="flex items-center gap-1.5 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-pa shrink-0" />
+            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${upperDot}`} />
             <span className="truncate">{upperPlayerName} · trái</span>
           </span>
           <span className="flex items-center gap-1.5 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${lowerDot}`} />
             <span className="truncate">{lowerPlayerName} · phải</span>
           </span>
         </div>
@@ -298,20 +306,12 @@ export const Court2DViewer: React.FC<Court2DViewerProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
             <div className="p-2.5 rounded-xl bg-ink/[0.04] border border-ink/10 space-y-0.5">
               <span className="text-ink/65 text-[11px]">Người vung vợt:</span>
               <div className="font-bold text-ink truncate flex items-center gap-1.5">
-                <span className={`w-2 h-2 rounded-full ${currentEvent.playerSide === 'UPPER' ? 'bg-pa' : 'bg-amber-400'}`} />
+                <span className={`w-2 h-2 rounded-full ${currentEvent.playerSide === 'UPPER' ? upperDot : lowerDot}`} />
                 <span>{currentEvent.playerSide === 'UPPER' ? upperPlayerName : lowerPlayerName}</span>
-              </div>
-            </div>
-
-            <div className="p-2.5 rounded-xl bg-ink/[0.04] border border-ink/10 space-y-0.5">
-              <span className="text-ink/65 text-[11px]">Vận tốc cầu:</span>
-              <div className="tabular-nums font-bold text-amber-700 flex items-center gap-1">
-                <Zap className="w-3.5 h-3.5 text-amber-700" />
-                <span>{currentEvent.averageShuttleSpeedImagePerSecond ? `${currentEvent.averageShuttleSpeedImagePerSecond.toFixed(1)} px/s` : 'N/A'}</span>
               </div>
             </div>
 

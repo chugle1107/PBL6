@@ -266,6 +266,40 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedError'
 
+  /api/users/me/password:
+    post:
+      tags: [Users]
+      summary: Đổi mật khẩu của chính mình
+      description: Đóng mọi phiên đăng nhập khác và trả về token mới cho phiên hiện tại. Sai mật khẩu hiện tại trả 400 (ERR_WRONG_PASSWORD).
+      operationId: changePassword
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 50
+      responses:
+        '200':
+          description: Đổi mật khẩu thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
   /api/users/me/avatar:
     post:
       tags: [Users]

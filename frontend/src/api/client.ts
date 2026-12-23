@@ -108,8 +108,11 @@ apiClient.interceptors.response.use(
             originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
           }
           return apiClient(originalRequest);
-        } catch {
-          // Refresh thất bại -> xóa token và chuyển về đăng nhập
+        } catch (refreshError) {
+          // Chỉ đăng xuất khi máy chủ từ chối refresh token. Mất mạng hay máy chủ lỗi thì phiên vẫn còn hiệu lực:
+          // báo lỗi đó cho trang để người dùng thử lại.
+          const status = axios.isAxiosError(refreshError) ? refreshError.response?.status : undefined;
+          if (status === undefined || status >= 500) return Promise.reject(refreshError);
           clearSession();
           window.location.href = '/login';
         }

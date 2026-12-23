@@ -35,6 +35,7 @@ import {
 } from './adminUi';
 import { usePage } from '../ui/Pagination';
 import { EXPORT_LIMIT, PAGE_SIZE, downloadCsv, formatDate, formatDuration, loadErrorText, numberFormat } from './adminFormat';
+import { useLatestRequest } from '../../hooks/useLatestRequest';
 
 const STATUSES = ['ALL', 'ANALYZED', 'PUBLISHED', 'ANALYZING', 'READY', 'DRAFT', 'DELETED'];
 
@@ -107,18 +108,20 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
   const [hideTest, setHideTest] = useHideTest();
   const listOptions = { sort: sort?.key, dir: sort?.dir, hideTest };
   const [pageIndex, setPageIndex] = usePage(JSON.stringify([status, search, sort, hideTest]));
-
+  const startRequest = useLatestRequest();
   const fetchMatches = async (s: string, pg = pageIndex, showSpinner = true, q = search) => {
+    const isLatest = startRequest();
     try {
       if (showSpinner) setLoading(true);
       const page = await listAdminMatches(s, PAGE_SIZE, q, listOptions, pg);
+      if (!isLatest()) return;
       setMatches(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
     } catch (err) {
-      setLoadError(loadErrorText(err, 'danh sách trận'));
+      if (isLatest()) setLoadError(loadErrorText(err, 'danh sách trận'));
     } finally {
-      if (showSpinner) setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   };
 
@@ -255,6 +258,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
   };
 
   const b = metrics?.matchStatusBreakdown ?? {};
+  // The dashboard figures include test accounts; without them only the open list's own total is known.
   const tabs = [
     { key: 'ALL', label: 'Tất cả', count: metrics?.totalMatches },
     { key: 'ANALYZED', label: 'Chờ công khai', count: metrics?.analyzedMatches },
@@ -263,7 +267,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
     { key: 'READY', label: 'Chưa phân tích', count: b.READY },
     { key: 'DRAFT', label: 'Chưa có video', count: metrics?.draftMatches },
     { key: 'DELETED', label: 'Thùng rác', count: metrics?.deletedMatches },
-  ];
+  ].map((tab) => (hideTest ? { ...tab, count: tab.key === status && !loading ? total : undefined } : tab));
 
   return (
     <div className="space-y-5">

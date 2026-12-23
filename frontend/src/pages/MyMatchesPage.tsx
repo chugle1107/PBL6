@@ -30,7 +30,8 @@ import { Notice } from '../components/ui/Notice';
 import { toast } from '../components/ui/toastBus';
 import type { Match } from '../types/match';
 import type { AnalysisStatus } from '../types/replay';
-import { ANALYSIS_PHASES, analysisPhase, stageText } from '../utils/analysisStage';
+import { ANALYSIS_PHASES, analysisPhase, progressLabel, stageText } from '../utils/analysisStage';
+import { humanMinutes } from '../utils/matchLabels';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -81,13 +82,6 @@ const clock = (seconds?: number | null) => {
   const m = Math.floor((total % 3600) / 60);
   const s = String(total % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-};
-
-const humanMinutes = (seconds: number) => {
-  if (seconds < 60) return 'dưới 1 phút';
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} phút`;
-  return `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`;
 };
 
 const formatDate = (value?: string | null) => {
@@ -220,7 +214,7 @@ const LiveAnalysisCard: React.FC<{ match: Match; status?: AnalysisStatus }> = ({
       <Link to={`/matches/${match.id}/replay`} className="relative shrink-0 sm:w-48 rounded-lg overflow-hidden" tabIndex={-1} aria-hidden>
         <Thumb match={match} className="relative aspect-video" />
         <span className="absolute inset-0 bg-ink/40 flex items-center justify-center">
-          <span className="font-score text-3xl font-bold text-white tabular-nums drop-shadow">{percent}%</span>
+          <span className={`font-score font-bold text-white tabular-nums drop-shadow ${phase < 3 ? 'text-lg' : 'text-3xl'}`}>{progressLabel(status)}</span>
         </span>
       </Link>
 
@@ -339,9 +333,9 @@ export const MyMatchesPage: React.FC = () => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) && !target.isContentEditable) {
+      if (event.key === '/' && searchRef.current && !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) && !target.isContentEditable) {
         event.preventDefault();
-        searchRef.current?.focus();
+        searchRef.current.focus();
       }
     };
     document.addEventListener('keydown', onKey);
@@ -891,7 +885,7 @@ const Footnote: React.FC<{ match: Match; status?: AnalysisStatus }> = ({ match, 
       <span className="flex-1 min-w-0 space-y-1">
         <span className="flex justify-between text-xs text-ink/65">
           <span className="truncate">{stageText(status)}</span>
-          <span className="tabular-nums font-medium text-ink">{p}%</span>
+          {analysisPhase(status) >= 3 && <span className="shrink-0 tabular-nums font-medium text-ink">{p}%</span>}
         </span>
         <ProgressBar percent={p} live thin />
       </span>
@@ -922,7 +916,7 @@ const MatchCard: React.FC<ItemProps> = (props) => {
         <span className={`absolute top-2 left-2 inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-semibold ${step.badge}`}>
           {match.status === 'ANALYZING' && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
           {step.label}
-          {match.status === 'ANALYZING' && status && <span className="tabular-nums">· {status.progressPercent}%</span>}
+          {match.status === 'ANALYZING' && analysisPhase(status) >= 3 && <span className="tabular-nums">· {progressLabel(status)}</span>}
         </span>
         {duration && (
           <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white">{duration}</span>

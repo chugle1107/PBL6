@@ -56,7 +56,7 @@ export const PlayerPicker: React.FC<PlayerPickerProps> = ({ value, onChange, pla
 
   if (value) {
     return (
-      <div className="flex items-center gap-3 h-12 px-2 rounded-lg border border-pitch/40 bg-pitch-soft/40">
+      <div className="flex items-center gap-3 h-12 px-2 rounded-lg border border-pitch/40 bg-pitch-soft">
         <PlayerMonogram name={value} size="sm" />
         <span className="flex-1 font-semibold text-ink truncate">{value}</span>
         <button

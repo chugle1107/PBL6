@@ -62,6 +62,14 @@ export const gamesWon = (match: Pick<Match, 'result'>) => {
   };
 };
 
+/** For a waiting time: never "0 phút". */
+export const humanMinutes = (seconds: number) => {
+  if (seconds < 60) return 'dưới 1 phút';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} phút`;
+  return `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`;
+};
+
 export const formatDuration = (seconds?: number | null) => {
   if (!seconds) return null;
   const h = Math.floor(seconds / 3600);

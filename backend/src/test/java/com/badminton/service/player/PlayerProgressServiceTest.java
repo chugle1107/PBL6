@@ -84,8 +84,14 @@ class PlayerProgressServiceTest {
 
     @Test
     void aChangeWithinChanceIsNotCalledProgress() {
-        // 3/6 to 4/6 is 17 points, but only one rally.
-        assertThat(PlayerProgressService.trend(new Share(3, 6, 50), new Share(4, 6, 67), true)).isEqualTo("STABLE");
+        // 5/10 to 6/10 is 10 points, but only one rally.
+        assertThat(PlayerProgressService.trend(new Share(5, 10, 50), new Share(6, 10, 60), true)).isEqualTo("STABLE");
         assertThat(PlayerProgressService.trend(new Share(50, 100, 50), new Share(40, 100, 40), true)).isEqualTo("WORSENING");
+    }
+
+    @Test
+    void aHandfulOfRalliesIsNotEnoughToCallAChange() {
+        // 4/5 to 1/5 looks like a collapse, but five rallies say nothing.
+        assertThat(PlayerProgressService.trend(new Share(16, 20, 80), new Share(1, 5, 20), true)).isEqualTo("NOT_ENOUGH_DATA");
     }
 }

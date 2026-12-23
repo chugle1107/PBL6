@@ -124,14 +124,14 @@ export const GlobalSearch: React.FC = () => {
   const mayScout = can('SCOUTING_USE');
   const mayCreate = can('MATCH_MANAGE');
 
-  // Ctrl/Cmd+K anywhere, or "/" when not typing, opens the box.
+  // Ctrl/Cmd+K anywhere, or "/" when not typing, opens the box. A page with its own search box takes "/" first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]');
       if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         setOpen((o) => !o);
-      } else if (e.key === '/' && !typing && !open) {
+      } else if (e.key === '/' && !typing && !open && !e.defaultPrevented) {
         e.preventDefault();
         setOpen(true);
       }

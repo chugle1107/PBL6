@@ -12,10 +12,10 @@ import com.badminton.dto.user.UpdateProfileRequest;
 import com.badminton.entity.user.Role;
 import com.badminton.entity.user.User;
 import com.badminton.repository.user.UserRepository;
+import com.badminton.util.Paging;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -201,7 +201,7 @@ public class UserService {
                                                  int page, int size) {
         String column = ADMIN_USER_SORT.getOrDefault(sort == null ? "" : sort, "createdAt");
         Sort.Direction direction = "asc".equalsIgnoreCase(dir) ? Sort.Direction.ASC : Sort.Direction.DESC;
-        Pageable pageable = PageRequest.of(page, size, Sort.by(direction, column).and(Sort.by(direction, "id")));
+        Pageable pageable = Paging.of(page, size, Paging.MAX_ADMIN_SIZE, Sort.by(direction, column).and(Sort.by(direction, "id")));
         String cleanSearch = (search != null) ? search.trim() : "";
         boolean anyStatus = status == null || status.isBlank() || "ALL".equalsIgnoreCase(status);
 

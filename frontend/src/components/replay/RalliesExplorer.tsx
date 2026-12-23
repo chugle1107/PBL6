@@ -237,7 +237,7 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
         </p>
       ) : !ocrAnchored && (
         <p className="text-xs text-ink/70 px-1 pb-2" title={scoreTooltip}>
-          Không đọc được bảng điểm: tỉ số do AI đếm từ 0–0 ở đầu video.
+          Không đọc được từng điểm trên bảng điểm: tỉ số do AI tự đếm, có thể lệch.
         </p>
       )}
       <ul className="divide-y divide-ink/10">

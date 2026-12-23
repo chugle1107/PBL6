@@ -141,7 +141,7 @@ public class CoachChatService {
                 String sep = answer.length() > 0 ? "\n\n" : "";
                 trySend(emitter, Map.of("text", sep + UNAVAILABLE_MESSAGE, "done", false));
             }
-            List<VideoCitation> citations = CoachService.extractCitations(answer.toString());
+            List<VideoCitation> citations = CoachService.extractCitations(answer.toString(), matchId);
             if (!failed) {
                 try {
                     saveTurn(session.getId(), question, answer.toString(), citations);

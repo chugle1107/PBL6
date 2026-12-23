@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Cpu, ExternalLink, RotateCcw, Square } from 'lucide-react';
 import { cancelAnalysisAsAdmin, listAnalyses, retryAnalysisAsAdmin } from '../../api/admin';
@@ -26,6 +26,7 @@ import {
 } from './adminUi';
 import { usePage } from '../ui/Pagination';
 import { PAGE_SIZE, formatDateTime, formatSpan, loadErrorText, secondsBetween, timeAgo } from './adminFormat';
+import { useLatestRequest } from '../../hooks/useLatestRequest';
 
 /** The list refreshes itself this often while the page is open. */
 const POLL_MS = 5000;
@@ -57,18 +58,23 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
     });
 
   const [pageIndex, setPageIndex] = usePage(status);
-
+  const startRequest = useLatestRequest();
+  const pendingRequests = useRef(0);
   const fetchAnalyses = async (s: string, showSpinner = true, pg = pageIndex) => {
+    const isLatest = startRequest();
+    pendingRequests.current += 1;
     try {
       if (showSpinner) setLoading(true);
       const page = await listAnalyses(s, PAGE_SIZE, pg);
+      if (!isLatest()) return;
       setAnalyses(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
       setLoadError(null);
     } catch (err) {
-      setLoadError(loadErrorText(err, 'danh sách phiên phân tích'));
+      if (isLatest()) setLoadError(loadErrorText(err, 'danh sách phiên phân tích'));
     } finally {
-      if (showSpinner) setLoading(false);
+      pendingRequests.current -= 1;
+      if (isLatest()) setLoading(false);
     }
   };
 
@@ -76,10 +82,10 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
     fetchAnalyses(status, true);
   }, [status, pageIndex]);  
 
-  // Refresh while open, skipping hidden tabs.
+  // Refresh while open, skipping hidden tabs and, on a slow connection, a turn whose previous answer is still on its way.
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!document.hidden) fetchAnalyses(status, false);
+      if (!document.hidden && pendingRequests.current === 0) fetchAnalyses(status, false);
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [status, pageIndex]);  
