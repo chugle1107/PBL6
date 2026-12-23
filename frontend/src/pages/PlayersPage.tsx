@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, Search, Users, X } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpRight, Search, Users, X } from 'lucide-react';
 import { fetchPlayers, playerPath, type PlayerSummary } from '../api/players';
 import { PlayerMonogram } from '../components/player/PlayerMonogram';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -118,6 +118,12 @@ export const PlayersPage: React.FC = () => {
             Hồ sơ gộp từ mọi trận {isLoggedIn ? 'công khai và trận của bạn' : 'công khai'}: lối chơi, cú ghi điểm, vùng sân và phong độ.
           </p>
         </div>
+        <Link
+          to="/compare"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-ink/15 bg-sheet px-4 text-sm font-semibold text-ink hover:border-pitch hover:text-pitch-deep transition-colors"
+        >
+          <ArrowLeftRight className="h-4 w-4" aria-hidden /> So sánh hai người
+        </Link>
         <div className="relative w-full md:w-80">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink/40" aria-hidden />
           <input

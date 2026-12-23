@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -55,6 +56,19 @@ public interface AiAnalysisRepository extends JpaRepository<AiAnalysis, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE AiAnalysis a SET a.isCurrent = false WHERE a.match.id = :matchId")
     void demoteAllCurrentByMatchId(@Param("matchId") Long matchId);
+
+    /** Current analyses that ended after {@code since} and whose owner has not been emailed yet. */
+    @EntityGraph(attributePaths = {"match", "match.owner"})
+    @Query("SELECT a FROM AiAnalysis a WHERE a.notifiedAt IS NULL AND a.isCurrent = true "
+            + "AND a.status IN ('COMPLETED', 'FAILED') AND a.updatedAt > :since "
+            + "AND a.match.deletedAt IS NULL ORDER BY a.updatedAt")
+    List<AiAnalysis> findAwaitingNotification(@Param("since") OffsetDateTime since, Pageable pageable);
+
+    /** Returns 1 to the only caller that may send the email of this analysis. */
+    @Transactional
+    @Modifying
+    @Query("UPDATE AiAnalysis a SET a.notifiedAt = :now WHERE a.id = :id AND a.notifiedAt IS NULL")
+    int claimNotification(@Param("id") Long id, @Param("now") OffsetDateTime now);
 
     /**
      * Sets only the viewer focus of a running analysis. A targeted update, because the GPU

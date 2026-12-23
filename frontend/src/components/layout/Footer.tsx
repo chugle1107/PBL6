@@ -16,6 +16,7 @@ export const Footer: React.FC = () => {
           <nav className="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label="Liên kết cuối trang">
             <Link to="/public-matches" className="hover:text-white transition-colors">Thư viện trận</Link>
             <Link to="/players" className="hover:text-white transition-colors">Vận động viên</Link>
+            <Link to="/privacy" className="hover:text-white transition-colors">Quyền riêng tư</Link>
             {!isSignedIn() && (
               <>
                 <Link to="/login" className="hover:text-white transition-colors">Đăng nhập</Link>

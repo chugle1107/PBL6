@@ -8,6 +8,8 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/$/, 'Phân tích trận cầu lông bằng AI'],
   [/^\/public-matches\/\d+\/replay/, 'Xem lại trận'],
   [/^\/public-matches/, 'Thư viện trận đấu'],
+  [/^\/privacy/, 'Chính sách quyền riêng tư'],
+  [/^\/compare/, 'So sánh vận động viên'],
   [/^\/players\/.+/, 'Hồ sơ vận động viên'],
   [/^\/players/, 'Vận động viên'],
   [/^\/scouting\/.+/, 'Báo cáo trinh sát'],
