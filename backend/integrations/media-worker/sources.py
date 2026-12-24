@@ -27,9 +27,10 @@ _YOUTUBE_BLOCKED = "YouTube đang tạm chặn máy dựng video đọc video n�
 
 
 def _youtube_error(error: Exception) -> str:
-    """yt-dlp reports YouTube's bot check like any other failure, but the video itself is fine."""
+    """yt-dlp reports YouTube's blocks like any other failure, but the video itself is fine."""
     text = str(error)
-    return _YOUTUBE_BLOCKED if "not a bot" in text or "HTTP Error 429" in text else _YOUTUBE_UNAVAILABLE
+    blocked = any(sign in text for sign in ("not a bot", "HTTP Error 429", "HTTP Error 403"))
+    return _YOUTUBE_BLOCKED if blocked else _YOUTUBE_UNAVAILABLE
 
 
 def _cookies() -> Dict[str, str]:

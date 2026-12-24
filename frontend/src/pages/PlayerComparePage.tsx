@@ -69,7 +69,7 @@ const Comparison: React.FC<{ a: PlayerProfile; b: PlayerProfile }> = ({ a, b }) 
             <div className="flex items-center justify-center gap-5 sm:gap-10 font-score font-bold tabular-nums">
               <span className="text-[5rem] sm:text-[8rem] leading-none" style={{ color: SIDE.a.ink }}>{h2h.won}</span>
               <span className="font-vn text-xs sm:text-sm font-normal text-ink/65 leading-relaxed">
-                pha cầu thắng
+                pha cầu rõ người thắng
                 <br />
                 khi đối đầu
                 <br />
@@ -77,6 +77,9 @@ const Comparison: React.FC<{ a: PlayerProfile; b: PlayerProfile }> = ({ a, b }) 
               </span>
               <span className="text-[5rem] sm:text-[8rem] leading-none" style={{ color: SIDE.b.ink }}>{h2h.lost}</span>
             </div>
+            <p className="mt-2 text-xs text-ink/60">
+              Chỉ đếm pha AI xác định được người thắng, nên thường ít hơn số điểm theo tỉ số trong báo cáo trinh sát.
+            </p>
             <ul className="mt-3 flex flex-wrap justify-center gap-2 text-xs">
               {h2h.matches.slice(0, 6).map(m => (
                 <li key={m.matchId}>
@@ -212,7 +215,7 @@ export const PlayerComparePage: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto pb-20 pt-2 font-vn">
       <header className="mb-5">
-        <h1 className="text-2xl font-bold text-ink">So sánh vận động viên</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-ink">So sánh vận động viên</h1>
         <p className="text-sm text-ink/70 mt-1">Đặt hai người cạnh nhau: đối đầu, cú ghi điểm, độ dài pha cầu và vùng sân.</p>
       </header>
 

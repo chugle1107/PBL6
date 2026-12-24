@@ -328,11 +328,13 @@ public final class HighlightSelector {
      * winner but the score went up only once (match 308: rally 2 "winner_net_shot" 1-2, rally 3
      * "ocr_confirmed_lower" still 1-2), only one of them was a point. The scoreboard-confirmed rally keeps it;
      * the other is kept in the list without a winner, so point counts and "điểm thua" insights are not doubled.
+     * A guessed point that the next scoreboard reading contradicts is dropped as well (see takeBackGuesses).
      */
     static void dropPointsTheScoreDidNotShow(List<RallyFacts> ordered, Map<Long, GameContext> out) {
         RallyFacts prevFacts = null;
         GameContext prev = null;
-        for (RallyFacts r : ordered) {
+        for (int i = 0; i < ordered.size(); i++) {
+            RallyFacts r = ordered.get(i);
             GameContext g = out.get(r.rallyId());
             if (g == null || g.outsideMatch()) {
                 prevFacts = null;
@@ -340,6 +342,11 @@ public final class HighlightSelector {
                 continue;
             }
             boolean won = g.aWon() || g.bWon();
+            if (won && r.scoreboardConfirmed()) {
+                takeBackGuesses(ordered, i, out);
+                g = out.get(r.rallyId());
+                prev = prevFacts == null ? null : out.get(prevFacts.rallyId());
+            }
             boolean scoreUnchanged = prev != null && prev.game() == g.game()
                     && g.aAfter() == prev.aAfter() && g.bAfter() == prev.bAfter();
             if (won && scoreUnchanged) {
@@ -357,6 +364,40 @@ public final class HighlightSelector {
             prevFacts = r;
             prev = g;
         }
+    }
+
+    /**
+     * Within a game the score never goes back. When the scoreboard confirms rally i at a score below the one
+     * guessed for the rallies before it (match 345: 1-1 read, 1-2 guessed, 2-1 read), those guesses were not
+     * points. They are taken back only when that makes rally i exactly the next point; otherwise the readings
+     * themselves disagree and nothing is changed.
+     */
+    private static void takeBackGuesses(List<RallyFacts> ordered, int i, Map<Long, GameContext> out) {
+        GameContext g = out.get(ordered.get(i).rallyId());
+        int first = i;
+        for (int k = i - 1; k >= 0; k--) {
+            GameContext c = out.get(ordered.get(k).rallyId());
+            if (c == null || c.outsideMatch() || c.game() != g.game()
+                    || (c.aAfter() <= g.aAfter() && c.bAfter() <= g.bAfter())) {
+                break;
+            }
+            if ((c.aWon() || c.bWon()) && ordered.get(k).scoreboardConfirmed()) {
+                return;
+            }
+            first = k;
+        }
+        GameContext base = out.get(ordered.get(first).rallyId());
+        int a = base.aBefore();
+        int b = base.bBefore();
+        if (first == i || g.aAfter() != a + (g.aWon() ? 1 : 0) || g.bAfter() != b + (g.bWon() ? 1 : 0)) {
+            return;
+        }
+        for (int k = first; k < i; k++) {
+            GameContext c = out.get(ordered.get(k).rallyId());
+            out.put(ordered.get(k).rallyId(), new GameContext(c.game(), a, b, a, b, false, false, c.aOnUpper(),
+                    c.afterMatch(), c.beforeMatch(), c.winnerUncertain() || c.aWon() || c.bWon()));
+        }
+        out.put(ordered.get(i).rallyId(), g.startingFrom(a, b));
     }
 
     /**
@@ -412,8 +453,9 @@ public final class HighlightSelector {
             int lower = r.scoreLower();
             for (int j = i + 1; j < ordered.size() && j <= i + MISREAD_LOOKAHEAD; j++) {
                 RallyFacts next = ordered.get(j);
-                if (next.scoreUpper() < r.scoreUpper() - MISREAD_MAX_DROP
-                        || next.scoreLower() < r.scoreLower() - MISREAD_MAX_DROP) {
+                RallyFacts beforeNext = ordered.get(j - 1);
+                if (next.scoreUpper() < beforeNext.scoreUpper() - MISREAD_MAX_DROP
+                        || next.scoreLower() < beforeNext.scoreLower() - MISREAD_MAX_DROP) {
                     break; // the count restarted: what follows belongs to another game
                 }
                 upper = Math.min(upper, next.scoreUpper());

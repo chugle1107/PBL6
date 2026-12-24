@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Flame, PlayCircle } from 'lucide-react';
 import { RallyData } from '../../types/replay';
 import { PlaylistClip, toPlaylist } from '../../utils/pointLoss';
@@ -28,15 +28,17 @@ interface Streak {
 }
 
 const useWidth = <T extends HTMLElement>() => {
-  const ref = useRef<T>(null);
+  // The chart mounts only once there are points, which can be after the first render (analysis still running),
+  // so the element is state: the observer starts when it appears.
+  const [element, setElement] = useState<T | null>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
-    if (!ref.current) return;
+    if (!element) return;
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(ref.current);
+    observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
+  }, [element]);
+  return [setElement, width] as const;
 };
 
 interface ScoreFlowProps {
@@ -48,6 +50,18 @@ interface ScoreFlowProps {
   onPlayRally: (rally: RallyData) => void;
   onPlayPlaylist: (title: string, clips: PlaylistClip[]) => void;
 }
+
+/** Points the streak's player scored, from the score itself: a rally the AI missed still counts. */
+const streakLength = (s: Streak) => {
+  const own = s.side === 'UPPER' ? 'upper' : 'lower';
+  return s.points[s.points.length - 1][own] - s.points[0].before[own];
+};
+
+/** p follows prev in the same run: same game, same scorer, the opponent's score unchanged and none taken back. */
+const continuesRun = (prev: Point, p: Point) => {
+  const [own, other] = p.side === 'UPPER' ? (['upper', 'lower'] as const) : (['lower', 'upper'] as const);
+  return prev.side === p.side && prev.game === p.game && p[other] === prev[other] && p[own] >= prev[own];
+};
 
 /** Lead after every point, game by game, with the scoring runs called out. */
 export const ScoreFlow: React.FC<ScoreFlowProps> = ({
@@ -106,16 +120,15 @@ export const ScoreFlow: React.FC<ScoreFlowProps> = ({
     const runs: Streak[] = [];
     let run: Streak | null = null;
     for (const p of points) {
-      const side = p.side;
-      if (run && run.side === side && run.points[run.points.length - 1].game === p.game) run.points.push(p);
+      if (run && continuesRun(run.points[run.points.length - 1], p)) run.points.push(p);
       else {
-        if (run && run.points.length >= MIN_STREAK) runs.push(run);
-        run = { side, points: [p] };
+        if (run && streakLength(run) >= MIN_STREAK) runs.push(run);
+        run = { side: p.side, points: [p] };
       }
     }
-    if (run && run.points.length >= MIN_STREAK) runs.push(run);
+    if (run && streakLength(run) >= MIN_STREAK) runs.push(run);
     return runs
-      .sort((a, b) => b.points.length - a.points.length)
+      .sort((a, b) => streakLength(b) - streakLength(a))
       .slice(0, MAX_STREAKS)
       .sort((a, b) => a.points[0].index - b.points[0].index);
   }, [points]);
@@ -290,7 +303,7 @@ export const ScoreFlow: React.FC<ScoreFlowProps> = ({
             {streaks.map(s => {
               const first = s.points[0];
               const last = s.points[s.points.length - 1];
-              const title = `${nameOf(s.side)} ghi ${s.points.length} điểm liền`;
+              const title = `${nameOf(s.side)} ghi ${streakLength(s)} điểm liền`;
               return (
                 <li key={first.index} className="rounded-lg border border-ink/10 bg-ink/[0.03] p-3 flex items-center gap-3">
                   <span className="w-1 self-stretch rounded-full" style={{ background: COLOR[s.side] }} aria-hidden />
@@ -315,7 +328,7 @@ export const ScoreFlow: React.FC<ScoreFlowProps> = ({
           </ul>
         </div>
       ) : (
-        <p className="text-xs text-ink/70">Không có chuỗi từ {MIN_STREAK} điểm liền trở lên: hai bên bám điểm sát nhau.</p>
+        <p className="text-xs text-ink/70">Không có chuỗi từ {MIN_STREAK} điểm liền trở lên.</p>
       )}
 
       <p className="text-[11px] text-ink/65 leading-relaxed">

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import subprocess
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -76,6 +77,8 @@ MAX_YOUTUBE_SOURCE_BYTES = 2 * 1024 * 1024 * 1024
 # when it does not. Bitrates differ a lot between uploads: 720p H.264 was 4.2 MB a minute on a 2026 BWF match
 # but 12 MB a minute on a 2023 one, so the size is read from YouTube rather than guessed from the duration.
 YOUTUBE_HEIGHTS = (720, 480)
+# YouTube now and then answers 403 for stream URLs it has just handed out; new URLs a few seconds later work.
+YOUTUBE_403_WAITS = (3, 10)
 
 _YOUTUBE_UNAVAILABLE = (
     "Không tải được video từ YouTube. Hãy kiểm tra video ở chế độ công khai, "
@@ -88,9 +91,10 @@ _YOUTUBE_BLOCKED = (
 
 
 def youtube_error(error: Exception) -> str:
-    """What to tell the user. yt-dlp reports YouTube's bot check like any other failure, but the video is fine."""
+    """What to tell the user. yt-dlp reports YouTube's blocks like any other failure, but the video is fine."""
     text = str(error)
-    return _YOUTUBE_BLOCKED if "not a bot" in text or "HTTP Error 429" in text else _YOUTUBE_UNAVAILABLE
+    blocked = any(sign in text for sign in ("not a bot", "HTTP Error 429", "HTTP Error 403"))
+    return _YOUTUBE_BLOCKED if blocked else _YOUTUBE_UNAVAILABLE
 
 
 def _estimated_bytes(fmt: dict, duration: float | None) -> float | None:
@@ -126,13 +130,15 @@ def choose_youtube_format(info: dict, max_bytes: int = MAX_YOUTUBE_BYTES) -> dic
             if _estimated_bytes(fmt, duration) <= max_bytes:
                 return fmt
     minutes = round((duration or 0) / 60)
+    # YouTube does not always give the duration: "dài 0 phút" would be wrong.
+    length = f" dài {minutes} phút," if minutes else ""
     limit = f"{max_bytes / 1024 ** 3:g} GB"
     if max_bytes > MAX_YOUTUBE_BYTES:
         raise UserError(
-            f"Video YouTube này dài {minutes} phút, vượt giới hạn {limit} ở độ phân giải AI cần (480p trở lên)."
+            f"Video YouTube này{length} vượt giới hạn {limit} ở độ phân giải AI cần (480p trở lên)."
         )
     raise UserError(
-        f"Video YouTube này dài {minutes} phút, vượt giới hạn {limit} ở độ phân giải AI cần (480p trở lên). "
+        f"Video YouTube này{length} vượt giới hạn {limit} ở độ phân giải AI cần (480p trở lên). "
         "Hãy chọn một đoạn để phân tích, ví dụ một ván đấu."
     )
 
@@ -259,8 +265,16 @@ def download_youtube_video(
                     on_stage("downloading", d.get("downloaded_bytes", 0) * 100 / total)
 
             download_options["progress_hooks"] = [hook]
-        with yt_dlp.YoutubeDL(download_options) as ydl:
-            ydl.download([url])
+        for wait in (*YOUTUBE_403_WAITS, None):
+            try:
+                with yt_dlp.YoutubeDL(download_options) as ydl:
+                    ydl.download([url])
+                break
+            except yt_dlp.utils.DownloadError as e:
+                if wait is None or "HTTP Error 403" not in str(e):
+                    raise
+                logger.warning("YouTube answered 403, trying again in %s s", wait)
+                time.sleep(wait)
     except yt_dlp.utils.DownloadError as e:
         # Shown to the user on the match page, so it says what to do rather than echo yt-dlp.
         raise UserError(youtube_error(e)) from e

@@ -20,12 +20,23 @@ import type { Match, MatchVideo } from '../types/match';
 import type { AnalysisStatus } from '../types/replay';
 import { finishClockInput, formatClockInput, formatLongClock, parseClock, segmentLabel } from '../utils/clock';
 import { ANALYSIS_PHASES, analysisPhase, stageText } from '../utils/analysisStage';
+import { decimal1 } from '../utils/numbers';
 
 /** Same patterns the backend accepts: watch?v=, youtu.be/, /shorts/, /live/ and /embed/ links. */
 const YOUTUBE_ID = /^(?:https?:\/\/)?(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$/;
 const parseYoutubeId = (url: string) => url.trim().match(YOUTUBE_ID)?.[1] ?? null;
 // Same floor as the backend (VideoService.MIN_SEGMENT_SECONDS): a few rallies
 const MIN_SEGMENT_SECONDS = 30;
+
+/** Same check as the backend (VideoService.looksLikeMp4), made before the upload instead of after it. */
+const looksLikeMp4 = async (file: File) => {
+  try {
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    return head.length === 12 && String.fromCharCode(...head.subarray(4, 8)) === 'ftyp';
+  } catch {
+    return false; // the browser could not read the file
+  }
+};
 
 /** "Đã chạy 1:23", ticking every second, so the set-up steps visibly move between status polls. */
 const ElapsedSince: React.FC<{ startedAt?: string | null }> = ({ startedAt }) => {
@@ -245,7 +256,7 @@ export const MatchDetailPage: React.FC = () => {
     }
   }, [id, fetchMatchDetails]);
 
-  const acceptFile = (file: File | undefined) => {
+  const acceptFile = async (file: File | undefined) => {
     if (!file) return;
     if (file.type && file.type !== 'video/mp4') {
       setUploadError('Chỉ nhận video MP4. Hãy chuyển định dạng rồi chọn lại.');
@@ -253,6 +264,10 @@ export const MatchDetailPage: React.FC = () => {
     }
     if (file.size > 500 * 1024 * 1024) {
       setUploadError('Video lớn hơn 500 MB. Hãy cắt ngắn hoặc giảm độ phân giải rồi chọn lại.');
+      return;
+    }
+    if (!(await looksLikeMp4(file))) {
+      setUploadError('File này bị hỏng hoặc không phải video MP4. Hãy chọn file khác.');
       return;
     }
 
@@ -468,8 +483,8 @@ export const MatchDetailPage: React.FC = () => {
           )}
           {choosingVideo && mayUpload && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="min-w-0">
                   <h2 className="text-lg font-semibold text-ink">{changingVideo ? 'Đổi video khác' : 'Video trận đấu'}</h2>
                   <p className="text-sm text-ink/70 mt-1">
                     {videoSource === 'file'
@@ -477,7 +492,7 @@ export const MatchDetailPage: React.FC = () => {
                       : 'Link một video YouTube công khai. AI tự tải về khi bắt đầu phân tích.'}
                   </p>
                 </div>
-                <div role="tablist" aria-label="Nguồn video" className="inline-flex p-1 rounded-lg bg-ink/[0.06]">
+                <div role="tablist" aria-label="Nguồn video" className="inline-flex self-start shrink-0 p-1 rounded-lg bg-ink/[0.06]">
                   {([
                     { key: 'file', label: 'Tải file lên', icon: UploadCloud },
                     { key: 'youtube', label: 'Link YouTube', icon: Youtube },
@@ -525,6 +540,12 @@ export const MatchDetailPage: React.FC = () => {
                       </span>
                       <span className="text-base font-semibold text-ink">{dragOver ? 'Thả video vào đây' : 'Kéo video vào đây, hoặc bấm để chọn'}</span>
                       <span className="text-sm text-ink/70">MP4, tối đa 500 MB · xem trước ngay, chưa tải lên</span>
+                      {uploadError && !selectedFile && (
+                        <span className="px-3 py-2 rounded-md bg-loss/10 text-sm text-loss flex items-center gap-2" role="alert">
+                          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />
+                          {uploadError}
+                        </span>
+                      )}
                     </button>
                   )}
 
@@ -533,7 +554,7 @@ export const MatchDetailPage: React.FC = () => {
                       <span className="min-w-0 truncate text-ink">
                         <Film className="inline w-4 h-4 mr-1.5 -mt-0.5 text-ink/65" aria-hidden />
                         {selectedFile.name}
-                        <span className="text-ink/65 tabular-nums"> · {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB</span>
+                        <span className="text-ink/65 tabular-nums"> · {decimal1(selectedFile.size / (1024 * 1024))} MB</span>
                       </span>
                       <button
                         type="button"
@@ -650,7 +671,7 @@ export const MatchDetailPage: React.FC = () => {
                 <UploadProgressPanel status={uploadStatus} progress={uploadProgress} />
               )}
 
-              {videoSource === 'file' && uploadError && (
+              {videoSource === 'file' && uploadError && selectedFile && (
                 <div className="px-3 py-2.5 rounded-md bg-loss/10 text-sm text-loss flex items-center gap-2" role="alert">
                   <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />
                   <span>{uploadError}</span>
