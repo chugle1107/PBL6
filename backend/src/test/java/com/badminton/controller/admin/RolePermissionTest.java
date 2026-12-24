@@ -190,6 +190,14 @@ class RolePermissionTest {
     }
 
     @Test
+    void theCoachAsksForAnAccount() throws Exception {
+        String question = "{\"message\":\"Cách đập cầu?\",\"browser_key\":\"browser-1\"}";
+        mvc.perform(post("/api/coach/chat/stream").contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/coach/sessions?browser_key=browser-1")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void aSignedInUserWithoutTheSwitchesIsTurnedAway() throws Exception {
         String code = createRole("Không chat " + tag, "[]");
         String token = bearer(user(code));

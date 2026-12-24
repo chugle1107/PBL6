@@ -2,6 +2,7 @@ import React from 'react';
 import { Target, Wind, ArrowRight } from 'lucide-react';
 import { strokeSideLabel } from '../../utils/strokeSide';
 import { AiEventData } from '../../types/replay';
+import { decimal1 } from '../../utils/numbers';
 
 interface Court2DViewerProps {
   currentEvent: AiEventData | null;
@@ -319,7 +320,7 @@ export const Court2DViewer: React.FC<Court2DViewerProps> = ({
               <span className="text-ink/65 text-[11px]">Độ tin cậy AI:</span>
               <div className="tabular-nums font-bold text-emerald-700 flex items-center gap-1">
                 <Target className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{(currentEvent.confidence * 100).toFixed(1)}%</span>
+                <span>{decimal1(currentEvent.confidence * 100)}%</span>
               </div>
             </div>
 

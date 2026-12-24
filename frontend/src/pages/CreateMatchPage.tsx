@@ -110,7 +110,7 @@ export const CreateMatchPage: React.FC = () => {
                 type="text"
                 required
                 value={upperName}
-                onChange={(e) => setUpperName(e.target.value)}
+                onChange={(e) => { setUpperName(e.target.value); setError(null); }}
                 placeholder="VD: Nguyễn Tiến Minh"
                 className={inputClass}
               />
@@ -141,7 +141,7 @@ export const CreateMatchPage: React.FC = () => {
                 type="text"
                 required
                 value={lowerName}
-                onChange={(e) => setLowerName(e.target.value)}
+                onChange={(e) => { setLowerName(e.target.value); setError(null); }}
                 placeholder="VD: Lee Chong Wei"
                 className={inputClass}
               />

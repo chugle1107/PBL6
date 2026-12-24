@@ -40,6 +40,9 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
   const [params, setParams] = useSearchParams();
   const status = STATUSES.includes(params.get('status') ?? '') ? (params.get('status') as string) : 'ALL';
   const setStatus = (key: string) => setParams(key === 'ALL' ? {} : { status: key }, { replace: true });
+  /** Failures only: leave out runs the match has replaced with a newer one. */
+  const currentOnly = status === 'FAILED' && params.get('current') === '1';
+  const setCurrentOnly = (on: boolean) => setParams(on ? { status, current: '1' } : { status }, { replace: true });
 
   const [analyses, setAnalyses] = useState<AdminAnalysis[]>([]);
   const [total, setTotal] = useState(0);
@@ -57,7 +60,7 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
       return next;
     });
 
-  const [pageIndex, setPageIndex] = usePage(status);
+  const [pageIndex, setPageIndex] = usePage(`${status}|${currentOnly}`);
   const startRequest = useLatestRequest();
   const pendingRequests = useRef(0);
   const fetchAnalyses = async (s: string, showSpinner = true, pg = pageIndex) => {
@@ -65,7 +68,7 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
     pendingRequests.current += 1;
     try {
       if (showSpinner) setLoading(true);
-      const page = await listAnalyses(s, PAGE_SIZE, pg);
+      const page = await listAnalyses(s, PAGE_SIZE, pg, currentOnly);
       if (!isLatest()) return;
       setAnalyses(page.data || []);
       setTotal(page.pagination?.totalElements ?? (page.data || []).length);
@@ -80,7 +83,7 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
 
   useEffect(() => {
     fetchAnalyses(status, true);
-  }, [status, pageIndex]);  
+  }, [status, currentOnly, pageIndex]);  
 
   // Refresh while open, skipping hidden tabs and, on a slow connection, a turn whose previous answer is still on its way.
   useEffect(() => {
@@ -88,7 +91,7 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
       if (!document.hidden && pendingRequests.current === 0) fetchAnalyses(status, false);
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [status, pageIndex]);  
+  }, [status, currentOnly, pageIndex]);  
 
   const retry = async (a: AdminAnalysis) => {
     setBusyId(a.id);
@@ -136,10 +139,22 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
     <div className="space-y-5">
       <SectionHeader
         title="Phân tích AI"
-        description="Mọi lần AI phân tích video, cập nhật mỗi 5 giây. Phiên đang chạy hủy được; phiên lỗi hoặc đã hủy chạy lại được cho người dùng."
+        description="Mọi lần AI phân tích video, cập nhật mỗi 5 giây. Phiên đang chạy hủy được; phiên lỗi hoặc đã hủy chạy lại được nếu là lần mới nhất của trận."
       />
 
       <FilterTabs tabs={tabs} value={status} onChange={setStatus} label="Lọc phiên phân tích theo trạng thái" />
+
+      {status === 'FAILED' && (
+        <label className="inline-flex items-center gap-2 text-sm text-ink/75 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={currentOnly}
+            onChange={(e) => setCurrentOnly(e.target.checked)}
+            className="w-4 h-4 accent-pitch"
+          />
+          Chỉ lần chạy mới nhất của mỗi trận
+        </label>
+      )}
 
       {loadError && <LoadError message={loadError} onRetry={() => fetchAnalyses(status, true)} />}
 
@@ -171,7 +186,9 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
               <tbody>
                 {analyses.map((a) => {
                   const running = a.status === 'PROCESSING' || a.status === 'QUEUED';
-                  const canRetry = RETRYABLE.includes(a.status);
+                  const stopped = RETRYABLE.includes(a.status);
+                  // Running an earlier run again would take down the newer result; the server refuses it too.
+                  const canRetry = stopped && a.isCurrent;
                   const model = [a.modelName, a.modelVersion].filter(Boolean).join(' ');
                   // A running session counts up to now; a finished one from start to end.
                   const took = secondsBetween(a.startedAt, a.completedAt ?? (running ? new Date().toISOString() : null));
@@ -180,7 +197,7 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
                     <tr key={a.id} className={rowClass}>
                       <td className={`${tdClass} whitespace-nowrap`}>
                         <p className="font-medium text-ink tabular-nums" title={model || undefined}>#{a.id}</p>
-                        <p className="text-xs text-ink/60">{a.isCurrent ? 'Kết quả đang dùng' : 'Lần chạy cũ'}</p>
+                        <p className="text-xs text-ink/60">{!a.isCurrent ? 'Lần chạy cũ' : stopped ? 'Lần mới nhất' : 'Kết quả đang dùng'}</p>
                       </td>
                       <td className={`${tdClass} max-w-[18rem]`}>
                         <p className="font-medium text-ink truncate">
@@ -201,7 +218,7 @@ export const AiMonitorSection: React.FC<AdminOutletContext> = ({ metrics, refres
                           </div>
                         )}
                         {/* Only a stopped session has a reason worth showing; a completed one may keep an old note. */}
-                        {canRetry && (a.errorCode || a.errorMessage) && (
+                        {stopped && (a.errorCode || a.errorMessage) && (
                           <button
                             type="button"
                             onClick={() => toggle(a.id)}

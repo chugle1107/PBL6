@@ -7,6 +7,7 @@ import { can, getSessionUser, updateSessionUser } from '../../auth/session';
 import { BrandLogo } from '../brand/BrandLogo';
 import { AvatarImage } from '../ui/AvatarImage';
 import { Toaster } from '../ui/Toast';
+import { useHideTest } from '../admin/adminUi';
 import { loadErrorText } from '../admin/adminFormat';
 import type { DashboardMetrics, SystemHealth } from '../../types/admin';
 import { workerState } from '../admin/SystemStatus';
@@ -132,9 +133,10 @@ export const AdminLayout: React.FC = () => {
     }
   };
 
-  const failed = metrics?.failedAiAnalyses ?? 0;
+  const [hideTest] = useHideTest();
+  const failed = metrics?.failedCurrentAnalyses ?? 0;
   const processing = metrics?.processingAiAnalyses ?? 0;
-  const waitingPublish = metrics?.analyzedMatches ?? 0;
+  const waitingPublish = (hideTest ? metrics?.analyzedMatchesOfRealUsers : metrics?.analyzedMatches) ?? 0;
 
   const worker = workerState(health);
   const workerDown = worker === 'off' || worker === 'broker';
@@ -170,7 +172,7 @@ export const AdminLayout: React.FC = () => {
       permission: 'ADMIN_AI_VIEW',
       mark:
         failed > 0 ? (
-          <NavMark tone="loss" title={`${failed} phiên phân tích bị lỗi`}>{failed}</NavMark>
+          <NavMark tone="loss" title={`${failed} trận có lần phân tích mới nhất bị lỗi`}>{failed}</NavMark>
         ) : processing > 0 ? (
           <NavMark tone="progress" live title={`${processing} phiên đang chạy`}>{processing}</NavMark>
         ) : null,
@@ -308,7 +310,8 @@ export const AdminLayout: React.FC = () => {
           <Outlet context={context} />
         </div>
       </main>
-      <Toaster />
+      {/* Past the w-56 sidebar, so it never covers the account links. */}
+      <Toaster leftClass="left-6 md:left-[15.5rem]" />
     </div>
   );
 };

@@ -81,6 +81,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
         long getAnalyzingMatches(); long getDraftMatches(); long getDeletedMatches();
         long getTotalAi(); long getCompletedAi(); long getFailedAi(); long getUnsupportedAi();
         long getProcessingAi(); long getQueuedAi(); long getCancelledAi();
+        long getFailedCurrentAi(); long getAnalyzedByRealUsers();
         long getSharedReports(); long getSharedNotes(); long getHighlightReels();
     }
 
@@ -92,6 +93,12 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
             + "a.total AS \"totalAi\", a.completed AS \"completedAi\", a.failed AS \"failedAi\", "
             + "a.unsupported AS \"unsupportedAi\", a.processing AS \"processingAi\", a.queued AS \"queuedAi\", "
             + "a.cancelled AS \"cancelledAi\", "
+            + "(SELECT COUNT(*) FROM ai_analyses fa JOIN matches fm ON fm.id = fa.match_id WHERE fa.is_current "
+            + "  AND UPPER(fa.status) = 'FAILED' AND fm.deleted_at IS NULL) AS \"failedCurrentAi\", "
+            // The same test accounts adminList leaves out.
+            + "(SELECT COUNT(*) FROM matches rm JOIN users ru ON ru.id = rm.owner_id WHERE rm.deleted_at IS NULL "
+            + "  AND rm.status = 'ANALYZED' AND LOWER(ru.email) NOT LIKE 'e2e%' "
+            + "  AND LOWER(ru.email) NOT LIKE '%test%@%') AS \"analyzedByRealUsers\", "
             + "(SELECT COUNT(*) FROM scouting_reports WHERE share_token IS NOT NULL) AS \"sharedReports\", "
             + "(SELECT COUNT(*) FROM match_note_shares) AS \"sharedNotes\", "
             + "(SELECT COUNT(*) FROM highlight_reels) AS \"highlightReels\" "

@@ -19,12 +19,16 @@ public class AdminDashboardResponse {
     private long totalMatches;
     private long publishedMatches;
     private long analyzedMatches;
+    /** analyzedMatches without the matches of test accounts. */
+    private long analyzedMatchesOfRealUsers;
     private long draftMatches;
     private long deletedMatches;
 
     private long totalAiAnalyses;
     private long completedAiAnalyses;
     private long failedAiAnalyses;
+    /** Matches whose latest analysis failed; failedAiAnalyses also counts runs replaced since. */
+    private long failedCurrentAnalyses;
     private long processingAiAnalyses;
     private double aiSuccessRate;
 

@@ -90,7 +90,7 @@ const NoteForm: React.FC<NoteComposerProps & { draftTime: number }> = ({ draftTi
           {saving && <Loader2 className="w-4 h-4 animate-spin" />} Lưu
         </button>
         <button type="button" onClick={onClose} className="h-9 px-3 rounded-lg text-sm font-semibold text-ink/70 hover:text-ink hover:bg-ink/[0.05]">
-          Huỷ
+          Hủy
         </button>
       </div>
       {error && <p role="alert" className="text-sm text-loss mt-2">{error}</p>}

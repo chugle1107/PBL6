@@ -37,6 +37,11 @@ public interface AiAnalysisRepository extends JpaRepository<AiAnalysis, Long> {
     @EntityGraph(attributePaths = {"match", "match.owner", "video"})
     Page<AiAnalysis> findByStatusIgnoreCaseOrderByCreatedAtDesc(String status, Pageable pageable);
 
+    /** Runs whose result the match still uses, bin left out: the failures an admin can act on. */
+    @EntityGraph(attributePaths = {"match", "match.owner", "video"})
+    Page<AiAnalysis> findByStatusIgnoreCaseAndIsCurrentTrueAndMatchDeletedAtIsNullOrderByCreatedAtDesc(
+            String status, Pageable pageable);
+
     interface MatchAnalysisStatus {
         Long getMatchId();
 

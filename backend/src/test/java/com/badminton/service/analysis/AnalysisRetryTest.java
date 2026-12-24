@@ -110,6 +110,24 @@ class AnalysisRetryTest {
         verify(jobPublisher, never()).publish(any());
     }
 
+    /** A failed run replaced by a newer one: running it again would take down the result in use. */
+    @Test
+    void aReplacedRunIsNotRetried() {
+        runTransactionsInline();
+        AiAnalysis replaced = failedOnYoutube();
+        replaced.setIsCurrent(false);
+        when(aiAnalysisRepository.findById(40L)).thenReturn(Optional.of(replaced));
+        when(aiAnalysisRepository.findByMatchIdAndIsCurrentTrue(5L))
+                .thenReturn(Optional.of(AiAnalysis.builder().id(41L).match(match).status("COMPLETED").build()));
+
+        assertThatThrownBy(() -> analysisService.retryAnalysisForAdmin(40L))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("ERR_ANALYSIS_REPLACED"));
+        assertThat(match.getStatus()).isEqualTo("READY");
+        verify(aiAnalysisRepository, never()).demoteAllCurrentByMatchId(any());
+        verify(jobPublisher, never()).publish(any());
+    }
+
     @Test
     void adminRetryAlsoGoesThroughThePublisher() {
         runTransactionsInline();

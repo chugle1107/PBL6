@@ -242,7 +242,7 @@ export const MatchDrawer: React.FC<MatchDrawerProps> = ({ match: m, busy, onClos
                   Không mở được video của trận này.
                 </p>
               )}
-              <div className="absolute left-3 top-3">
+              <div className="absolute left-3 top-3 rounded bg-sheet">
                 <MatchStatusBadge status={m.status} deletedAt={m.deletedAt} analysisStatus={m.analysisStatus} />
               </div>
               {m.youtubeVideoId && (

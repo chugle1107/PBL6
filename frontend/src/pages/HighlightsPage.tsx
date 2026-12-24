@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Pagination, usePage } from '../components/ui/Pagination';
 import { toast } from '../components/ui/toastBus';
+import { decimal1 } from '../utils/numbers';
 
 const PAGE_SIZE = 9;
 
@@ -51,7 +52,7 @@ export const HighlightsPage: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto py-4 space-y-6 font-vn">
       <header>
-        <h1 className="text-2xl font-semibold text-ink">Video highlight</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-ink">Video highlight</h1>
         <p className="mt-1 text-sm text-ink/70">
           Video dựng tự động từ những pha cầu hay nhất. Tạo video mới ở trang xem lại của một trận đã phân tích.
         </p>
@@ -179,7 +180,7 @@ const ReelCard: React.FC<{ reel: HighlightReel; onOpen: () => void; onDelete: ()
         </Link>
         <p className="text-xs text-ink/60">
           {reel.clipCount} pha
-          {reel.fileSize != null && ` · ${(reel.fileSize / 1e6).toFixed(1)} MB`}
+          {reel.fileSize != null && ` · ${decimal1(reel.fileSize / 1e6)} MB`}
           {' · '}
           {new Date(reel.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}
         </p>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { AuditEntry } from '../../types/admin';
-import { AUDIT_ACTION, formatDateTime, shortName, timeAgo } from './adminFormat';
+import { AUDIT_ACTION, formatDateTime, formatTime, shortName, timeAgo } from './adminFormat';
 
 const DOT: Record<string, string> = {
   pitch: 'bg-pitch',
@@ -33,12 +33,14 @@ export const auditTargetLink = (e: AuditEntry): string | null => {
 
 /**
  * Lines of the admin log, each a sentence: who did what to which thing, when, and the reason they gave.
- * compact hides the admin's name, for a drawer that is already about one thing.
+ * compact hides the admin's name, for a drawer that is already about one thing. underDay: the day is already
+ * the heading above, so older lines show the time.
  */
-export const AuditFeed: React.FC<{ entries: AuditEntry[]; compact?: boolean; linkTargets?: boolean }> = ({
+export const AuditFeed: React.FC<{ entries: AuditEntry[]; compact?: boolean; linkTargets?: boolean; underDay?: boolean }> = ({
   entries,
   compact,
   linkTargets = true,
+  underDay,
 }) => (
   <ol className="relative">
     {entries.map((e, i) => {
@@ -66,7 +68,7 @@ export const AuditFeed: React.FC<{ entries: AuditEntry[]; compact?: boolean; lin
             {e.detail && <p className="mt-1 text-sm text-ink/65 border-l-2 border-ink/15 pl-2.5">{e.detail}</p>}
           </div>
           <time dateTime={e.createdAt} title={formatDateTime(e.createdAt)} className="shrink-0 text-xs text-ink/55 tabular-nums mt-0.5">
-            {timeAgo(e.createdAt)}
+            {underDay ? formatTime(e.createdAt) : timeAgo(e.createdAt)}
           </time>
         </li>
       );

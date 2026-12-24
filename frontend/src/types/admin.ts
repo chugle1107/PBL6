@@ -7,11 +7,15 @@ export interface DashboardMetrics {
   totalMatches: number;
   publishedMatches: number;
   analyzedMatches: number;
+  /** analyzedMatches without the matches of test accounts. */
+  analyzedMatchesOfRealUsers: number;
   draftMatches: number;
   deletedMatches: number;
   totalAiAnalyses: number;
   completedAiAnalyses: number;
   failedAiAnalyses: number;
+  /** Matches whose latest analysis failed; failedAiAnalyses also counts runs replaced since. */
+  failedCurrentAnalyses: number;
   processingAiAnalyses: number;
   aiSuccessRate: number;
   matchStatusBreakdown?: Record<string, number>;

@@ -8,7 +8,8 @@ export const Footer: React.FC = () => {
   return (
     <footer className="mt-auto bg-[#0A2A1D] text-sm text-white/60 font-vn">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto py-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        {/* Room on the right for the AI Coach bubble, until the page is wide enough to hold it beside the content. */}
+        <div className="max-w-6xl mx-auto py-8 pr-16 min-[1320px]:pr-0 flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-2">
             <BrandLogo />
             <span>PBL6, Trường Đại học Bách Khoa, Đại học Đà Nẵng</span>

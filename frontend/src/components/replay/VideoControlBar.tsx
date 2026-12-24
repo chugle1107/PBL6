@@ -183,6 +183,7 @@ export const VideoControlBar: React.FC<VideoControlBarProps> = ({
                 min="0"
                 max="1"
                 step="0.05"
+                aria-label="Âm lượng"
                 value={isMuted ? 0 : volume}
                 onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
                 className="w-16 h-1 bg-white/30 accent-[#5FB88A] rounded-full appearance-none cursor-pointer"

@@ -42,4 +42,14 @@ class MatchOwnerEmailTest {
     void adminStillSeesTheOwnersEmail() {
         assertThat(service.getMatchByIdForAdmin(5L).getOwnerEmail()).isEqualTo("owner@example.com");
     }
+
+    @Test
+    void theRowKeepsTheOwnersEmailAfterAnAdminAction() {
+        Match match = matches.findById(5L).orElseThrow();
+        when(matches.findByIdAndDeletedAtIsNull(5L)).thenReturn(Optional.of(match));
+        when(matches.save(match)).thenReturn(match);
+
+        assertThat(service.unpublishMatch(5L).getOwnerEmail()).isEqualTo("owner@example.com");
+        assertThat(service.restoreMatch(5L).getOwnerEmail()).isEqualTo("owner@example.com");
+    }
 }

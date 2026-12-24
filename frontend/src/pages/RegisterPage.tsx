@@ -2,12 +2,11 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Lock, Mail, User } from 'lucide-react';
 import { AuthShell, AuthField, AuthChoice, AuthAlert, AuthSubmit, authLinkClass } from '../components/auth/AuthShell';
+import { EMAIL_PATTERN } from '../components/auth/authForm';
 import { login, register } from '../api/auth';
 import { errorMessage, fieldErrors } from '../api/errors';
 import { toast } from '../components/ui/toastBus';
 import { GoogleSignInButton } from '../components/auth/GoogleSignInButton';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type FieldErrors = Partial<Record<'fullName' | 'email' | 'password', string>>;
 
@@ -18,7 +17,7 @@ const validate = (fullName: string, email: string, password: string): FieldError
   if (!email.trim()) errors.email = 'Nhập email.';
   else if (!EMAIL_PATTERN.test(email.trim())) errors.email = 'Email chưa đúng định dạng, ví dụ: ten@gmail.com.';
   if (!password) errors.password = 'Nhập mật khẩu.';
-  else if (password.length < 6) errors.password = `Mật khẩu cần tối thiểu 6 ký tự (đang có ${password.length}).`;
+  else if (password.length < 8) errors.password = `Mật khẩu cần tối thiểu 8 ký tự (đang có ${password.length}).`;
   return errors;
 };
 
@@ -100,9 +99,9 @@ export const RegisterPage: React.FC = () => {
         />
         <AuthField
           id="reg-password" name="password" autoComplete="new-password"
-          label="Mật khẩu" icon={Lock} type="password" required minLength={6}
+          label="Mật khẩu" icon={Lock} type="password" required minLength={8}
           value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password}
-          hint="Tối thiểu 6 ký tự."
+          hint="Tối thiểu 8 ký tự."
         />
         <AuthChoice
           name="badmintonLevel" label="Trình độ" value={badmintonLevel} onChange={setBadmintonLevel}

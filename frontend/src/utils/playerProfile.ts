@@ -28,11 +28,12 @@ export const hasRadar = (radar?: PlayerRadar | null): radar is PlayerRadar =>
 /** Share of decided rallies won, 0..100, or null when no rally has a known winner. */
 export const winRate = (won: number, lost: number) => (won + lost > 0 ? Math.round((won / (won + lost)) * 100) : null);
 
+/** Up to three words, so "An Se Young" (ASY) and "Akane Yamaguchi" (AY) differ. */
 export const initials = (name: string) => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return parts.slice(0, 3).map((p) => p[0]).join('').toUpperCase();
 };
 
 export const formatDate = (iso?: string | null) => {

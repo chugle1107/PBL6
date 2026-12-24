@@ -15,9 +15,9 @@ let nextId = 1;
 
 /**
  * Where toasts appear: bottom left, clear of the AI Coach bubble on the right. Mounted once in the
- * layout; pages call toast.success(...) without a provider.
+ * layout; pages call toast.success(...) without a provider. leftClass moves it clear of a layout's sidebar.
  */
-export const Toaster: React.FC = () => {
+export const Toaster: React.FC<{ leftClass?: string }> = ({ leftClass = 'left-6' }) => {
   const [items, setItems] = useState<ToastItem[]>([]);
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export const Toaster: React.FC = () => {
 
   if (items.length === 0) return null;
   return (
-    <div className="fixed bottom-6 left-6 z-[70] flex flex-col gap-2 w-[min(360px,calc(100vw-3rem))]" aria-live="polite">
+    <div className={`fixed bottom-6 ${leftClass} z-[70] flex flex-col gap-2 w-[min(360px,calc(100vw-3rem))]`} aria-live="polite">
       {items.map((t) => {
         const { icon: Icon, bar, iconClass } = ICONS[t.tone];
         return (

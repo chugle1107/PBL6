@@ -1,4 +1,5 @@
 import { errorMessage, errorStatus, isNetworkError } from '../../api/errors';
+import { decimal1 } from '../../utils/numbers';
 
 /** Plain helpers shared by the admin sections. */
 
@@ -21,6 +22,9 @@ export const formatDate = (iso?: string | null) => (iso ? new Date(iso).toLocale
 export const formatDateTime = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 
+export const formatTime = (iso?: string | null) =>
+  iso ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '';
+
 /** "5 phút trước", for things that just happened; older ones get the date. */
 export const timeAgo = (iso?: string | null) => {
   if (!iso) return '';
@@ -40,7 +44,7 @@ export const formatDuration = (seconds?: number | null) => {
 
 export const formatSize = (bytes?: number | null) => {
   if (!bytes) return '';
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+  return bytes >= 1024 * 1024 ? `${decimal1(bytes / 1024 / 1024)} MB` : `${Math.round(bytes / 1024)} KB`;
 };
 
 export const getLevelLabel = (level?: string | null) => {
@@ -61,7 +65,7 @@ export const getLevelLabel = (level?: string | null) => {
 /** Bytes up to gigabytes, for the storage figures. */
 export const formatBytes = (bytes?: number | null) => {
   if (!bytes) return '0 MB';
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1).replace('.', ',')} GB`;
+  if (bytes >= 1024 ** 3) return `${decimal1(bytes / 1024 ** 3)} GB`;
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
 };
 

@@ -113,14 +113,14 @@ export const PlayersPage: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-6 pb-16 pt-2 font-vn">
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-ink">Vận động viên</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-ink">Vận động viên</h1>
           <p className="text-sm text-ink/70 mt-1">
             Hồ sơ gộp từ mọi trận {isLoggedIn ? 'công khai và trận của bạn' : 'công khai'}: lối chơi, cú ghi điểm, vùng sân và phong độ.
           </p>
         </div>
         <Link
           to="/compare"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-ink/15 bg-sheet px-4 text-sm font-semibold text-ink hover:border-pitch hover:text-pitch-deep transition-colors"
+          className="inline-flex h-10 shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-md border border-ink/15 bg-sheet px-4 text-sm font-semibold text-ink hover:border-pitch hover:text-pitch-deep transition-colors"
         >
           <ArrowLeftRight className="h-4 w-4" aria-hidden /> So sánh hai người
         </Link>

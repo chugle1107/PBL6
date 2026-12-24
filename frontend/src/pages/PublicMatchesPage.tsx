@@ -107,7 +107,7 @@ export const PublicMatchesPage: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-8 pb-20 pt-4 font-vn">
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-3xl font-bold text-ink tracking-tight">Thư viện trận đấu</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-ink">Thư viện trận đấu</h1>
           <p className="text-sm text-ink/70">
             Trận giải quốc tế AI đã phân tích.
             {!isLoggedIn && (

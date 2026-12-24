@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import apiClient from '../../api/client';
 import { errorMessage } from '../../api/errors';
 import { saveSession } from '../../auth/session';
+import { pathBeforeLogin } from './authForm';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 const GSI_SRC = 'https://accounts.google.com/gsi/client';
@@ -42,6 +43,9 @@ interface Props {
 
 export const GoogleSignInButton: React.FC<Props> = ({ onError }) => {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const containerRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -63,7 +67,9 @@ export const GoogleSignInButton: React.FC<Props> = ({ onError }) => {
               const res = await apiClient.post('/auth/google', { idToken: resp.credential });
               const { accessToken, refreshToken, user } = res.data;
               saveSession(accessToken, refreshToken, user);
-              navigate(user.role === 'ROLE_ADMIN' ? '/admin' : '/my-matches');
+              const from = pathBeforeLogin(stateRef.current);
+              if (from) navigate(from, { replace: true });
+              else navigate(user.role === 'ROLE_ADMIN' ? '/admin' : '/my-matches');
             } catch (err) {
               onError?.(errorMessage(err, 'Đăng nhập Google không thành công.'));
             }
