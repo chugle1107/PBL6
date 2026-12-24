@@ -46,7 +46,6 @@ export const ReplayScoreboard: React.FC<ReplayScoreboardProps> = ({
     r.scoreA != null && r.scoreB != null ? { playerA: r.scoreA, playerB: r.scoreB } : toPlayerOrder(r.scoreUpper, r.scoreLower);
   const scoreBefore = (r: RallyData) => {
     const after = scoreAfter(r);
-    if (!r.isComplete) return after;
     const aWon = r.winnerPlayer ? r.winnerPlayer === 'PLAYER_A' : (r.winnerSide === 'UPPER') === (match.upperPlayer === 'PLAYER_A');
     const decided = r.winnerPlayer !== null && (r.winnerSide === 'UPPER' || r.winnerSide === 'LOWER');
     return decided

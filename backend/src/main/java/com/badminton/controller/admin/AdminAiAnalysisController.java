@@ -29,10 +29,11 @@ public class AdminAiAnalysisController {
     @GetMapping
     public ResponseEntity<PagedAnalysisResponse> getAllAnalyses(
             @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "false") boolean currentOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
-        PagedAnalysisResponse response = adminAnalysisService.getAllAnalyses(status, page, size);
+        PagedAnalysisResponse response = adminAnalysisService.getAllAnalyses(status, currentOnly, page, size);
         return ResponseEntity.ok(response);
     }
 

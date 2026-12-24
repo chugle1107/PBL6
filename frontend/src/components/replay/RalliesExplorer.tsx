@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Play, PlayCircle, X } from 'lucide-react';
+import { Lock, Play, PlayCircle, X } from 'lucide-react';
 import { strokeLabelLower } from '../../utils/strokeLabels';
 import { TacticRally, tacticLabel, tacticsOf } from '../../utils/tactics';
 import { PlaylistClip, toPlaylist } from '../../utils/pointLoss';
@@ -22,6 +22,8 @@ interface RalliesExplorerProps {
   analysing: boolean;
   /** Where the owner picks another video when the finished analysis found nothing. */
   changeVideoPath?: string;
+  /** A guest's preview ends here (seconds): later rallies need an account. */
+  lockedFrom?: number;
 }
 
 type LengthFilter = 'ALL' | 'SHORT' | 'MEDIUM' | 'LONG';
@@ -52,6 +54,7 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
   onPlayPlaylist,
   analysing,
   changeVideoPath,
+  lockedFrom = Infinity,
 }) => {
   const activeRallyRef = useRef<HTMLButtonElement>(null);
   // Warm-up, post-match play, lets and rallies the video cuts short are left out (they score nothing).
@@ -240,8 +243,15 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
           Không đọc được từng điểm trên bảng điểm: tỉ số do AI tự đếm, có thể lệch.
         </p>
       )}
+      {rallies.some((r) => r.startTime >= lockedFrom) && (
+        <p className="text-xs text-ink/70 px-1 pb-2 flex items-start gap-1.5">
+          <Lock className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden />
+          Khách xem được 5 phút đầu trận. Pha có ổ khóa cần đăng nhập để xem.
+        </p>
+      )}
       <ul className="divide-y divide-ink/10">
         {shown.map((rally) => {
+          const locked = rally.startTime >= lockedFrom;
           const isCurrentTimeInRally = activeRally?.id === rally.id;
           const isActive = isCurrentTimeInRally || selectedRallyId === rally.id;
           const winnerSide = winnerByStartingSide(rally, upperPlayer);
@@ -273,7 +283,7 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
                 <span className="flex-1 min-w-0">
                   <span className="flex items-baseline gap-2">
                     <span className="text-xs text-ink/65 tabular-nums w-10 shrink-0">Pha {rally.rallyNumber}</span>
-                    <span className="text-sm font-semibold text-ink truncate">
+                    <span className="text-sm font-semibold text-ink">
                       {outside
                         ? 'Không tính điểm'
                         : pending
@@ -316,10 +326,14 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
                     {rallyScoreText(rally)}
                   </span>
                 )}
-                <Play
-                  className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-pitch fill-pitch' : 'text-ink/25 group-hover:text-pitch'}`}
-                  aria-hidden
-                />
+                {locked ? (
+                  <Lock className="w-3.5 h-3.5 shrink-0 text-ink/40" aria-label="Cần đăng nhập" />
+                ) : (
+                  <Play
+                    className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-pitch fill-pitch' : 'text-ink/25 group-hover:text-pitch'}`}
+                    aria-hidden
+                  />
+                )}
               </button>
             </li>
           );

@@ -10,11 +10,12 @@ interface Ev { id: number; timeSeconds: number; stroke: string }
 interface Rally {
   startTime: number; endTime: number; strokeSequence: string[];
   winnerSide?: string | null; winnerPlayer?: string | null; afterMatch?: boolean; beforeMatch?: boolean;
+  winnerUncertain?: boolean;
 }
 
 /** The rallies the replay lists: points only (no warm-up, post-match play or lets), as isShownRally. */
 const isShown = (r: Rally) => !r.afterMatch && !r.beforeMatch
-  && (!r.winnerSide || r.winnerSide === 'UPPER' || r.winnerSide === 'LOWER' || Boolean(r.winnerPlayer));
+  && (!r.winnerSide || r.winnerSide === 'UPPER' || r.winnerSide === 'LOWER' || Boolean(r.winnerPlayer) || Boolean(r.winnerUncertain));
 
 let owner: E2EState;
 let matchId: number;

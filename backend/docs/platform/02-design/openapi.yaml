@@ -1283,7 +1283,7 @@ paths:
 
   # =========================================================================
   # AI COACH CHATBOT (RAG + match data, Gemini)
-  # Open to guests (browser_key) and signed-in users (JWT). The coach only reads matches the caller may see.
+  # Signed-in users only (JWT). The coach only reads matches the caller may see.
   # =========================================================================
   /api/coach/chat/stream:
     post:
@@ -1292,10 +1292,9 @@ paths:
       description: |
         Mỗi event là `data:{"text": "...", "done": false}`. Event cuối có `done: true`, `session_id`,
         `video_citations` và `error` (true khi AI không trả lời được; khi đó câu hỏi không được lưu).
-        Không gửi `session_id` để bắt đầu cuộc trò chuyện mới; khách phải gửi `browser_key`.
+        Không gửi `session_id` để bắt đầu cuộc trò chuyện mới.
       operationId: coachChatStream
       security:
-        - {}
         - BearerAuth: []
       requestBody:
         required: true
@@ -1311,7 +1310,7 @@ paths:
               schema:
                 type: string
         '400':
-          description: Câu hỏi rỗng hoặc khách thiếu browser_key
+          description: Câu hỏi rỗng
           content:
             application/json:
               schema:
@@ -1324,10 +1323,9 @@ paths:
   /api/coach/sessions:
     get:
       tags: [AI Coach]
-      summary: Các cuộc trò chuyện của người dùng (theo JWT) hoặc của trình duyệt khách (theo browser_key)
+      summary: Các cuộc trò chuyện của người dùng (theo JWT)
       operationId: coachSessions
       security:
-        - {}
         - BearerAuth: []
       parameters:
         - name: browser_key
@@ -1353,7 +1351,6 @@ paths:
       summary: Tin nhắn của một cuộc trò chuyện (chỉ chủ cuộc trò chuyện)
       operationId: coachHistory
       security:
-        - {}
         - BearerAuth: []
       parameters:
         - name: sessionId
@@ -1374,7 +1371,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/CoachHistory'
         '401':
-          description: Thiếu cả JWT lẫn browser_key
+          description: Chưa đăng nhập
           content:
             application/json:
               schema:
@@ -1390,7 +1387,6 @@ paths:
       summary: Các trận đã phân tích mà người gọi được xem, để chọn so sánh phong độ
       operationId: coachMatches
       security:
-        - {}
         - BearerAuth: []
       responses:
         '200':

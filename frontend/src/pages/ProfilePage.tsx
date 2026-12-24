@@ -127,7 +127,7 @@ export const ProfilePage: React.FC = () => {
 
   return (
     <div className="font-vn max-w-3xl mx-auto py-4 space-y-6">
-      <h1 className="text-2xl font-bold text-ink">Hồ sơ cá nhân</h1>
+      <h1 className="text-2xl sm:text-3xl font-bold text-ink">Hồ sơ cá nhân</h1>
 
       {/* Identity */}
       <section className="rounded-lg bg-sheet border border-ink/10 p-6 flex flex-col sm:flex-row items-center sm:items-start gap-6">

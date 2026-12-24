@@ -375,9 +375,15 @@ const HIDE_TEST_KEY = 'admin.hideTestAccounts';
 /** Whether lists leave out the e2e and test accounts; remembered across visits and shared by the lists. */
 export const useHideTest = () => {
   const [hideTest, setHideTest] = useState(() => localStorage.getItem(HIDE_TEST_KEY) === '1');
+  // The nav badge and the overview follow the switch too, so every user of this hook hears a change.
+  useEffect(() => {
+    const sync = () => setHideTest(localStorage.getItem(HIDE_TEST_KEY) === '1');
+    window.addEventListener(HIDE_TEST_KEY, sync);
+    return () => window.removeEventListener(HIDE_TEST_KEY, sync);
+  }, []);
   const change = (next: boolean) => {
     localStorage.setItem(HIDE_TEST_KEY, next ? '1' : '0');
-    setHideTest(next);
+    window.dispatchEvent(new Event(HIDE_TEST_KEY));
   };
   return [hideTest, change] as const;
 };

@@ -90,8 +90,10 @@ export const getAdminUser = async (id: number) => (await apiClient.get<UserAccou
 
 export const getUserOverview = async (id: number) => (await apiClient.get<UserOverview>(`/admin/users/${id}/overview`)).data;
 
-export const listAnalyses = async (status: string, size: number, page = 0) => {
-  const params: Record<string, string | number> = { page, size };
+/** currentOnly: only runs whose result the match still uses, not ones replaced since. */
+export const listAnalyses = async (status: string, size: number, page = 0, currentOnly = false) => {
+  const params: Record<string, string | number | boolean> = { page, size };
+  if (currentOnly) params.currentOnly = true;
   if (status !== 'ALL') params.status = status;
   return (await apiClient.get<Paged<AdminAnalysis>>('/admin/ai-analyses', { params })).data;
 };

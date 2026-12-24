@@ -215,7 +215,14 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
             compact
             icon={UserX}
             title={search ? `Không tìm thấy ai khớp với "${search}"` : 'Không có tài khoản nào ở mục này'}
-            action={search ? { label: 'Xóa từ khóa', onClick: () => setSearch('') } : undefined}
+            description={hideTest ? 'Đang ẩn tài khoản test, nên kết quả có thể nằm trong số đó.' : undefined}
+            action={
+              hideTest
+                ? { label: 'Hiện cả tài khoản test', onClick: () => setHideTest(false) }
+                : search
+                  ? { label: 'Xóa từ khóa', onClick: () => setSearch('') }
+                  : undefined
+            }
           />
         ) : (
           <div className="relative overflow-x-auto">

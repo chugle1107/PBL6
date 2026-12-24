@@ -4,6 +4,7 @@ import {
   Sparkles, Award, Lightbulb, Activity,
   PieChart as PieIcon, Users, Target
 } from 'lucide-react';
+import { decimal1 } from '../../utils/numbers';
 import { Evidence } from '../ui/Evidence';
 import { TacticsBreakdown } from './TacticsBreakdown';
 import { StructuredTacticsData } from '../../utils/tactics';
@@ -242,7 +243,7 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
             <BarChart3 className="w-4 h-4 text-emerald-700" />
           </div>
           <div className="text-2xl lg:text-3xl font-black text-emerald-700 tracking-tight">
-            {typeof stats.avgStrokesPerRally === 'number' ? stats.avgStrokesPerRally.toFixed(1) : stats.avgStrokesPerRally}
+            {typeof stats.avgStrokesPerRally === 'number' ? decimal1(stats.avgStrokesPerRally) : stats.avgStrokesPerRally}
           </div>
           <div className="text-[11px] text-ink/65 mt-1 flex items-center gap-1">
             <span>Mức giằng co</span>
@@ -256,7 +257,7 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
             <Sparkles className="w-4 h-4 text-cyan-700" />
           </div>
           <div className="text-2xl lg:text-3xl font-black text-cyan-700 tracking-tight">
-            {(stats.avgConfidence * 100).toFixed(1)}%
+            {decimal1(stats.avgConfidence * 100)}%
           </div>
           <div className="text-[11px] text-ink/65 mt-1 flex items-center gap-1">
             <span>Trung bình mọi cú AI nhận ra</span>
@@ -335,14 +336,13 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
                       {slices.find(s => s.stroke === hoveredSlice)?.count || 0}
                     </span>
                     <span className="text-[11px] text-pitch font-bold">
-                      {slices.find(s => s.stroke === hoveredSlice)?.percentage}%
+                      {decimal1(slices.find(s => s.stroke === hoveredSlice)?.percentage ?? 0)}%
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="text-[10px] text-ink/70 font-semibold">CÚ ĐÁNH</span>
                     <span className="text-2xl font-black text-ink">{stats.totalStrokes}</span>
-                    <span className="text-[10px] text-emerald-700 font-semibold">100% Ghi nhận</span>
                   </>
                 )}
               </div>
@@ -374,7 +374,7 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
                     </div>
                     <div className="flex items-center gap-1 flex-shrink-0 ml-1">
                       <span className="font-bold text-ink tabular-nums">{slice.count}</span>
-                      <span className="text-[10px] text-ink/65 tabular-nums">({slice.percentage}%)</span>
+                      <span className="text-[10px] text-ink/65 tabular-nums">({decimal1(slice.percentage)}%)</span>
                     </div>
                   </div>
                 );

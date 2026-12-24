@@ -27,7 +27,7 @@ const SECTIONS: Array<[string, string]> = [
 export const PrivacyPage: React.FC = () => (
   <div className="max-w-3xl mx-auto py-6 font-vn space-y-5">
     <div>
-      <h1 className="text-2xl font-bold text-ink">Chính sách quyền riêng tư</h1>
+      <h1 className="text-2xl sm:text-3xl font-bold text-ink">Chính sách quyền riêng tư</h1>
       <p className="text-sm text-ink/70 mt-1">BadmintonAI là đồ án PBL6, Trường Đại học Bách Khoa, Đại học Đà Nẵng.</p>
     </div>
     {SECTIONS.map(([title, body]) => (

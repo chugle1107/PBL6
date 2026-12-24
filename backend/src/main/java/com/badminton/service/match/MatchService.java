@@ -381,7 +381,7 @@ public class MatchService {
         match.setStatus("PUBLISHED");
         Match saved = matchRepository.save(match);
         log.info("Admin đã xuất bản trận đấu công khai: id={}", id);
-        return mapToMatchResponse(saved);
+        return forAdmin(List.of(saved)).get(0);
     }
 
     @Transactional
@@ -398,7 +398,7 @@ public class MatchService {
         match.setStatus("ANALYZED");
         Match saved = matchRepository.save(match);
         log.info("Admin đã hủy xuất bản trận đấu: id={}", id);
-        return mapToMatchResponse(saved);
+        return forAdmin(List.of(saved)).get(0);
     }
 
     @Transactional(readOnly = true)
@@ -449,7 +449,7 @@ public class MatchService {
         match.setDeletedAt(null);
         Match saved = matchRepository.save(match);
         log.info("Admin đã khôi phục trận đấu: id={}", id);
-        return mapToMatchResponse(saved);
+        return forAdmin(List.of(saved)).get(0);
     }
 
     /** What the admin match list may be sorted by: newest first unless the admin picks a column. */

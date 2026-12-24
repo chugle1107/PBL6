@@ -14,18 +14,20 @@ interface ScoreRowsProps {
 }
 
 /**
- * The two players as a scoreboard: a colour bar each, the winner in bold, and the score of every game that
- * finished in the video. Analyses that cover part of a match have no finished game, so no score is shown.
+ * The two players as a scoreboard: a colour bar each, the winner in bold, and the score of every game in the
+ * video, one the video stops in shown faintly. An analysis with no finished game covers a part of a match, so
+ * no score is shown.
  */
 export const ScoreRows: React.FC<ScoreRowsProps> = ({ match, size = 'card' }) => {
   const { finished } = gamesWon(match);
+  const games = finished.length > 0 ? match.result?.games ?? [] : [];
   const colors = playerColors(match);
   const winner = match.result?.winner ?? null;
   const name = size === 'feature' ? 'text-xl sm:text-2xl' : 'text-base';
   const score = size === 'feature' ? 'text-2xl w-9' : 'text-lg w-7';
   const rows = [
-    { slot: 'PLAYER_A', name: match.playerAName, bar: colors.a, scores: finished.map((g) => [g.scoreA, g.scoreB]) },
-    { slot: 'PLAYER_B', name: match.playerBName, bar: colors.b, scores: finished.map((g) => [g.scoreB, g.scoreA]) },
+    { slot: 'PLAYER_A', name: match.playerAName, bar: colors.a, scores: games.map((g) => ({ own: g.scoreA, other: g.scoreB, finished: g.finished })) },
+    { slot: 'PLAYER_B', name: match.playerBName, bar: colors.b, scores: games.map((g) => ({ own: g.scoreB, other: g.scoreA, finished: g.finished })) },
   ];
   return (
     <div className="divide-y divide-ink/10" aria-label={`${match.playerAName} gặp ${match.playerBName}`}>
@@ -37,10 +39,11 @@ export const ScoreRows: React.FC<ScoreRowsProps> = ({ match, size = 'card' }) =>
             <span className={`flex-1 min-w-0 truncate ${name} ${won || !winner ? 'font-semibold text-ink' : 'text-ink/65'}`}>
               {row.name}
             </span>
-            {row.scores.map(([own, other], i) => (
+            {row.scores.map(({ own, other, finished: done }, i) => (
               <span
                 key={i}
-                className={`font-score ${score} text-right tabular-nums ${own > other ? 'font-semibold text-ink' : 'text-ink/50'}`}
+                title={done ? undefined : 'Video dừng khi ván này chưa kết thúc'}
+                className={`font-score ${score} text-right tabular-nums ${done && own > other ? 'font-semibold text-ink' : 'text-ink/50'}`}
               >
                 {own}
               </span>

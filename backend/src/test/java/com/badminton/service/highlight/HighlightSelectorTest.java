@@ -203,6 +203,46 @@ class HighlightSelectorTest {
     }
 
     @Test
+    void aGuessedPointTheNextReadingContradictsIsTakenBack() {
+        // Match 345: 1-1 read, then a guess for lower (1-2), then the scoreboard reads 2-1: the score went back.
+        List<RallyFacts> rallies = List.of(
+                new RallyFacts(1, 1, 10, 14, 4, "UPPER", 1, 0, null, null, true, "ocr_confirmed_upper"),
+                new RallyFacts(2, 2, 30, 40, 8, "LOWER", 1, 1, null, null, true, "ocr_confirmed_lower"),
+                new RallyFacts(3, 3, 45, 50, 5, "LOWER", 1, 2, null, null, true, "next_rally_server"),
+                new RallyFacts(4, 4, 52, 58, 5, "LOWER", 1, 3, null, null, true, "winner_net_shot"),
+                new RallyFacts(5, 5, 60, 70, 9, "UPPER", 2, 1, null, null, true, "ocr_confirmed_upper"));
+
+        Map<Long, HighlightSelector.GameContext> games = HighlightSelector.trackGames(rallies, true);
+
+        for (long guessed = 3; guessed <= 4; guessed++) {
+            assertThat(games.get(guessed).winnerUncertain()).isTrue();
+            assertThat(games.get(guessed).bWon()).isFalse();
+            assertThat(games.get(guessed).aAfter()).isEqualTo(1);
+            assertThat(games.get(guessed).bAfter()).isEqualTo(1);
+        }
+        assertThat(games.get(5L).aWon()).isTrue();
+        assertThat(games.get(5L).aBefore()).isEqualTo(1);
+        assertThat(games.get(5L).aAfter()).isEqualTo(2);
+        assertThat(games.get(5L).bAfter()).isEqualTo(1);
+    }
+
+    @Test
+    void aRestartedCountDoesNotLowerTheRalliesBeforeIt() {
+        // Match 306, game 2: 3-7 is followed by 3-8, 4-8 and a restart at 8-5; it was shown as 3-5.
+        List<RallyFacts> rallies = new ArrayList<>();
+        int[] count = {0, 0};
+        run(rallies, "UPPER", 3, count);
+        run(rallies, "LOWER", 8, count);
+        run(rallies, "UPPER", 1, count);
+        rallies.add(rally(13, 600, 4, "LOWER", 8, 5, null, null));
+
+        List<RallyFacts> smoothed = HighlightSelector.smoothMisreads(rallies);
+
+        assertThat(smoothed.get(9).scoreLower()).isEqualTo(7);
+        assertThat(smoothed.get(10).scoreLower()).isEqualTo(8);
+    }
+
+    @Test
     void aSegmentLengthShorterThanTheRallyTimesDoesNotCutTheClip() {
         // Segment 9:30-11:30: the analysis reports 120 s, but the rally is at 582-585 s on the video clock.
         Candidate c = HighlightSelector.rank(List.of(new RallyFacts(1, 1, 582.37, 584.53, 4, "UPPER", 1, 0, null, null, true)),

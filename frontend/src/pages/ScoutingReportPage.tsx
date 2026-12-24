@@ -315,7 +315,7 @@ export const ScoutingReportPage: React.FC = () => {
                 <span className="text-white/30 mx-1">–</span>
                 <span className="text-rose-300">{plan.headToHead.ownLost}</span>
               </span>
-              <span className="text-xs text-white/55">điểm qua {plan.headToHead.matches} trận (bên ta trước)</span>
+              <span className="text-xs text-white/55">điểm theo tỉ số qua {plan.headToHead.matches} trận (bên ta trước)</span>
             </div>
           )}
           <p className="mt-5 text-[11px] text-white/40">

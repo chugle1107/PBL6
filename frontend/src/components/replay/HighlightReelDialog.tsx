@@ -16,6 +16,7 @@ import { useHighlightJobs } from '../highlight/useHighlightJobs';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { toast } from '../ui/toastBus';
 import { RallyPreviewPlayer } from './RallyPreviewPlayer';
+import { decimal1 } from '../../utils/numbers';
 
 interface HighlightReelDialogProps {
   matchId: string;
@@ -38,6 +39,9 @@ const formatDuration = (seconds: number) => {
 };
 
 const clipSeconds = (c: HighlightCandidate) => c.clipEnd - c.clipStart;
+
+/** The label is often one of the reasons ("Smash ăn điểm"): only what it does not say already is shown under it. */
+const extraReasons = (c: HighlightCandidate) => c.reasons.filter(reason => !c.label.includes(reason));
 
 /** What the preview player is showing: one rally, or the selected rallies one after another. */
 interface PreviewState {
@@ -271,8 +275,8 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
                       {nameA} {current.scoreABefore}–{current.scoreBBefore} {nameB}
                     </p>
                     <p className="mt-0.5 font-semibold text-ink">{current.label}</p>
-                    {current.reasons.length > 0 && (
-                      <p className="text-sm text-ink/70">{current.reasons.join(' · ')}</p>
+                    {extraReasons(current).length > 0 && (
+                      <p className="text-sm text-ink/70">{extraReasons(current).join(' · ')}</p>
                     )}
                   </div>
                   <button
@@ -380,8 +384,8 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
                           <span className="w-14 shrink-0 text-ink/60 tabular-nums">Pha {c.rallyNumber}</span>
                           <span className="flex-1 min-w-0">
                             <span className="block truncate font-medium text-ink">{c.label}</span>
-                            {c.reasons.length > 0 && (
-                              <span className="block truncate text-xs text-ink/60">{c.reasons.join(' · ')}</span>
+                            {extraReasons(c).length > 0 && (
+                              <span className="block truncate text-xs text-ink/60">{extraReasons(c).join(' · ')}</span>
                             )}
                           </span>
                           {c.suggested && (
@@ -479,7 +483,7 @@ const ReelRow: React.FC<{
           <p className="text-xs text-ink/60">
             {reel.clipCount} pha
             {reel.durationSeconds != null && ` · ${formatDuration(reel.durationSeconds)}`}
-            {reel.fileSize != null && ` · ${(reel.fileSize / 1e6).toFixed(1)} MB`}
+            {reel.fileSize != null && ` · ${decimal1(reel.fileSize / 1e6)} MB`}
             {' · '}
             {new Date(reel.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}
           </p>

@@ -101,7 +101,7 @@ export const AuditSection: React.FC = () => {
             {days.map((d) => (
               <section key={d.heading} className="px-5 py-4">
                 <h2 className="mb-3 text-sm font-semibold text-ink first-letter:uppercase">{d.heading}</h2>
-                <AuditFeed entries={d.entries} />
+                <AuditFeed entries={d.entries} underDay />
               </section>
             ))}
           </div>

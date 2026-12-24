@@ -10,14 +10,14 @@ import java.lang.annotation.Target;
 
 /**
  * Drops the cached public Replay data of the match whose id is the method's {@code id} parameter, and the
- * cached player profiles.
+ * cached player directory and profiles.
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 @Caching(evict = {
         @CacheEvict(cacheNames = {"publicVideo", "publicEvents", "publicRallies", "publicStatistics"}, key = "#id"),
         // A profile sums up many matches, so any of them changing drops the cached profiles.
-        @CacheEvict(cacheNames = "playerProfile", allEntries = true)
+        @CacheEvict(cacheNames = {"playerProfile", "playerDirectory"}, allEntries = true)
 })
 public @interface EvictsPublicReplay {
 }

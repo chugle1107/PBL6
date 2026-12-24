@@ -7,7 +7,7 @@ import type { AdminOutletContext } from '../layout/AdminLayout';
 import { ActivityChart } from './ActivityChart';
 import { AuditFeed } from './AuditFeed';
 import { SystemStatus, workerState } from './SystemStatus';
-import { LoadError, SectionHeader, Sheet } from './adminUi';
+import { LoadError, SectionHeader, Sheet, useHideTest } from './adminUi';
 import { formatBytes, loadErrorText, numberFormat } from './adminFormat';
 
 const RANGES = [7, 30, 90];
@@ -19,6 +19,7 @@ const RANGES = [7, 30, 90];
  */
 export const OverviewSection: React.FC<AdminOutletContext> = ({ metrics, metricsLoading, metricsError, refreshMetrics, health, healthError }) => {
   const m = metrics;
+  const [hideTest] = useHideTest();
   const breakdown = m?.matchStatusBreakdown ?? {};
   const fmt = (n?: number) => (n === undefined ? '–' : numberFormat.format(n));
 
@@ -43,7 +44,7 @@ export const OverviewSection: React.FC<AdminOutletContext> = ({ metrics, metrics
 
   const loadRecent = async () => {
     try {
-      setRecent((await listAuditLog('ALL', 6)).data || []);
+      setRecent((await listAuditLog('ALL', 4)).data || []);
     } catch {
       setRecent([]); // The log is a side panel; the overview stays useful without it.
     }
@@ -79,18 +80,18 @@ export const OverviewSection: React.FC<AdminOutletContext> = ({ metrics, metrics
             ]
           : []),
         {
-          to: '/admin/ai-monitor?status=FAILED',
+          to: '/admin/ai-monitor?status=FAILED&current=1',
           icon: AlertTriangle,
           tone: 'text-loss bg-loss/10',
-          count: m.failedAiAnalyses,
-          text: 'phiên phân tích bị lỗi, người dùng đang chờ kết quả',
+          count: m.failedCurrentAnalyses,
+          text: 'trận có lần phân tích mới nhất bị lỗi, chưa có kết quả',
           action: 'Xem và chạy lại',
         },
         {
           to: '/admin/matches?status=ANALYZED',
           icon: Globe,
           tone: 'text-pa bg-pa/10',
-          count: m.analyzedMatches,
+          count: hideTest ? m.analyzedMatchesOfRealUsers : m.analyzedMatches,
           text: 'trận đã phân tích xong, chưa đưa lên thư viện công khai',
           action: 'Duyệt công khai',
         },
@@ -175,7 +176,7 @@ export const OverviewSection: React.FC<AdminOutletContext> = ({ metrics, metrics
         <SystemStatus health={health} error={healthError} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-5 items-start">
+      <div className="grid gap-6 lg:grid-cols-5">
         <Sheet className="lg:col-span-3">
           <h2 className="px-5 pt-4 pb-3 text-base font-semibold text-ink border-b border-ink/10">Cần xử lý</h2>
           {!m ? (
@@ -303,7 +304,7 @@ export const OverviewSection: React.FC<AdminOutletContext> = ({ metrics, metrics
             <dl className="mt-3 divide-y divide-ink/5 text-sm">
               <StorageRow label="Video người dùng tải lên" count={`${numberFormat.format(storage.uploadedVideos)} video`} size={formatBytes(storage.uploadedVideoBytes)} />
               <StorageRow label="Video highlight đã dựng" count={`${numberFormat.format(storage.highlightReels)} video`} size={formatBytes(storage.highlightBytes)} />
-              <StorageRow label="Trận phát từ YouTube" count={`${numberFormat.format(storage.youtubeVideos)} trận`} size="Không tốn dung lượng" />
+              <StorageRow label="Trận từ YouTube" count={`${numberFormat.format(storage.youtubeVideos)} trận`} size="Không tốn dung lượng" />
             </dl>
           ) : (
             <div className="mt-3 space-y-2" aria-busy="true">
@@ -342,7 +343,7 @@ const Score: React.FC<{ to: string; label: string; value: string; sub: string; m
 
 const StorageRow: React.FC<{ label: string; count: string; size: string }> = ({ label, count, size }) => (
   <div className="flex items-baseline gap-3 py-2">
-    <dt className="flex-1 min-w-0 text-ink/75 truncate">{label}</dt>
+    <dt className="flex-1 min-w-0 text-ink/75">{label}</dt>
     <dd className="text-ink/60 tabular-nums whitespace-nowrap">{count}</dd>
     <dd className="min-w-[4.5rem] text-right font-medium text-ink tabular-nums whitespace-nowrap">{size}</dd>
   </div>

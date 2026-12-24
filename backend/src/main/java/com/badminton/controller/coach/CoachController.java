@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * The AI Coach chatbot. Open to guests (identified by a browser_key) and signed-in users (by their JWT); what the
- * coach may read about matches follows the same access rules as the rest of the API.
+ * The AI Coach chatbot, for signed-in users only (SecurityConfig): every question costs a call to the language
+ * model. What the coach may read about matches follows the same access rules as the rest of the API.
  */
 @RestController
 @RequestMapping("/api/coach")
@@ -26,7 +26,7 @@ public class CoachController {
     private final CoachChatService coachChatService;
 
     /** Streams the answer as server-sent events: {text, done}, the last one with session_id and video_citations. */
-    @PreAuthorize("isAnonymous() or hasAuthority('COACH_CHAT')")
+    @PreAuthorize("hasAuthority('COACH_CHAT')")
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chatStream(@Valid @RequestBody ChatRequest request, Authentication auth) {
         return coachChatService.streamAnswer(request, coachChatService.caller(auth));

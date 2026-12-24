@@ -43,6 +43,7 @@ public class PlayerProfileService {
     private final PlayerStatsRepository playerStatsRepository;
     private final UserRepository userRepository;
 
+    @Cacheable(cacheNames = "playerDirectory", key = "{#viewerEmail, #search == null ? '' : #search.trim().toLowerCase()}")
     @Transactional(readOnly = true)
     public List<PlayerSummaryResponse> listPlayers(String viewerEmail, String search) {
         String keyword = search == null ? "" : search.trim();

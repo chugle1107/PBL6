@@ -171,9 +171,9 @@ test.describe('Khách chưa đăng nhập', () => {
     await expect(page.getByPlaceholder('vandongvien@example.com')).toBeVisible();
   });
 
-  test('WT-S11 Đường dẫn không tồn tại quay về trang chủ', async ({ page }) => {
+  test('WT-S11 Đường dẫn không tồn tại báo không tìm thấy trang', async ({ page }) => {
     await page.goto('/khong-ton-tai');
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('heading', { name: 'Không tìm thấy trang này' })).toBeVisible();
   });
 });
 

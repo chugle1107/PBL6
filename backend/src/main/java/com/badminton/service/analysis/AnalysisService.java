@@ -142,6 +142,14 @@ public class AnalysisService {
 
     /** A new current QUEUED analysis on the same video. Runs in the caller's transaction. */
     private AnalysisJobPublisher.AnalysisJob requeue(Match match, AiAnalysis old) {
+        // An earlier failed run has been replaced since: running it again would take down the result in use.
+        boolean replaced = aiAnalysisRepository.findByMatchIdAndIsCurrentTrue(match.getId())
+                .filter(current -> !current.getId().equals(old.getId()))
+                .isPresent();
+        if (replaced) {
+            throw ApiException.badRequest("ERR_ANALYSIS_REPLACED",
+                    "Đây là lần chạy cũ, trận đã có lần phân tích mới hơn. Chỉ chạy lại được lần mới nhất.");
+        }
         // Read the video before the demote below clears the persistence context.
         Video video = old.getVideo();
         String storagePath = video.getStoragePath();

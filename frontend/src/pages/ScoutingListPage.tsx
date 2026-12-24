@@ -49,7 +49,7 @@ export const ScoutingListPage: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-16 pt-2 font-vn">
       <header>
-        <h1 className="text-2xl font-bold text-ink">Trinh sát đối thủ</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-ink">Trinh sát đối thủ</h1>
         <p className="text-sm text-ink/70 mt-1">
           Chọn đối thủ sắp gặp: hệ thống đọc mọi trận của họ và lập kế hoạch thi đấu, kèm video minh chứng cho từng nhận định.
         </p>

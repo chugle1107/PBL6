@@ -31,11 +31,17 @@ public class AdminAnalysisService {
     }
 
     @Transactional(readOnly = true)
-    public PagedAnalysisResponse getAllAnalyses(String status, int page, int size) {
+    public PagedAnalysisResponse getAllAnalyses(String status, boolean currentOnly, int page, int size) {
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
-        Page<AiAnalysis> analyses = status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status.trim())
-                ? aiAnalysisRepository.findByStatusIgnoreCaseOrderByCreatedAtDesc(status.trim(), pageable)
-                : aiAnalysisRepository.findAllByOrderByCreatedAtDesc(pageable);
+        Page<AiAnalysis> analyses;
+        if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.trim())) {
+            analyses = aiAnalysisRepository.findAllByOrderByCreatedAtDesc(pageable);
+        } else if (currentOnly) {
+            analyses = aiAnalysisRepository.findByStatusIgnoreCaseAndIsCurrentTrueAndMatchDeletedAtIsNullOrderByCreatedAtDesc(
+                    status.trim(), pageable);
+        } else {
+            analyses = aiAnalysisRepository.findByStatusIgnoreCaseOrderByCreatedAtDesc(status.trim(), pageable);
+        }
 
         return PagedAnalysisResponse.builder()
                 .data(analyses.getContent().stream().map(mapper::toAdminResponse).toList())

@@ -918,7 +918,7 @@ export const MatchReplayPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
         {/* CỘT TRÁI (8 cols): video và diễn biến trận */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-7 xl:col-span-8 space-y-6">
 
           <div
             ref={playerContainerRef}
@@ -941,6 +941,9 @@ export const MatchReplayPage: React.FC = () => {
                 src={video.videoUrl}
                 onTimeUpdate={handleTimeUpdate}
                 onLoadedMetadata={handleLoadedMetadata}
+                // The browser can also pause or play it (media keys, headphones, another app taking the sound).
+                onPlay={() => setIsPlaying(true)}
+                onPause={() => setIsPlaying(false)}
                 onEnded={() => setIsPlaying(false)}
                 className="w-full h-full max-sm:h-auto max-sm:aspect-video object-contain cursor-pointer"
                 onClick={togglePlay}
@@ -1175,7 +1178,7 @@ export const MatchReplayPage: React.FC = () => {
         </div>
 
         {/* CỘT PHẢI (4 cols): pha cầu, điểm mất, cú đánh, lối chơi, sân */}
-        <div className="lg:col-span-4 space-y-4">
+        <div className="lg:col-span-5 xl:col-span-4 space-y-4">
           <div className="rounded-xl bg-sheet border border-ink/10 p-5 flex flex-col h-[700px]">
             <ReplaySideTabs
               activeTab={activeTab}
@@ -1215,6 +1218,7 @@ export const MatchReplayPage: React.FC = () => {
                 onPlayPlaylist={handlePlayPlaylist}
                 analysing={isAnalysisLive}
                 changeVideoPath={isPublic ? undefined : `/matches/${id}`}
+                lockedFrom={isGuest ? guestPreviewEnd : undefined}
               />
             )}
 

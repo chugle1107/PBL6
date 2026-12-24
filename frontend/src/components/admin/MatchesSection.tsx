@@ -305,9 +305,17 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
                     ? 'Không có trận nào chờ công khai'
                     : 'Không có trận nào ở mục này'
             }
-            description={!search && status === 'ALL' ? 'Khi người dùng tạo trận, trận sẽ hiện ở đây.' : undefined}
+            description={
+              hideTest
+                ? 'Đang ẩn trận của tài khoản test, nên kết quả có thể nằm trong số đó.'
+                : !search && status === 'ALL'
+                  ? 'Khi người dùng tạo trận, trận sẽ hiện ở đây.'
+                  : undefined
+            }
             action={
-              search
+              hideTest
+                ? { label: 'Hiện cả tài khoản test', onClick: () => setHideTest(false) }
+                : search
                 ? { label: 'Xóa từ khóa', onClick: () => setSearch('') }
                 : status !== 'ALL'
                   ? { label: 'Xem tất cả trận', onClick: () => setStatus('ALL') }

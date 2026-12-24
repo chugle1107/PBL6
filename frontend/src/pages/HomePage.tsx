@@ -121,7 +121,7 @@ export const HomePage: React.FC = () => {
   ].filter((f) => f.value > 0);
 
   return (
-    <div className="font-vn -mt-6 -mb-6 bg-slate-50 text-slate-800">
+    <div className={`${BLEED} font-vn -mt-6 -mb-6 bg-slate-50 text-slate-800`}>
       {/* Hero Section: Bright, energetic, clean athletic theme */}
       <section className={`${BLEED} relative bg-gradient-to-b from-emerald-50/70 via-slate-50/50 to-slate-50 overflow-hidden border-b border-slate-200/80`}>
         {/* Subtle background ambient blur */}

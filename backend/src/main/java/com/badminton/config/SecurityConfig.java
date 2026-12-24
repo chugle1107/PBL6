@@ -60,8 +60,6 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/shared-notes/*").permitAll()
                 // Video stream public (có giới hạn preview 5p cho guest)
                 .requestMatchers("/api/videos/*/stream").permitAll()
-                // AI Coach RAG (mở cho cả khách vãng lai và người dùng đã đăng nhập)
-                .requestMatchers("/api/coach/**").permitAll()
                 // Trang quản trị: phải có quyền vào trang; từng endpoint còn đòi quyền riêng (@PreAuthorize)
                 .requestMatchers("/api/admin/**", "/api/v1/admin/**").hasAuthority("ADMIN_ACCESS")
                 // Các endpoint còn lại yêu cầu đăng nhập
