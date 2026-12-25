@@ -77,7 +77,9 @@ export const CourtHeatmap: React.FC<CourtHeatmapProps> = ({
   const lowerName = upperPlayer === 'PLAYER_A' ? playerBName : playerAName;
   const nameOf = (side: Side) => (side === 'UPPER' ? upperName : lowerName);
 
-  const [player, setPlayer] = useState<Side>('LOWER');
+  // Player A first, as on the scoreboard.
+  const sides: Side[] = upperPlayer === 'PLAYER_A' ? ['UPPER', 'LOWER'] : ['LOWER', 'UPPER'];
+  const [player, setPlayer] = useState<Side>(sides[0]);
   const [mode, setMode] = useState<Mode>('LANDING');
   const [stroke, setStroke] = useState<string>('ALL');
   const [hovered, setHovered] = useState<string | null>(null);
@@ -144,7 +146,7 @@ export const CourtHeatmap: React.FC<CourtHeatmapProps> = ({
       {/* Filters in one row above the court */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div className={`${segment} grid-cols-2`} role="group" aria-label="Người chơi">
-          {(['LOWER', 'UPPER'] as Side[]).map(side => (
+          {sides.map(side => (
             <button key={side} type="button" aria-pressed={player === side}
               onClick={() => { setPlayer(side); setStroke('ALL'); }} className={segBtn(player === side)}>
               {nameOf(side)}

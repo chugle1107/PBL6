@@ -166,8 +166,9 @@ export const MatchReplayPage: React.FC = () => {
     const starts = list.map((r) => Number(r.startTime)).filter((t) => Number.isFinite(t));
     return starts.length ? Math.max(0, Math.min(...starts) - 2) : 0;
   };
-  const guestPreviewEnd = leadInTo(rallies) + GUEST_PREVIEW_SECONDS;
+  // Warm-up rallies do not count, so the preview starts where "Tới pha cầu đầu tiên" goes.
   const matchStart = leadInTo(rallies.filter((r) => !r.beforeMatch));
+  const guestPreviewEnd = matchStart + GUEST_PREVIEW_SECONDS;
 
   // Hover controls & auto-hide
   const [isControlsVisible, setIsControlsVisible] = useState(true);

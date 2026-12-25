@@ -1424,8 +1424,8 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                       isListening
                         ? 'Đang nhận diện giọng nói...'
                         : currentMatchId
-                        ? `Hỏi Coach về trận #${currentMatchId} hoặc so sánh phong độ...`
-                        : 'Hỏi về luật BWF, gợi ý trận đấu, chiến thuật...'
+                        ? `Hỏi Coach về trận #${currentMatchId}...`
+                        : 'Hỏi về luật BWF, trận đấu...'
                     }
                     className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
                     disabled={loading}

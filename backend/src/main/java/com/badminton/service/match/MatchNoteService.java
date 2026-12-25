@@ -58,7 +58,7 @@ public class MatchNoteService {
         User author = user(email);
         if (noteRepository.countByMatchIdAndAuthorId(matchId, author.getId()) >= MAX_NOTES_PER_MATCH) {
             throw ApiException.conflict("ERR_TOO_MANY_NOTES",
-                    "Mỗi trận tối đa " + MAX_NOTES_PER_MATCH + " ghi chú. Hãy xoá bớt ghi chú cũ.");
+                    "Mỗi trận tối đa " + MAX_NOTES_PER_MATCH + " ghi chú. Hãy xóa bớt ghi chú cũ.");
         }
         return toDto(noteRepository.save(MatchNote.builder()
                 .match(match)
@@ -114,7 +114,7 @@ public class MatchNoteService {
     @Transactional(readOnly = true)
     public PagedResponse<AdminSharedNotesResponse> listSharedForAdmin(int page, int size) {
         return PagedResponse.of(
-                shareRepository.findAllBy(Paging.of(page, size, Paging.MAX_SIZE, Sort.by(Sort.Direction.DESC, "createdAt"))),
+                shareRepository.findByMatchDeletedAtIsNull(Paging.of(page, size, Paging.MAX_SIZE, Sort.by(Sort.Direction.DESC, "createdAt"))),
                 s -> new AdminSharedNotesResponse(s.getId(), s.getMatch().getId(), s.getMatch().getPlayerAName(),
                         s.getMatch().getPlayerBName(), s.getAuthor().getEmail(), s.getAuthor().getFullName(), s.getToken(),
                         s.getCreatedAt()));

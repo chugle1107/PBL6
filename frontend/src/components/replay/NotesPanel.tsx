@@ -129,14 +129,14 @@ export const NotesPanel: React.FC<{
               <div className="flex items-center justify-end gap-3 mt-1.5 text-xs font-semibold">
                 {confirmId === note.id ? (
                   <>
-                    <span className="mr-auto text-ink/75">Xoá ghi chú này?</span>
+                    <span className="mr-auto text-ink/75">Xóa ghi chú này?</span>
                     <button type="button" onClick={() => setConfirmId(null)} className="text-ink/70 hover:text-ink">Giữ lại</button>
                     <button type="button" disabled={busy} className="text-loss hover:underline"
                       onClick={() => run(async () => {
                         await data.remove(note.id);
                         setConfirmId(null);
-                      }, 'Chưa xoá được ghi chú. Hãy thử lại.')}>
-                      Xoá
+                      }, 'Chưa xóa được ghi chú. Hãy thử lại.')}>
+                      Xóa
                     </button>
                   </>
                 ) : (
@@ -148,7 +148,7 @@ export const NotesPanel: React.FC<{
                       </button>
                     )}
                     {mayWrite && (
-                      <button type="button" onClick={() => setConfirmId(note.id)} aria-label={`Xoá ghi chú lúc ${formatLongClock(note.timeSeconds)}`}
+                      <button type="button" onClick={() => setConfirmId(note.id)} aria-label={`Xóa ghi chú lúc ${formatLongClock(note.timeSeconds)}`}
                         className="text-ink/55 hover:text-loss">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
