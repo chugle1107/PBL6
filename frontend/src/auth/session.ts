@@ -8,6 +8,7 @@ import type { UserAccount } from '../types/admin';
 const ACCESS_TOKEN = 'access_token';
 const REFRESH_TOKEN = 'refresh_token';
 const USER_INFO = 'user_info';
+const LOCKED = 'account_locked';
 
 export type SessionUser = Pick<UserAccount, 'id' | 'email' | 'role' | 'fullName'> & Partial<UserAccount>;
 
@@ -46,6 +47,7 @@ export const saveSession = (accessToken: string, refreshToken: string | undefine
   localStorage.setItem(ACCESS_TOKEN, accessToken);
   if (refreshToken) localStorage.setItem(REFRESH_TOKEN, refreshToken);
   localStorage.setItem(USER_INFO, JSON.stringify(user));
+  sessionStorage.removeItem(LOCKED);
 };
 
 /** After a token refresh: the user stays the same. */
@@ -55,10 +57,25 @@ export const saveTokens = (accessToken: string, refreshToken?: string) => {
 };
 
 /** Merges profile changes (name, avatar) into the stored user. */
+/** Fired on window after updateSessionUser, so the header shows a new name or photo at once. */
+export const SESSION_USER_CHANGED = 'session-user-changed';
+
 export const updateSessionUser = (changes: Partial<SessionUser>) => {
   const current = getSessionUser() ?? {};
   localStorage.setItem(USER_INFO, JSON.stringify({ ...current, ...changes }));
+  window.dispatchEvent(new Event(SESSION_USER_CHANGED));
 };
+
+/**
+ * Ends the session of an account an admin locked. Kept in the tab, not only in the login address: a guard or
+ * another failing request may redirect to /login first, and the reason would be lost.
+ */
+export const endLockedSession = () => {
+  sessionStorage.setItem(LOCKED, '1');
+  clearSession();
+};
+
+export const wasLockedOut = () => sessionStorage.getItem(LOCKED) === '1';
 
 export const clearSession = () => {
   localStorage.removeItem(ACCESS_TOKEN);

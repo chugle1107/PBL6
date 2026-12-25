@@ -1,5 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
-import { clearSession, getAccessToken, getRefreshToken, saveTokens } from '../auth/session';
+import { clearSession, endLockedSession, getAccessToken, getRefreshToken, saveTokens } from '../auth/session';
 
 export interface ErrorDetail {
   field?: string;
@@ -123,7 +123,7 @@ apiClient.interceptors.response.use(
     }
     // An admin locked this account while it was signed in: end the session and say why on the login page.
     if (error.response?.status === 403 && error.response.data?.code === 'ERR_ACCOUNT_LOCKED') {
-      clearSession();
+      endLockedSession();
       window.location.href = '/login?locked=1';
     }
     return Promise.reject(error);

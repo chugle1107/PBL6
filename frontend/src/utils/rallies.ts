@@ -25,3 +25,13 @@ export const isShownRally = (rally: RallyData): boolean => {
   const side = rally.winnerSide;
   return !side || side === 'UPPER' || side === 'LOWER' || Boolean(rally.winnerPlayer) || Boolean(rally.winnerUncertain);
 };
+
+/** More rallies than this after the last scoreboard reading: the AI lost the scoreboard and counted on by itself. */
+const MAX_UNREAD_TAIL = 10;
+
+/** Whether the scores come from the video's scoreboard to the end, rather than (partly) from the AI's own count. */
+export const isScoreFromScoreboard = (rallies: RallyData[]) => {
+  const read = rallies.filter(isShownRally).map(r => Boolean(r.winReason?.toLowerCase().startsWith('ocr_confirmed')));
+  const last = read.lastIndexOf(true);
+  return last >= 0 && read.length - 1 - last <= MAX_UNREAD_TAIL;
+};

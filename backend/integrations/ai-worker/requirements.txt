@@ -3,5 +3,5 @@ python-dotenv==1.0.1
 boto3>=1.35,<2
 psycopg2-binary>=2.9,<3
 # YouTube needs a JavaScript runtime (deno) and a recent yt-dlp.
-yt-dlp[default]>=2025.11
+yt-dlp[default]>=2026.12.12
 deno

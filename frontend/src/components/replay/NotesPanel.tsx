@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Check, Link2, MessageSquarePlus, Play, Share2, Trash2 } from 'lucide-react';
 import { errorMessage } from '../../api/errors';
 import { sharedNotesUrl, type MatchNote } from '../../api/notes';
@@ -22,6 +23,7 @@ export const NotesPanel: React.FC<{
   const mayWrite = can('NOTE_WRITE');
   const mayShare = can('SHARE_LINK');
   const [confirmId, setConfirmId] = useState<number | null>(null);
+  const location = useLocation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** 'all' or a note id, right after its link was copied. */
@@ -54,7 +56,12 @@ export const NotesPanel: React.FC<{
     }, 'Chưa tạo được link chia sẻ. Hãy thử lại.');
 
   if (!signedIn) {
-    return <p className="flex-1 text-sm text-ink/70 text-center px-4 py-16">Đăng nhập để ghi chú và chia sẻ cho vận động viên.</p>;
+    return (
+      <p className="flex-1 text-sm text-ink/70 text-center px-4 py-16">
+        <Link to="/login" state={{ from: location }} className="font-semibold text-pitch hover:text-pitch-deep">Đăng nhập</Link>
+        {' '}để ghi chú và chia sẻ cho vận động viên.
+      </p>
+    );
   }
   if (loadFailed) {
     return (

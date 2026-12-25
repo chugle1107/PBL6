@@ -425,6 +425,11 @@ export const StatisticsDashboard: React.FC<StatisticsDashboardProps> = ({
               <span>{playerAPercent}% khối lượng</span>
               <span>{playerBPercent}% khối lượng</span>
             </div>
+            {stats.totalStrokes > playerAStrokes + playerBStrokes && (
+              <p className="text-[11px] text-ink/65 mt-1.5">
+                Không tính {stats.totalStrokes - playerAStrokes - playerBStrokes} cú ngoài trận (khởi động hoặc sau khi trận kết thúc).
+              </p>
+            )}
           </div>
 
           {/* Kỹ thuật tay cầm vợt (Forehand vs Backhand vs Around-head) */}

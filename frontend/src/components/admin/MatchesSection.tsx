@@ -258,7 +258,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
   };
 
   const b = metrics?.matchStatusBreakdown ?? {};
-  // The dashboard figures include test accounts; without them only the open list's own total is known.
+  // The dashboard figures cover every account; with a search or without test accounts only the open list's own total is known.
   const tabs = [
     { key: 'ALL', label: 'Tất cả', count: metrics?.totalMatches },
     { key: 'ANALYZED', label: 'Chờ công khai', count: metrics?.analyzedMatches },
@@ -267,7 +267,7 @@ export const MatchesSection: React.FC<AdminOutletContext> = ({ metrics, refreshM
     { key: 'READY', label: 'Chưa phân tích', count: b.READY },
     { key: 'DRAFT', label: 'Chưa có video', count: metrics?.draftMatches },
     { key: 'DELETED', label: 'Thùng rác', count: metrics?.deletedMatches },
-  ].map((tab) => (hideTest ? { ...tab, count: tab.key === status && !loading ? total : undefined } : tab));
+  ].map((tab) => (hideTest || search ? { ...tab, count: tab.key === status && !loading ? total : undefined } : tab));
 
   return (
     <div className="space-y-5">

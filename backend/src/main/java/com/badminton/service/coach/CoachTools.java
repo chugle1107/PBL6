@@ -256,7 +256,15 @@ public class CoachTools {
         res.put("matches_analyzed", focus.matchesAnalyzed());
         res.put("points_lost", focus.pointsLost());
         if (player.radar() != null) {
-            res.put("style_scores_0_100", player.radar());
+            // Vietnamese keys: the model quotes them as they are.
+            Map<String, Object> style = new LinkedHashMap<>();
+            style.put("tấn công", player.radar().attack());
+            style.put("phòng thủ", player.radar().defense());
+            style.put("kiểm soát lưới", player.radar().netControl());
+            style.put("đa dạng cú đánh", player.radar().shotVariety());
+            style.put("độ ổn định", player.radar().consistency());
+            style.put("tốc độ", player.radar().pace());
+            res.put("style_scores_0_100", style);
         }
         List<Map<String, Object>> items = new ArrayList<>();
         for (TrainingFocusResponse.Focus f : focus.focuses()) {

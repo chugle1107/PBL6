@@ -198,7 +198,7 @@ export const StrokeDetailCard: React.FC<StrokeDetailCardProps> = ({
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-700" />
             <span className="text-xs font-semibold">Độ tin cậy nhận diện AI:</span>
-            <span className="text-xs tabular-nums font-bold text-ink bg-emerald-500/20 px-2 py-0.5 rounded-md">
+            <span className="text-xs tabular-nums font-bold text-ink bg-emerald-500/20 px-2 py-0.5 rounded-md whitespace-nowrap">
               {confidencePercent}% Cao
             </span>
           </div>

@@ -27,6 +27,9 @@ public final class HighlightSelector {
     /** A count back at this many points or fewer, after a near-complete game, is the AI starting the next game. */
     static final int RESTARTED_COUNT_POINTS = 5;
     static final int MIN_GAME_POINTS_BEFORE_RESTART = 20;
+    /** The pause between games is 2 minutes; a longer one with only a few rallies left is the end of the match. */
+    static final double MATCH_END_GAP_SECONDS = 300.0;
+    static final int MAX_AFTER_MATCH_RALLIES = 6;
     static final int TARGET_CLIPS = 12;
     /** The reel must stay under the storage file cap (50 MB on Supabase); 3 minutes at 720p fits. */
     public static final double MAX_REEL_SECONDS = 180.0;
@@ -263,7 +266,11 @@ public final class HighlightSelector {
                 }
                 if (last.aAfter() > last.bAfter()) gamesA++;
                 else if (last.bAfter() > last.aAfter()) gamesB++;
-                matchOver = gamesA >= 2 || gamesB >= 2 || game >= 3;
+                // The AI may also lose the scoreboard late in the last game (match 306: 19-19, then three rallies
+                // ten minutes later counted from 0-0): those are after-match footage, not a new game.
+                boolean fewLeft = ordered.size() - ordered.indexOf(r) <= MAX_AFTER_MATCH_RALLIES;
+                boolean longPause = r.startTime() - lastFacts.endTime() >= MATCH_END_GAP_SECONDS;
+                matchOver = gamesA >= 2 || gamesB >= 2 || game >= 3 || (game == 2 && fewLeft && longPause);
                 if (matchOver) {
                     out.put(r.rallyId(), new GameContext(game, last.aAfter(), last.bAfter(), last.aAfter(),
                             last.bAfter(), false, false, last.aOnUpper(), true, false));
