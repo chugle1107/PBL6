@@ -17,7 +17,7 @@ export const GuestLimitModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
       className="!m-0 fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 backdrop-blur-sm p-4 animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
-      aria-label="Hết thời lượng xem thử"
+      aria-label="Phần xem thử chỉ có 5 phút đầu trận"
     >
       <div className="w-full max-w-md bg-white border border-ink/10 rounded-xl shadow-2xl p-6 sm:p-7 text-ink space-y-6 text-center">
         <div className="w-16 h-16 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-700 mx-auto flex items-center justify-center">
@@ -25,9 +25,9 @@ export const GuestLimitModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
         </div>
 
         <div className="space-y-2">
-          <h3 className="font-heading text-xl font-bold text-ink">Hết thời lượng xem thử</h3>
+          <h3 className="font-heading text-xl font-bold text-ink">Phần xem thử chỉ có 5 phút đầu trận</h3>
           <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-            Khách vãng lai được xem <strong>5 phút đầu trận</strong> (tính từ pha cầu đầu tiên) của trận đấu công khai. Vui lòng đăng nhập hoặc đăng ký tài khoản để xem tiếp toàn bộ trận cùng mọi số liệu phân tích.
+            Khi chưa đăng nhập, bạn xem được <strong>5 phút đầu trận</strong>, tính từ pha cầu đầu tiên. Đăng nhập hoặc tạo tài khoản để xem toàn bộ trận cùng mọi số liệu phân tích.
           </p>
         </div>
 

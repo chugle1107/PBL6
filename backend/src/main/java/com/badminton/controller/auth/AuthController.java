@@ -6,9 +6,11 @@ import com.badminton.dto.auth.ForgotPasswordRequest;
 import com.badminton.dto.auth.LoginRequest;
 import com.badminton.dto.auth.RefreshTokenRequest;
 import com.badminton.dto.auth.RegisterRequest;
+import com.badminton.dto.auth.ResendVerificationRequest;
 import com.badminton.dto.auth.ResetPasswordRequest;
 import com.badminton.dto.auth.TokenResponse;
 import com.badminton.dto.auth.UserResponse;
+import com.badminton.dto.auth.VerifyEmailRequest;
 import com.badminton.common.exception.ApiException;
 import com.badminton.service.auth.AuthService;
 import com.badminton.service.auth.LoginAttemptService;
@@ -34,6 +36,16 @@ public class AuthController {
     public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
         UserResponse response = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/verify-email")
+    public ResponseEntity<MessageResponse> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        return ResponseEntity.ok(authService.verifyEmail(request.token()));
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<MessageResponse> resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+        return ResponseEntity.ok(authService.resendVerification(request.email()));
     }
 
     @PostMapping("/login")

@@ -16,6 +16,7 @@ import { AdminDashboardPage } from '../pages/AdminDashboardPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '../pages/ResetPasswordPage';
+import { VerifyEmailPage } from '../pages/VerifyEmailPage';
 import { CreateMatchPage } from '../pages/CreateMatchPage';
 import { MatchDetailPage } from '../pages/MatchDetailPage';
 import { PlayersPage } from '../pages/PlayersPage';
@@ -28,6 +29,7 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { PrivacyPage } from '../pages/PrivacyPage';
 import { PlayerComparePage } from '../pages/PlayerComparePage';
 import { RouteTitle } from './RouteTitle';
+import { ScrollToTop } from './ScrollToTop';
 
 /**
  * A new match id gets a fresh Replay page: the player, the playing state and a running rally list of the
@@ -42,6 +44,7 @@ export const AppRouter: React.FC = () => {
   return (
     <>
     <RouteTitle />
+    <ScrollToTop />
     <Routes>
       {/* GIAO DIỆN QUẢN TRỊ VIÊN ĐỘC LẬP HOÀN TOÀN VỚI CLIENT */}
       <Route
@@ -102,6 +105,7 @@ export const AppRouter: React.FC = () => {
         <Route path="register" element={<GuestGuard><RegisterPage /></GuestGuard>} />
         <Route path="forgot-password" element={<GuestGuard><ForgotPasswordPage /></GuestGuard>} />
         <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="verify-email" element={<VerifyEmailPage />} />
 
         {/* Protected User Routes */}
         <Route

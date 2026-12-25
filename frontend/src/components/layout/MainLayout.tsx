@@ -28,7 +28,7 @@ export const MainLayout: React.FC = () => {
       .then(me => {
         if (getSessionUser()?.id !== me.id) return; // signed out, or another account, in the meantime
         const before = permissionsKey();
-        updateSessionUser({ role: me.role, roleName: me.roleName, permissions: me.permissions });
+        updateSessionUser({ role: me.role, roleName: me.roleName, permissions: me.permissions, fullName: me.fullName, avatarUrl: me.avatarUrl });
         if (permissionsKey() !== before) setPageKey(key => key + 1);
       })
       .catch(() => undefined);

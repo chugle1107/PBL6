@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 
@@ -24,6 +25,10 @@ public interface RallyRepository extends JpaRepository<Rally, Long> {
 
         Integer getRallyNumber();
 
+        BigDecimal getStartTime();
+
+        BigDecimal getEndTime();
+
         String getWinnerSide();
 
         Integer getScoreUpper();
@@ -37,7 +42,8 @@ public interface RallyRepository extends JpaRepository<Rally, Long> {
     }
 
     /** The rallies of the current analysis of each match, in one query (match cards show the result). */
-    @Query("SELECT r.match.id AS matchId, r.id AS id, r.rallyNumber AS rallyNumber, r.winnerSide AS winnerSide, "
+    @Query("SELECT r.match.id AS matchId, r.id AS id, r.rallyNumber AS rallyNumber, "
+            + "r.startTime AS startTime, r.endTime AS endTime, r.winnerSide AS winnerSide, "
             + "r.scoreUpper AS scoreUpper, r.scoreLower AS scoreLower, r.winReason AS winReason, "
             + "CASE WHEN r.analysis.video.segmentEndSeconds IS NOT NULL THEN true ELSE false END AS partialVideo "
             + "FROM Rally r "

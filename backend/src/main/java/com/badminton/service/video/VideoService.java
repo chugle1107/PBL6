@@ -191,6 +191,8 @@ public class VideoService {
             PutObjectRequest putReq = PutObjectRequest.builder()
                     .bucket(getVideoBucket())
                     .key(storagePath)
+                    // Signed: the link accepts only a file of the size that was checked above.
+                    .contentLength(request.getFileSize())
                     .build();
 
             PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()

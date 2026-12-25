@@ -173,7 +173,7 @@ export const ChatWidget: React.FC = () => {
 
   const location = useLocation();
   const navigate = useNavigate();
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const lastQuestionRef = useRef<HTMLDivElement>(null);
   // Set once the user starts or continues a conversation: a restore still loading must not replace it.
   const userActedRef = useRef(false);
   const chatWindowRef = useRef<HTMLDivElement>(null);
@@ -430,13 +430,12 @@ export const ChatWidget: React.FC = () => {
     };
   }, [isOpen]);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const lastQuestionId = [...messages].reverse().find(m => m.role === 'user')?.id;
 
   useEffect(() => {
     if (isOpen && !showHistory && !showCompareModal && !showRecommendModal) {
-      scrollToBottom();
+      // The latest question stays at the top, so a long answer is read from its start.
+      lastQuestionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }, [messages, isOpen, showHistory, showCompareModal, showRecommendModal]);
 
@@ -1275,6 +1274,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                 {messages.filter(msg => !(msg.role === 'assistant' && msg.isStreaming && !msg.content)).map(msg => (
                   <div
                     key={msg.id}
+                    ref={msg.id === lastQuestionId ? lastQuestionRef : undefined}
                     className={`flex gap-2.5 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                   >
                     {msg.role === 'assistant' && (
@@ -1364,7 +1364,6 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                     </div>
                   </div>
                 )}
-                <div ref={messagesEndRef} />
               </div>
 
               {/* GỢI Ý CÂU HỎI NHANH */}

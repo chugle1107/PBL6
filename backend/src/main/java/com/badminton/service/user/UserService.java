@@ -4,7 +4,6 @@ import com.badminton.service.auth.AuthService;
 import com.badminton.common.dto.ErrorType;
 import com.badminton.common.dto.PaginationMeta;
 import com.badminton.common.exception.ApiException;
-import com.badminton.config.S3Properties;
 import com.badminton.dto.admin.PagedUserResponse;
 import com.badminton.dto.auth.UserResponse;
 import com.badminton.dto.user.AvatarResponse;
@@ -24,13 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
-import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import java.io.InputStream;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -44,8 +39,7 @@ public class UserService {
     private final AuthService authService;
     private final RoleService roleService;
     private final S3Client s3Client;
-    private final S3Presigner s3Presigner;
-    private final S3Properties s3Properties;
+    private final AvatarLinks avatarLinks;
 
     private static final List<String> ALLOWED_IMAGE_TYPES = Arrays.asList(
             "image/jpeg",
@@ -127,14 +121,9 @@ public class UserService {
             }
             String objectName = "user-" + user.getId() + "-" + UUID.randomUUID() + extension;
 
-            String avatarBucket = (s3Properties.bucket() != null && s3Properties.bucket().avatars() != null)
-                    ? s3Properties.bucket().avatars()
-                    : "badminton-avatars";
-            String publicUrl = s3Properties.publicUrl() != null ? s3Properties.publicUrl() : "";
-
             // Upload lên S3
             PutObjectRequest putReq = PutObjectRequest.builder()
-                    .bucket(avatarBucket)
+                    .bucket(avatarLinks.bucket())
                     .key(objectName)
                     .contentType(contentType)
                     .build();
@@ -143,23 +132,7 @@ public class UserService {
                 s3Client.putObject(putReq, RequestBody.fromInputStream(is, file.getSize()));
             }
 
-            // Tạo presigned GET URL truy cập avatar (7 ngày)
-            String avatarUrl;
-            try {
-                GetObjectRequest getReq = GetObjectRequest.builder()
-                        .bucket(avatarBucket)
-                        .key(objectName)
-                        .build();
-                avatarUrl = s3Presigner.presignGetObject(
-                        GetObjectPresignRequest.builder()
-                                .signatureDuration(Duration.ofDays(7))
-                                .getObjectRequest(getReq)
-                                .build()
-                ).url().toString();
-            } catch (Exception ex) {
-                avatarUrl = publicUrl + "/" + avatarBucket + "/" + objectName;
-            }
-
+            String avatarUrl = avatarLinks.sign(objectName);
             user.setAvatarUrl(avatarUrl);
             userRepository.save(user);
 

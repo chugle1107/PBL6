@@ -5,6 +5,7 @@ import com.badminton.entity.match.Match;
 import com.badminton.repository.analysis.RallyRepository;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +23,8 @@ class MatchResultServiceTest {
         public Integer getScoreLower() { return scoreLower; }
         public Boolean getPartialVideo() { return partialVideo; }
         public String getWinReason() { return null; }
+        public BigDecimal getStartTime() { return BigDecimal.valueOf(rallyNumber * 30L); }
+        public BigDecimal getEndTime() { return BigDecimal.valueOf(rallyNumber * 30L + 10); }
     }
 
     /** The same rallies from an analysis of only part of a YouTube video, ending before the video does. */

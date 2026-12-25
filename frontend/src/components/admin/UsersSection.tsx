@@ -152,7 +152,7 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
           u.email,
           u.roleName || u.role,
           getLevelLabel(u.badmintonLevel),
-          u.status === 'LOCKED' ? 'Đã khóa' : 'Hoạt động',
+          u.status === 'LOCKED' ? 'Đã khóa' : u.status === 'UNVERIFIED' ? 'Chưa xác minh email' : 'Hoạt động',
           u.createdAt,
         ]),
       );
@@ -180,12 +180,12 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
     }
   };
 
-  // The dashboard figures include test accounts; without them only the open list's own total is known.
+  // The dashboard figures cover every account; with a search or without test accounts only the open list's own total is known.
   const tabs = [
     { key: 'ALL', label: 'Tất cả', count: metrics?.totalUsers },
     { key: 'ACTIVE', label: 'Đang hoạt động', count: metrics?.activeUsers },
     { key: 'LOCKED', label: 'Đã khóa', count: metrics?.lockedUsers },
-  ].map((tab) => (hideTest ? { ...tab, count: tab.key === status && !loading ? total : undefined } : tab));
+  ].map((tab) => (hideTest || search ? { ...tab, count: tab.key === status && !loading ? total : undefined } : tab));
 
   return (
     <div className="space-y-5">
@@ -273,7 +273,7 @@ export const UsersSection: React.FC<AdminOutletContext> = ({ metrics, refreshMet
                       <td className={`${tdClass} hidden xl:table-cell whitespace-nowrap text-ink/70`}>{getLevelLabel(u.badmintonLevel)}</td>
                       <td className={`${tdClass} whitespace-nowrap text-ink/70 tabular-nums`}>{formatDate(u.createdAt)}</td>
                       <td className={tdClass}>
-                        {locked ? <Pill tone="loss">Đã khóa</Pill> : <Pill tone="pitch">Hoạt động</Pill>}
+                        {locked ? <Pill tone="loss">Đã khóa</Pill> : u.status === 'UNVERIFIED' ? <Pill tone="neutral">Chưa xác minh</Pill> : <Pill tone="pitch">Hoạt động</Pill>}
                       </td>
                       <td className={`${tdClass} text-right whitespace-nowrap`}>
                         {!mayLock ? null : self ? (

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { LogOut, User, Plus, ChevronDown, Lock, LayoutDashboard, Menu, X } from 'lucide-react';
 import apiClient from '../../api/client';
@@ -7,7 +7,7 @@ import { GlobalSearch } from '../search/GlobalSearch';
 import { useHighlightJobs } from '../highlight/useHighlightJobs';
 import { isRendering } from '../../api/highlights';
 import { logout } from '../../api/auth';
-import { can, getAccessToken, getSessionUser } from '../../auth/session';
+import { can, getAccessToken, getSessionUser, SESSION_USER_CHANGED } from '../../auth/session';
 import { AvatarImage } from '../ui/AvatarImage';
 
 /**
@@ -26,6 +26,11 @@ export const Navbar: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const renderingCount = useHighlightJobs().reels.filter(isRendering).length;
   const accountRef = useRef<HTMLDivElement>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    window.addEventListener(SESSION_USER_CHANGED, redraw);
+    return () => window.removeEventListener(SESSION_USER_CHANGED, redraw);
+  }, []);
 
   useEffect(() => {
     if (!accountOpen) return;

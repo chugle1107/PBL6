@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ChevronRight, Globe, History, Link2, Loader2, Lock, PowerOff, RefreshCw, Sparkles, Table2 } from 'lucide-react';
 import { getTrends, listAuditLog } from '../../api/admin';
+import { can } from '../../auth/session';
 import type { AdminTrends, AuditEntry } from '../../types/admin';
 import type { AdminOutletContext } from '../layout/AdminLayout';
 import { ActivityChart } from './ActivityChart';
@@ -11,6 +12,14 @@ import { LoadError, SectionHeader, Sheet, useHideTest } from './adminUi';
 import { formatBytes, loadErrorText, numberFormat } from './adminFormat';
 
 const RANGES = [7, 30, 90];
+
+/** Work is listed only for a role that may open the section it leads to. */
+const OPENS_WITH: Record<string, string> = {
+  '/admin/ai-monitor': 'ADMIN_AI_VIEW',
+  '/admin/matches': 'ADMIN_MATCH_VIEW',
+  '/admin/content': 'ADMIN_CONTENT_VIEW',
+  '/admin/users': 'ADMIN_USER_VIEW',
+};
 
 /**
  * /admin: the state of the system at a glance. The ink scoreboard on top (the broadcast language of the
@@ -119,7 +128,7 @@ export const OverviewSection: React.FC<AdminOutletContext> = ({ metrics, metrics
           text: 'tài khoản đang bị khóa',
           action: 'Xem danh sách',
         },
-      ].filter((t) => (t.count ?? 0) > 0)
+      ].filter((t) => (t.count ?? 0) > 0 && can(OPENS_WITH[t.to.split('?')[0]]))
     : [];
 
   const matchParts = [
@@ -177,7 +186,7 @@ export const OverviewSection: React.FC<AdminOutletContext> = ({ metrics, metrics
       </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
-        <Sheet className="lg:col-span-3">
+        <Sheet className={can('ADMIN_AUDIT_VIEW') ? 'lg:col-span-3' : 'lg:col-span-5'}>
           <h2 className="px-5 pt-4 pb-3 text-base font-semibold text-ink border-b border-ink/10">Cần xử lý</h2>
           {!m ? (
             <div className="p-5 space-y-3" aria-busy="true">
@@ -217,30 +226,32 @@ export const OverviewSection: React.FC<AdminOutletContext> = ({ metrics, metrics
           )}
         </Sheet>
 
-        <Sheet className="lg:col-span-2">
-          <div className="flex items-baseline justify-between px-5 pt-4 pb-3 border-b border-ink/10">
-            <h2 className="text-base font-semibold text-ink">Thao tác gần đây</h2>
-            <Link to="/admin/audit" className="text-sm font-medium text-pitch-deep hover:underline">
-              Xem nhật ký
-            </Link>
-          </div>
-          <div className="px-5 py-4">
-            {recent === null ? (
-              <div className="space-y-3" aria-busy="true">
-                {[1, 2, 3].map((n) => (
-                  <div key={n} className="h-8 rounded bg-ink/[0.06] animate-pulse" />
-                ))}
-              </div>
-            ) : recent.length === 0 ? (
-              <p className="flex items-center gap-2 text-sm text-ink/65 py-3">
-                <History className="w-4 h-4 text-ink/45" aria-hidden />
-                Chưa có thao tác nào. Khi bạn công khai, khóa hay xóa, việc đó sẽ được ghi ở đây.
-              </p>
-            ) : (
-              <AuditFeed entries={recent} />
-            )}
-          </div>
-        </Sheet>
+        {can('ADMIN_AUDIT_VIEW') && (
+          <Sheet className="lg:col-span-2">
+            <div className="flex items-baseline justify-between px-5 pt-4 pb-3 border-b border-ink/10">
+              <h2 className="text-base font-semibold text-ink">Thao tác gần đây</h2>
+              <Link to="/admin/audit" className="text-sm font-medium text-pitch-deep hover:underline">
+                Xem nhật ký
+              </Link>
+            </div>
+            <div className="px-5 py-4">
+              {recent === null ? (
+                <div className="space-y-3" aria-busy="true">
+                  {[1, 2, 3].map((n) => (
+                    <div key={n} className="h-8 rounded bg-ink/[0.06] animate-pulse" />
+                  ))}
+                </div>
+              ) : recent.length === 0 ? (
+                <p className="flex items-center gap-2 text-sm text-ink/65 py-3">
+                  <History className="w-4 h-4 text-ink/45" aria-hidden />
+                  Chưa có thao tác nào. Khi bạn công khai, khóa hay xóa, việc đó sẽ được ghi ở đây.
+                </p>
+              ) : (
+                <AuditFeed entries={recent} />
+              )}
+            </div>
+          </Sheet>
+        )}
       </div>
 
       <Sheet>

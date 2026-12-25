@@ -88,8 +88,11 @@ export const ActivityChart: React.FC<{ series: TrendDay[]; showTable: boolean }>
           {ROWS.map((r) => (
             <div key={r.key} className="h-12 flex flex-col justify-end pb-1.5 border-b border-transparent">
               <span className="text-xs text-ink/65 truncate">{r.label}</span>
+              <span className="flex items-baseline gap-2">
               <span className={`text-xl font-semibold leading-tight ${r.key === 'failedAnalyses' && (day ? day[r.key] : totals[r.key]) > 0 ? 'text-loss' : 'text-ink'}`}>
                 {numberFormat.format(day ? day[r.key] : totals[r.key])}
+              </span>
+              {peaks[r.key] > 0 && <span className="text-[11px] text-ink/55 tabular-nums" title="Ngày cao nhất trong kỳ">đỉnh {peaks[r.key]}</span>}
               </span>
             </div>
           ))}
@@ -121,7 +124,6 @@ export const ActivityChart: React.FC<{ series: TrendDay[]; showTable: boolean }>
                     </span>
                   );
                 })}
-                {peak > 0 && <span className="absolute right-0 -top-0.5 text-[11px] text-ink/45 tabular-nums bg-sheet pl-1">đỉnh {peak}</span>}
               </div>
             );
           })}

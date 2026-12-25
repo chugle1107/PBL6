@@ -39,5 +39,9 @@ export const isServerDown = (err: unknown) => {
   return code === 'ERR_SERVICE_UNAVAILABLE' || ((errorStatus(err) ?? 0) >= 500 && !code);
 };
 
+/** The server's error code (ErrorResponse.code), if the request got one. */
+export const errorCode = (err: unknown) =>
+  axios.isAxiosError<ErrorResponse>(err) ? err.response?.data?.code : undefined;
+
 /** The HTTP status of a failed request, if it got an answer. */
 export const errorStatus = (err: unknown) => (axios.isAxiosError(err) ? err.response?.status : undefined);

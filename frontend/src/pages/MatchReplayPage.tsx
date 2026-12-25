@@ -26,7 +26,7 @@ import { NotesPanel } from '../components/replay/NotesPanel';
 import { ShortcutsModal } from '../components/replay/ShortcutsModal';
 import { GuestLimitModal } from '../components/replay/GuestLimitModal';
 import { ConnectionError } from '../components/ui/ConnectionError';
-import { isShownRally } from '../utils/rallies';
+import { isScoreFromScoreboard, isShownRally } from '../utils/rallies';
 import { useReplayData } from '../hooks/useReplayData';
 import { useMatchNotes } from '../hooks/useMatchNotes';
 import { usePlayerSides } from '../hooks/usePlayerSides';
@@ -773,6 +773,8 @@ export const MatchReplayPage: React.FC = () => {
 
   // VS-11: Tua video và phát một đợt cầu (Rally)
   const handlePlayRally = (rally: RallyData) => {
+    // Beyond the guest preview: the notice opens and the rally is not marked as the one playing.
+    if (stopAtGuestLimit(rally.startTime)) return;
     if (jumpTo(rally.startTime, { osd: `Phát pha cầu #${rally.rallyNumber}` })) {
       setSelectedRally(rally);
     }
@@ -851,25 +853,25 @@ export const MatchReplayPage: React.FC = () => {
         <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-700 mb-4">
           <AlertCircle className="w-6 h-6" />
         </div>
-        <h2 className="text-xl font-bold text-ink mb-2">Chưa sẵn sàng xem lại</h2>
+        <h2 className="text-xl font-bold text-ink mb-2">{match ? 'Chưa sẵn sàng xem lại' : 'Không mở được trận này'}</h2>
         <p className="text-ink/70 text-sm max-w-md mb-6">{error || 'Trận đấu chưa có dữ liệu Replay.'}</p>
         <Link
-          to={`/matches/${id}`}
+          to={isPublic ? '/public-matches' : match ? `/matches/${id}` : '/my-matches'}
           className="px-6 py-2.5 rounded-full bg-pitch hover:bg-pitch-deep text-white text-sm font-semibold transition-colors"
         >
-          Quay lại chi tiết trận đấu
+          {isPublic ? 'Về thư viện công khai' : match ? 'Quay lại chi tiết trận đấu' : 'Về trận của tôi'}
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="min-h-[calc(100vh-140px)] py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6">
+    <div className="min-h-[calc(100vh-140px)] py-4 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-4">
       {/* Tiêu đề kiểu bảng điểm truyền hình: mỗi người một hàng, tỉ số gắn liền tên */}
       <ReplayScoreboard
         match={match}
         inMatchRallies={sides.inMatchRallies}
-        scoreFromScoreboard={rallies.some((r) => r.winReason?.toLowerCase().startsWith('ocr_confirmed'))}
+        scoreFromScoreboard={isScoreFromScoreboard(rallies)}
         scoreUncertain={!isPublic && !isAnalysisLive && isScoreUncertain(statistics?.summaryData)}
         currentTime={currentTime}
         isPublic={isPublic}
@@ -901,18 +903,6 @@ export const MatchReplayPage: React.FC = () => {
         next={activeTab === 'POINTS'
           ? [match.playerAName, match.playerBName].map(name => ({ label: `Hồ sơ ${name}`, to: `${playerPath(name)}?tab=weakness` }))
           : [{ label: 'Tìm điểm yếu', onClick: () => setActiveTab('POINTS') }]}
-      />
-
-      {/* Tầng 1: câu trả lời trước — các nhận định chính, bấm là xem đúng các pha chứng minh */}
-      <MatchHighlights
-        rallies={sides.playerRallies}
-        events={sides.playerEvents}
-        playerAName={match.playerAName}
-        playerBName={match.playerBName}
-        upperPlayer={match.upperPlayer}
-        isAnalysisLive={isAnalysisLive}
-        onPlayPlaylist={handlePlayPlaylist}
-        onOpenPointLoss={() => setActiveTab('POINTS')}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -1097,6 +1087,18 @@ export const MatchReplayPage: React.FC = () => {
               segmentToggle={segment ? { showingWholeVideo, onToggle: () => setShowingWholeVideo(v => !v) } : undefined}
             />
           </div>
+
+          {/* Các nhận định chính, bấm là xem đúng các pha chứng minh */}
+          <MatchHighlights
+            rallies={sides.playerRallies}
+            events={sides.playerEvents}
+            playerAName={match.playerAName}
+            playerBName={match.playerBName}
+            upperPlayer={match.upperPlayer}
+            isAnalysisLive={isAnalysisLive}
+            onPlayPlaylist={handlePlayPlaylist}
+            onOpenPointLoss={() => setActiveTab('POINTS')}
+          />
 
           {(!signedIn || can('NOTE_WRITE')) && (
             <NoteComposer

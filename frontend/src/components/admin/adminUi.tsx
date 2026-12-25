@@ -220,7 +220,7 @@ export const SearchBox: React.FC<{ value: string; onChange: (v: string) => void;
   placeholder,
   label,
 }) => (
-  <label className="relative mb-2 w-full sm:w-72">
+  <label className="relative mb-2 w-full sm:w-80">
     <span className="sr-only">{label}</span>
     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink/45" aria-hidden />
     <input

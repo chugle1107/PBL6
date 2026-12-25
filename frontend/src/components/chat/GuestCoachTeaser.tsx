@@ -29,7 +29,7 @@ export const GuestCoachTeaser: React.FC = () => {
   }, [open]);
 
   // The sign-in pages already ask for an account; the bubble would only repeat them.
-  if (/^\/(login|register|forgot-password|reset-password)\/?$/.test(location.pathname)) return null;
+  if (/^\/(login|register|forgot-password|reset-password|verify-email)\/?$/.test(location.pathname)) return null;
 
   return (
     <div className="fixed bottom-6 right-6 z-50 font-sans" ref={ref}>

@@ -4,7 +4,7 @@ import { Lock, Play, PlayCircle, X } from 'lucide-react';
 import { strokeLabelLower } from '../../utils/strokeLabels';
 import { TacticRally, tacticLabel, tacticsOf } from '../../utils/tactics';
 import { PlaylistClip, toPlaylist } from '../../utils/pointLoss';
-import { winnerByStartingSide, rallyScoreText, isShownRally } from '../../utils/rallies';
+import { winnerByStartingSide, rallyScoreText, isShownRally, isScoreFromScoreboard } from '../../utils/rallies';
 import { RallyData } from '../../types/replay';
 
 interface RalliesExplorerProps {
@@ -149,7 +149,7 @@ export const RalliesExplorer: React.FC<RalliesExplorerProps> = ({
 
   // Scores read from the broadcast scoreboard (OCR) are the real match score;
   // otherwise they are counted from 0-0 at the start of the uploaded video.
-  const ocrAnchored = rallies.some((r) => r.winReason?.toLowerCase().startsWith('ocr_confirmed'));
+  const ocrAnchored = isScoreFromScoreboard(rallies);
   // While the AI streams results, rallies arrive before their winner and score: say so instead
   // of showing the lower-court player as the winner of every rally at 0-0.
   const isPending = (r: RallyData) => !r.afterMatch && !r.beforeMatch && !r.winnerSide && !r.winnerPlayer;

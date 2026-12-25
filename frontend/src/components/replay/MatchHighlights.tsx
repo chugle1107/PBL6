@@ -19,6 +19,7 @@ interface Highlight {
   count: number;
   /** All points the player lost, the base of a "loss" highlight. */
   lostTotal?: number;
+  loser?: string;
   title: string;
   detailLines: string[];
   tone: 'loss' | 'neutral';
@@ -62,6 +63,7 @@ export const MatchHighlights: React.FC<MatchHighlightsProps> = ({
           key: `loss-${side}`,
           count: top.rallies.length,
           lostTotal: lost.length,
+          loser: nameOf(side),
           title: top.title,
           detailLines: [`${top.rallies.length} trên ${lost.length} điểm thua của ${nameOf(side)}`, top.hint],
           tone: 'loss',
@@ -117,7 +119,7 @@ export const MatchHighlights: React.FC<MatchHighlightsProps> = ({
                     item.tone === 'loss' ? 'bg-loss/10 text-loss' : 'bg-ink/[0.06] text-ink/70'
                   }`}
                 >
-                  {item.tone === 'loss' ? `${item.count}/${item.lostTotal} điểm thua` : `pha ${item.rallies[0].rallyNumber}`}
+                  {item.tone === 'loss' ? `${item.count}/${item.lostTotal} điểm ${item.loser} thua` : `pha ${item.rallies[0].rallyNumber}`}
                 </span>
               </button>
               <div

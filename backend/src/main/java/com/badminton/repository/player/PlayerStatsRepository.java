@@ -59,7 +59,8 @@ public class PlayerStatsRepository {
 
     /**
      * rs: one row per rally of the matches in play, from Java (see {@link #rallySides}): whether the players
-     * stand on the other ends than at the start of the video, and whether the rally counts in the match.
+     * stand on the other ends than at the start of the video, whether the rally counts in the match, and the
+     * half that won the point (null when undecided).
      */
     private static final String RALLY_SIDES = """
             , rs AS (
@@ -67,8 +68,8 @@ public class PlayerStatsRepository {
               SELECT t.*, lead(start_time) OVER (PARTITION BY analysis_id ORDER BY start_time) AS until FROM unnest(
                 string_to_array(:rsAnalysis, ',')::bigint[], string_to_array(:rsNumber, ',')::int[],
                 string_to_array(:rsStart, ',')::numeric[], string_to_array(:rsSwitched, ',')::boolean[],
-                string_to_array(:rsCounts, ',')::boolean[], string_to_array(:rsScored, ',')::boolean[]
-              ) AS t(analysis_id, rally_number, start_time, switched, counts, scored)
+                string_to_array(:rsCounts, ',')::boolean[], string_to_array(:rsWinner, ',', '-')
+              ) AS t(analysis_id, rally_number, start_time, switched, counts, winner)
             )
             """;
 
@@ -85,8 +86,8 @@ public class PlayerStatsRepository {
             , pr AS MATERIALIZED (
               SELECT pm.match_id, pm.match_date, pm.match_status, pm.opponent, r.analysis_id, r.rally_number,
                      r.start_time, r.total_strokes,
-                     -- A rally whose winner the score did not show is no point (HighlightSelector.trackGames).
-                     CASE WHEN rs.scored THEN r.winner_side END AS winner_side, r.end_event_id,
+                     -- The winner by the score (HighlightSelector.trackGames), as on the replay.
+                     rs.winner AS winner_side, r.end_event_id,
                      CASE WHEN rs.switched THEN %1$s ELSE pm.side END AS ps
               FROM pm
               JOIN rallies r ON r.analysis_id = pm.analysis_id
@@ -143,8 +144,8 @@ public class PlayerStatsRepository {
                   mode() WITHIN GROUP (ORDER BY p.playstyle_label) AS playstyle
                 FROM v
                 LEFT JOIN LATERAL (
-                  SELECT count(*) FILTER (WHERE rs.scored AND r.winner_side = x.ps) AS won,
-                         count(*) FILTER (WHERE rs.scored AND %s AND r.winner_side <> x.ps) AS lost
+                  SELECT count(*) FILTER (WHERE rs.winner = x.ps) AS won,
+                         count(*) FILTER (WHERE rs.winner <> x.ps) AS lost
                   FROM rallies r
                   JOIN rs ON rs.analysis_id = r.analysis_id AND rs.rally_number = r.rally_number AND rs.counts
                   CROSS JOIN LATERAL (SELECT CASE WHEN rs.switched
@@ -168,7 +169,7 @@ public class PlayerStatsRepository {
                 HAVING count(DISTINCT v.analysis_id) > 0 AND coalesce(sum(es.shots), 0) > 0
                 ORDER BY count(DISTINCT v.analysis_id) DESC, count(DISTINCT v.match_id) DESC, display_name
                 LIMIT :limit
-                """.formatted(SCORED);
+                """;
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("viewerId", viewerId)
                 .addValue("search", "%" + escapeLike(search.toLowerCase()) + "%")
@@ -405,7 +406,7 @@ public class PlayerStatsRepository {
     private void addRallySides(MapSqlParameterSource params, long viewerId, String key) {
         String sql = """
                 SELECT a.id AS analysis_id, m.upper_player, m.start_game, m.start_score_a, m.start_score_b,
-                       r.id, r.rally_number, r.start_time, r.winner_side, r.score_upper, r.score_lower, r.win_reason
+                       r.id, r.rally_number, r.start_time, r.end_time, r.winner_side, r.score_upper, r.score_lower, r.win_reason
                 FROM matches m
                 JOIN ai_analyses a ON a.match_id = m.id AND a.is_current AND a.status = 'COMPLETED'
                 JOIN rallies r ON r.analysis_id = a.id
@@ -422,17 +423,18 @@ public class PlayerStatsRepository {
             byAnalysis.computeIfAbsent(analysisId, k -> new ArrayList<>()).add(new Object[]{
                     rs.getLong("id"), rs.getInt("rally_number"), rs.getBigDecimal("start_time"),
                     rs.getString("winner_side"), rs.getInt("score_upper"), rs.getInt("score_lower"),
-                    rs.getString("win_reason")});
+                    rs.getString("win_reason"), rs.getBigDecimal("end_time")});
         });
 
         StringBuilder analyses = new StringBuilder(), numbers = new StringBuilder(), starts = new StringBuilder(),
-                switched = new StringBuilder(), counts = new StringBuilder(), scored = new StringBuilder();
+                switched = new StringBuilder(), counts = new StringBuilder(), winners = new StringBuilder();
         for (Map.Entry<Long, List<Object[]>> entry : byAnalysis.entrySet()) {
             Object[] match = matchOf.get(entry.getKey());
             boolean upperIsA = !"PLAYER_B".equalsIgnoreCase((String) match[0]);
             List<HighlightSelector.RallyFacts> facts = new ArrayList<>();
             for (Object[] r : entry.getValue()) {
-                facts.add(new HighlightSelector.RallyFacts((Long) r[0], (Integer) r[1], 0, 0, 0, (String) r[3],
+                facts.add(new HighlightSelector.RallyFacts((Long) r[0], (Integer) r[1],
+                        ((BigDecimal) r[2]).doubleValue(), ((BigDecimal) r[7]).doubleValue(), 0, (String) r[3],
                         (Integer) r[4], (Integer) r[5], null, null, true, (String) r[6]));
             }
             Map<Long, HighlightSelector.GameContext> games = HighlightSelector.trackGames(facts, upperIsA,
@@ -444,7 +446,8 @@ public class PlayerStatsRepository {
                 separate(starts).append(((BigDecimal) r[2]).toPlainString());
                 separate(switched).append(g.aOnUpper() != upperIsA);
                 separate(counts).append(!g.outsideMatch());
-                separate(scored).append(!g.winnerUncertain());
+                // "-" stands for null: an empty first element would be skipped by separate().
+                separate(winners).append(!g.aWon() && !g.bWon() ? "-" : g.aWon() == g.aOnUpper() ? "UPPER" : "LOWER");
             }
         }
         params.addValue("rsAnalysis", analyses.toString())
@@ -452,7 +455,7 @@ public class PlayerStatsRepository {
                 .addValue("rsStart", starts.toString())
                 .addValue("rsSwitched", switched.toString())
                 .addValue("rsCounts", counts.toString())
-                .addValue("rsScored", scored.toString());
+                .addValue("rsWinner", winners.toString());
     }
 
     private static StringBuilder separate(StringBuilder list) {

@@ -171,6 +171,64 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedError'
 
+  /api/auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Xác minh email bằng liên kết trong mail đăng ký
+      description: Tài khoản UNVERIFIED chuyển sang ACTIVE. Liên kết có hiệu lực 24 giờ.
+      operationId: verifyEmail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '200':
+          description: Email đã được xác minh
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Liên kết không hợp lệ hoặc đã hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/resend-verification:
+    post:
+      tags: [Auth]
+      summary: Gửi lại email xác minh
+      description: Trả lời giống nhau dù tài khoản có tồn tại hay không. Mỗi tài khoản cách nhau ít nhất 1 phút.
+      operationId: resendVerification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+      responses:
+        '200':
+          description: Yêu cầu tiếp nhận thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '429':
+          description: Vừa gửi cách đây chưa đầy 1 phút
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/auth/forgot-password:
     post:
       tags: [Auth]

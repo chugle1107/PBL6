@@ -351,6 +351,11 @@ export const HighlightReelDialog: React.FC<HighlightReelDialogProps> = ({
                 </div>
               </div>
 
+              {candidates.length > 0 && (
+                <p className="px-4 py-2 border-b border-ink/10 text-xs text-ink/65">
+                  Không gồm các pha bị cắt giữa chừng, dưới 2 giây hoặc trên 90 giây.
+                </p>
+              )}
               {candidates.length === 0 ? (
                 <p className="px-4 py-3 text-sm text-ink/70">Phân tích chưa có pha cầu hoàn chỉnh nào để dựng highlight.</p>
               ) : (

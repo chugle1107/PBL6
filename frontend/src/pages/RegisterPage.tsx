@@ -7,6 +7,7 @@ import { login, register } from '../api/auth';
 import { errorMessage, fieldErrors } from '../api/errors';
 import { toast } from '../components/ui/toastBus';
 import { GoogleSignInButton } from '../components/auth/GoogleSignInButton';
+import { ResendVerification } from '../components/auth/ResendVerification';
 
 type FieldErrors = Partial<Record<'fullName' | 'email' | 'password', string>>;
 
@@ -31,6 +32,8 @@ export const RegisterPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
+  // Set once the account exists but still waits for the link in the email.
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,7 +48,12 @@ export const RegisterPage: React.FC = () => {
 
     const cleanEmail = email.trim();
     try {
-      await register({ email: cleanEmail, password, fullName: fullName.trim(), badmintonLevel, gender });
+      const user = await register({ email: cleanEmail, password, fullName: fullName.trim(), badmintonLevel, gender });
+      if (user.status === 'UNVERIFIED') {
+        setSentTo(cleanEmail);
+        setLoading(false);
+        return;
+      }
     } catch (err) {
       // The server's per-field messages go under their inputs; only what fits no field stays in the banner.
       const serverErrors = fieldErrors(err) as FieldErrors;
@@ -68,6 +76,24 @@ export const RegisterPage: React.FC = () => {
       setLoading(false);
     }
   };
+
+  if (sentTo) {
+    return (
+      <AuthShell title="Kiểm tra email" subtitle="Còn một bước nữa là dùng được tài khoản.">
+        <AuthAlert tone="success">
+          <p>
+            Chúng tôi đã gửi liên kết xác minh tới <span className="font-semibold break-all">{sentTo}</span>. Bấm vào đó rồi
+            đăng nhập. Liên kết có hiệu lực 24 giờ.
+          </p>
+          <p className="mt-2">Chưa thấy? Hãy xem cả mục spam.</p>
+          <ResendVerification email={sentTo} />
+        </AuthAlert>
+        <Link to="/login" state={{ email: sentTo }} className={`text-sm ${authLinkClass}`}>
+          Đến trang đăng nhập
+        </Link>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell

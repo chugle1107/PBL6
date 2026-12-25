@@ -4,27 +4,30 @@ import { Lock, Mail } from 'lucide-react';
 import { AuthShell, AuthField, AuthAlert, AuthSubmit, authLinkClass } from '../components/auth/AuthShell';
 import { EMAIL_PATTERN, pathBeforeLogin } from '../components/auth/authForm';
 import { login } from '../api/auth';
-import { can } from '../auth/session';
-import { errorMessage } from '../api/errors';
+import { can, wasLockedOut } from '../auth/session';
+import { errorCode, errorMessage } from '../api/errors';
 import { GoogleSignInButton } from '../components/auth/GoogleSignInButton';
+import { ResendVerification } from '../components/auth/ResendVerification';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const queryParams = new URLSearchParams(location.search);
   const isRegisteredSuccess = queryParams.get('registered') === 'true';
-  const wasLocked = queryParams.get('locked') === '1';
+  const wasLocked = queryParams.get('locked') === '1' || wasLockedOut();
 
   // Arriving from sign-up when the automatic sign-in failed: the email is already known.
   const [email, setEmail] = useState((location.state as { email?: string } | null)?.email ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setUnverifiedEmail(null);
     const found: typeof errors = {};
     if (!email.trim()) found.email = 'Nhập email.';
     else if (!EMAIL_PATTERN.test(email.trim())) found.email = 'Email chưa đúng định dạng, ví dụ: ten@gmail.com.';
@@ -49,6 +52,7 @@ export const LoginPage: React.FC = () => {
         navigate('/my-matches');
       }
     } catch (err) {
+      if (errorCode(err) === 'ERR_EMAIL_NOT_VERIFIED') setUnverifiedEmail(email.trim());
       setError(errorMessage(err, 'Đăng nhập không thành công. Vui lòng kiểm tra lại tài khoản hoặc mật khẩu.'));
     } finally {
       setLoading(false);
@@ -72,7 +76,15 @@ export const LoginPage: React.FC = () => {
       {wasLocked && !error && (
         <AuthAlert tone="error">Tài khoản của bạn đã bị quản trị viên khóa. Liên hệ quản trị viên để được mở lại.</AuthAlert>
       )}
-      {error && <AuthAlert tone="error">{error}</AuthAlert>}
+      {pathBeforeLogin(location.state) && !wasLocked && !error && (
+        <AuthAlert tone="success">Đăng nhập để tiếp tục, bạn sẽ được đưa về đúng trang đang mở.</AuthAlert>
+      )}
+      {error && (
+        <AuthAlert tone="error">
+          {error}
+          {unverifiedEmail && <ResendVerification email={unverifiedEmail} />}
+        </AuthAlert>
+      )}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <AuthField

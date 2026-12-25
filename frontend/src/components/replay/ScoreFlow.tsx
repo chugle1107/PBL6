@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Flame, PlayCircle } from 'lucide-react';
 import { RallyData } from '../../types/replay';
 import { PlaylistClip, toPlaylist } from '../../utils/pointLoss';
+import { isScoreFromScoreboard } from '../../utils/rallies';
 
 type Side = 'UPPER' | 'LOWER';
 
@@ -133,7 +134,7 @@ export const ScoreFlow: React.FC<ScoreFlowProps> = ({
       .sort((a, b) => a.points[0].index - b.points[0].index);
   }, [points]);
 
-  const ocrAnchored = rallies.some(r => r.winReason?.toLowerCase().startsWith('ocr_confirmed'));
+  const ocrAnchored = isScoreFromScoreboard(rallies);
 
   if (points.length < 2) {
     return (

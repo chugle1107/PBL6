@@ -17,9 +17,17 @@ interface PlayerPickerProps {
 export const PlayerPicker: React.FC<PlayerPickerProps> = ({ value, onChange, placeholder, exclude, id }) => {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
-  const [results, setResults] = useState<PlayerSummary[]>([]);
+  // The query is kept with its list: until the list for the typed text arrives, the old one must not be picked from.
+  const [loaded, setLoaded] = useState<{ query: string; list: PlayerSummary[] } | null>(null);
   const [active, setActive] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
+  /** Enter was pressed before the list for the typed text arrived: pick its first name once it does. */
+  const enterWaiting = useRef(false);
+
+  const allowed = (list: PlayerSummary[]) =>
+    list.filter(p => !exclude || p.name.toLowerCase() !== exclude.toLowerCase()).slice(0, 8);
+  const searching = loaded?.query !== query;
+  const results = searching ? [] : allowed(loaded.list);
 
   useEffect(() => {
     if (!open) return;
@@ -28,16 +36,23 @@ export const PlayerPicker: React.FC<PlayerPickerProps> = ({ value, onChange, pla
       fetchPlayers(query)
         .then(list => {
           if (cancelled) return;
-          setResults(list.filter(p => !exclude || p.name.toLowerCase() !== exclude.toLowerCase()).slice(0, 8));
+          setLoaded({ query, list });
           setActive(0);
+          const first = allowed(list)[0];
+          if (enterWaiting.current && first) pick(first.name);
+          enterWaiting.current = false;
         })
-        .catch(() => !cancelled && setResults([]));
+        .catch(() => {
+          if (cancelled) return;
+          setLoaded({ query, list: [] });
+          enterWaiting.current = false;
+        });
     }, 200);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, open, exclude]);
+  }, [query, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return;
@@ -78,6 +93,7 @@ export const PlayerPicker: React.FC<PlayerPickerProps> = ({ value, onChange, pla
         id={id}
         value={query}
         onChange={e => {
+          enterWaiting.current = false;
           setQuery(e.target.value);
           setOpen(true);
         }}
@@ -92,7 +108,11 @@ export const PlayerPicker: React.FC<PlayerPickerProps> = ({ value, onChange, pla
           } else if (e.key === 'Enter' && results[active]) {
             e.preventDefault();
             pick(results[active].name);
+          } else if (e.key === 'Enter' && searching && query.trim()) {
+            e.preventDefault();
+            enterWaiting.current = true;
           } else if (e.key === 'Escape') {
+            enterWaiting.current = false;
             setOpen(false);
           }
         }}
@@ -105,7 +125,7 @@ export const PlayerPicker: React.FC<PlayerPickerProps> = ({ value, onChange, pla
       {open && (
         <ul className="absolute z-20 mt-1 w-full max-h-80 overflow-auto rounded-lg bg-sheet border border-ink/15 shadow-lg py-1" role="listbox">
           {results.length === 0 ? (
-            <li className="px-3 py-3 text-sm text-ink/65">Không có vận động viên phù hợp</li>
+            <li className="px-3 py-3 text-sm text-ink/65">{searching ? 'Đang tìm…' : 'Không có vận động viên phù hợp'}</li>
           ) : (
             results.map((p, i) => {
               const rate = winRate(p.ralliesWon, p.ralliesLost);

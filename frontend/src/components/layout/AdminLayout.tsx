@@ -46,7 +46,7 @@ export const AdminLayout: React.FC = () => {
   useEffect(() => {
     getMyProfile()
       .then((me) => {
-        updateSessionUser({ role: me.role, roleName: me.roleName, permissions: me.permissions });
+        updateSessionUser({ role: me.role, roleName: me.roleName, permissions: me.permissions, fullName: me.fullName, avatarUrl: me.avatarUrl });
         if (!can('ADMIN_ACCESS')) {
           navigate('/', { replace: true, state: { notice: 'Vai trò của bạn không còn quyền vào trang quản trị.' } });
         }

@@ -448,4 +448,47 @@ class HighlightSelectorTest {
         assertThat(Math.min(end.aAfter(), end.bAfter())).isEqualTo(22);
         assertThat(games.get(96L).afterMatch()).isTrue();
     }
+
+    /** Match 306: game 1 to A, game 2 read up to 19-19, then rallies counted from 0-0 after a pause. */
+    private static List<RallyFacts> threeRalliesAfterAPauseOf(double pauseSeconds) {
+        List<RallyFacts> rallies = new ArrayList<>();
+        int[] count = {0, 0};
+        run(rallies, "LOWER", 17, count);
+        run(rallies, "UPPER", 21, count);
+        // The players change ends and the scoreboard restarts.
+        count[0] = 0;
+        count[1] = 0;
+        run(rallies, "LOWER", 19, count);
+        run(rallies, "UPPER", 19, count);
+        double resume = rallies.get(rallies.size() - 1).endTime() + pauseSeconds;
+        for (int i = 1; i <= 3; i++) {
+            long id = rallies.size() + 1;
+            rallies.add(rally(id, resume + i * 25, 5, "UPPER", i, 0, "CLEAR", "UPPER"));
+        }
+        return rallies;
+    }
+
+    @Test
+    void aFewRalliesLongAfterTheLastGameAreAfterTheMatch() {
+        List<RallyFacts> rallies = threeRalliesAfterAPauseOf(570);
+
+        Map<Long, HighlightSelector.GameContext> games = HighlightSelector.trackGames(rallies, true);
+
+        assertThat(games.get(76L).game()).isEqualTo(2);
+        assertThat(games.get(76L).afterMatch()).isFalse();
+        for (long id = 77; id <= 79; id++) {
+            assertThat(games.get(id).afterMatch()).isTrue();
+            assertThat(games.get(id).aAfter()).isEqualTo(19);
+        }
+    }
+
+    @Test
+    void aGameStartingAfterANormalPauseIsKept() {
+        List<RallyFacts> rallies = threeRalliesAfterAPauseOf(120);
+
+        Map<Long, HighlightSelector.GameContext> games = HighlightSelector.trackGames(rallies, true);
+
+        assertThat(games.get(77L).afterMatch()).isFalse();
+        assertThat(games.get(77L).game()).isEqualTo(3);
+    }
 }
