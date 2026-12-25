@@ -10,6 +10,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import static com.badminton.repository.SearchText.END;
+import static com.badminton.repository.SearchText.FOLD;
+
 import java.util.Optional;
 
 @Repository
@@ -37,9 +40,9 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
     /** LOCATE, not LIKE: a % or _ the visitor types is searched as it is. */
     @EntityGraph(attributePaths = "owner")
     @Query("SELECT m FROM Match m WHERE m.deletedAt IS NULL AND m.status = 'PUBLISHED' " +
-            "AND (LOCATE(LOWER(:search), LOWER(m.title)) > 0 " +
-            "OR LOCATE(LOWER(:search), LOWER(m.playerAName)) > 0 " +
-            "OR LOCATE(LOWER(:search), LOWER(m.playerBName)) > 0)")
+            "AND (LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "m.title" + END + ") > 0 " +
+            "OR LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "m.playerAName" + END + ") > 0 " +
+            "OR LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "m.playerBName" + END + ") > 0)")
     Page<Match> searchPublicMatches(
             @Param("search") String search,
             Pageable pageable
@@ -53,11 +56,11 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
     @Query("SELECT m FROM Match m JOIN m.owner o WHERE "
             + "((:live = true AND m.deletedAt IS NULL) OR (:bin = true AND m.deletedAt IS NOT NULL)) "
             + "AND (:status IS NULL OR m.status = :status) "
-            + "AND (LOCATE(LOWER(:search), LOWER(m.playerAName)) > 0 "
-            + "OR LOCATE(LOWER(:search), LOWER(m.playerBName)) > 0 "
-            + "OR LOCATE(LOWER(:search), LOWER(COALESCE(m.title, ''))) > 0 "
-            + "OR LOCATE(LOWER(:search), LOWER(COALESCE(o.fullName, ''))) > 0 "
-            + "OR LOCATE(LOWER(:search), LOWER(o.email)) > 0) "
+            + "AND (LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "m.playerAName" + END + ") > 0 "
+            + "OR LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "m.playerBName" + END + ") > 0 "
+            + "OR LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "COALESCE(m.title, '')" + END + ") > 0 "
+            + "OR LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "COALESCE(o.fullName, '')" + END + ") > 0 "
+            + "OR LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "o.email" + END + ") > 0) "
             + "AND (:hideTest = false OR (LOWER(o.email) NOT LIKE 'e2e%' AND LOWER(o.email) NOT LIKE '%test%@%'))")
     Page<Match> adminList(
             @Param("search") String search,

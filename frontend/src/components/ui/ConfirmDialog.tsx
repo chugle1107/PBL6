@@ -11,7 +11,11 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-/** Asks before anything a user would notice: hiding their match, locking them out, turning a link off. */
+/**
+ * Asks before anything a user would notice: hiding their match, locking them out, turning a link off. A
+ * dangerous one starts on Hủy, so a stray Enter does nothing. Drawers look for the id confirm-title to leave
+ * Escape and the arrow keys to this dialog.
+ */
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   title,
   children,
@@ -46,6 +50,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             type="button"
             onClick={onCancel}
             disabled={busy}
+            autoFocus={danger}
             className="px-4 h-9 rounded-md text-sm font-medium text-ink border border-ink/15 hover:border-ink/30"
           >
             Hủy
@@ -54,7 +59,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            autoFocus
+            autoFocus={!danger}
             className={`px-4 h-9 rounded-md text-sm font-medium text-white disabled:opacity-60 ${
               danger ? 'bg-loss hover:bg-loss/90' : 'bg-pitch hover:bg-pitch-deep'
             }`}

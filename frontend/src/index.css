@@ -214,7 +214,7 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
    reduced motion (animation: none) the whole rally simply shows. */
 @keyframes rally-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes rally-pop { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: scale(1); } }
-@keyframes rally-chip { from { background-color: rgba(255,255,255,0.02); color: rgba(255,255,255,0.35); } to { background-color: rgba(255,255,255,0.07); color: #fff; } }
+@keyframes rally-chip { from { opacity: 0.35; } to { opacity: 1; } }
 @keyframes rally-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes rally-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes rally-ring { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(3.2); } }

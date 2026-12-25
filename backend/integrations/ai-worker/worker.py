@@ -961,7 +961,7 @@ def _run_job(connection, channel, delivery_tag: int, body: bytes) -> None:
 
 def callback(ch, method, properties, body):
     """
-    Starts the job on its own thread and returns at once. A job takes longer than the 10-minute heartbeat, and
+    Starts the job on its own thread and returns at once. A job takes longer than the heartbeat, and
     BlockingConnection only answers heartbeats while this thread is back in its loop; blocking here made
     CloudAMQP drop the connection, so a finished analysis failed on the ack. prefetch_count=1 still keeps
     one job at a time.
@@ -976,7 +976,8 @@ def callback(ch, method, properties, body):
 
 def connect_to_rabbitmq():
     parameters = pika.URLParameters(AMQP_URL)
-    parameters.heartbeat = int(os.getenv("AMQP_HEARTBEAT_SECONDS", "600"))
+    # Short, so a dead connection is noticed within a minute or two: until then the broker hands new jobs to it.
+    parameters.heartbeat = int(os.getenv("AMQP_HEARTBEAT_SECONDS", "60"))
     parameters.blocked_connection_timeout = 300
 
     while True:

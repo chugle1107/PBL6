@@ -223,7 +223,7 @@ def callback(ch, method, properties, body):
 
 def connect_to_rabbitmq():
     parameters = pika.URLParameters(settings.amqp_url)
-    parameters.heartbeat = int(os.getenv("AMQP_HEARTBEAT_SECONDS", "600"))
+    parameters.heartbeat = int(os.getenv("AMQP_HEARTBEAT_SECONDS", "60"))
     parameters.blocked_connection_timeout = 300
     while True:
         try:
