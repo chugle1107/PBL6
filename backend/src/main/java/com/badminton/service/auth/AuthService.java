@@ -19,7 +19,10 @@ import com.badminton.entity.user.User;
 import com.badminton.repository.auth.PasswordResetRepository;
 import com.badminton.repository.auth.RefreshTokenRepository;
 import com.badminton.repository.user.UserRepository;
+import com.badminton.service.user.AvatarLinks;
 import com.badminton.service.user.RoleService;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -30,13 +33,20 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Base64;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    private static final String UNVERIFIED = "UNVERIFIED";
+    private static final Duration VERIFICATION_COOLDOWN = Duration.ofMinutes(1);
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
@@ -46,6 +56,10 @@ public class AuthService {
     private final EmailService emailService;
     private final GoogleTokenVerifier googleTokenVerifier;
     private final RoleService roleService;
+    private final AvatarLinks avatarLinks;
+
+    /** When each unverified account was last sent a link, so nobody can flood an inbox with the resend button. */
+    private final Map<Long, Instant> verificationSentAt = new ConcurrentHashMap<>();
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
@@ -63,13 +77,15 @@ public class AuthService {
         // 2. Mã hóa mật khẩu bằng BCrypt
         String encodedPassword = passwordEncoder.encode(request.getPassword());
 
-        // 3. Khởi tạo User mới với trạng thái ACTIVE và vai trò ROLE_USER
+        // 3. Khởi tạo User mới với vai trò ROLE_USER, chờ xác minh email. Máy chủ không gửi được mail thì kích hoạt
+        // luôn, nếu không sẽ không ai đăng nhập được.
+        boolean mustVerify = emailService.isConfigured();
         User newUser = User.builder()
                 .email(request.getEmail().trim().toLowerCase())
                 .passwordHash(encodedPassword)
                 .fullName(request.getFullName().trim())
                 .role("ROLE_USER")
-                .status("ACTIVE")
+                .status(mustVerify ? UNVERIFIED : "ACTIVE")
                 .age(request.getAge())
                 .gender(request.getGender())
                 .badmintonLevel(request.getBadmintonLevel())
@@ -77,8 +93,62 @@ public class AuthService {
 
         User savedUser = userRepository.save(newUser);
         log.info("Đăng ký thành công người dùng mới: id={}, email={}", savedUser.getId(), savedUser.getEmail());
+        if (mustVerify) {
+            sendVerification(savedUser);
+        }
 
         return mapToUserResponse(savedUser);
+    }
+
+    @Transactional
+    public MessageResponse verifyEmail(String token) {
+        String email;
+        try {
+            email = jwtTokenProvider.getEmailFromVerificationToken(token.trim());
+        } catch (ExpiredJwtException e) {
+            throw ApiException.badRequest("ERR_TOKEN_EXPIRED",
+                    "Liên kết xác minh đã hết hạn (chỉ có hiệu lực trong 24 giờ). Hãy đăng nhập để gửi lại liên kết mới.");
+        } catch (JwtException | IllegalArgumentException e) {
+            throw ApiException.badRequest("ERR_INVALID_TOKEN", "Liên kết xác minh không hợp lệ.");
+        }
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> ApiException.badRequest("ERR_INVALID_TOKEN", "Liên kết xác minh không hợp lệ."));
+        // Opening the link twice is fine; a locked account stays locked.
+        if (UNVERIFIED.equals(user.getStatus())) {
+            activate(user);
+        }
+        return MessageResponse.builder().message("Đã xác minh email. Bạn có thể đăng nhập.").build();
+    }
+
+    /** Says the same thing whether or not the account exists. */
+    @Transactional(readOnly = true)
+    public MessageResponse resendVerification(String email) {
+        userRepository.findByEmail(email.trim().toLowerCase())
+                .filter(user -> UNVERIFIED.equals(user.getStatus()))
+                .ifPresent(user -> {
+                    Instant last = verificationSentAt.get(user.getId());
+                    if (last != null && last.plus(VERIFICATION_COOLDOWN).isAfter(Instant.now())) {
+                        throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, ErrorType.VALIDATION,
+                                "ERR_VERIFICATION_JUST_SENT", "Email xác minh vừa được gửi. Hãy đợi 1 phút rồi thử lại.");
+                    }
+                    sendVerification(user);
+                });
+        return MessageResponse.builder()
+                .message("Nếu tài khoản đang chờ xác minh, liên kết mới đã được gửi tới email này.")
+                .build();
+    }
+
+    private void sendVerification(User user) {
+        verificationSentAt.put(user.getId(), Instant.now());
+        emailService.sendVerificationEmail(user.getEmail(), user.getFullName(),
+                jwtTokenProvider.generateEmailVerificationToken(user.getEmail()));
+    }
+
+    private void activate(User user) {
+        user.setStatus("ACTIVE");
+        userRepository.save(user);
+        verificationSentAt.remove(user.getId());
+        log.info("Đã xác minh email: userId={}, email={}", user.getId(), user.getEmail());
     }
 
     @Transactional
@@ -118,6 +188,14 @@ public class AuthService {
                     "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên."
             );
         }
+        if (UNVERIFIED.equals(user.getStatus())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    ErrorType.VALIDATION,
+                    "ERR_EMAIL_NOT_VERIFIED",
+                    "Email chưa được xác minh. Hãy bấm liên kết trong email chúng tôi đã gửi cho bạn."
+            );
+        }
 
         return issueTokens(user);
     }
@@ -152,6 +230,11 @@ public class AuthService {
                     "AUTH_ACCOUNT_LOCKED",
                     "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên."
             );
+        }
+        if (UNVERIFIED.equals(user.getStatus())) {
+            // Google proves who owns the address, but not who signed up with it: that password must stop working.
+            user.setPasswordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
+            activate(user);
         }
         return issueTokens(user);
     }
@@ -375,6 +458,10 @@ public class AuthService {
         // 1. Cập nhật mật khẩu mới (BCrypt)
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
+        // The reset link went to the same address, so opening it verifies the address too.
+        if (UNVERIFIED.equals(user.getStatus())) {
+            activate(user);
+        }
 
         // 2. Đánh dấu token đã sử dụng
         resetEntity.setIsUsed(true);
@@ -425,7 +512,7 @@ public class AuthService {
                 .roleName(roleService.nameOf(user.getRole()))
                 .permissions(roleService.permissionsOf(user.getRole()).stream().sorted().toList())
                 .fullName(user.getFullName())
-                .avatarUrl(user.getAvatarUrl())
+                .avatarUrl(avatarLinks.refresh(user.getAvatarUrl()))
                 .age(user.getAge())
                 .gender(user.getGender())
                 .badmintonLevel(user.getBadmintonLevel())

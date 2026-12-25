@@ -95,7 +95,7 @@ export const UserDrawer: React.FC<UserDrawerProps> = ({ user: u, self, busy, onC
       }
     >
       <div className="flex flex-wrap gap-2">
-        {locked ? <Pill tone="loss">Đã khóa</Pill> : <Pill tone="pitch">Hoạt động</Pill>}
+        {locked ? <Pill tone="loss">Đã khóa</Pill> : u.status === 'UNVERIFIED' ? <Pill tone="neutral">Chưa xác minh</Pill> : <Pill tone="pitch">Hoạt động</Pill>}
         <Pill tone={u.role === 'ROLE_ADMIN' ? 'info' : 'neutral'}>{u.roleName || (u.role === 'ROLE_ADMIN' ? 'Quản trị viên' : 'Người dùng')}</Pill>
       </div>
 

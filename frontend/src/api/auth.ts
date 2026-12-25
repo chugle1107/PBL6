@@ -33,8 +33,14 @@ export const register = async (input: {
   fullName: string;
   badmintonLevel?: string;
   gender?: string;
-}) => {
-  await apiClient.post('/auth/register', input);
+}) => (await apiClient.post<UserAccount>('/auth/register', input)).data;
+
+export const verifyEmail = async (token: string) => {
+  await apiClient.post('/auth/verify-email', { token });
+};
+
+export const resendVerification = async (email: string) => {
+  await apiClient.post('/auth/resend-verification', { email });
 };
 
 export const requestPasswordReset = async (email: string) => {

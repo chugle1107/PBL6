@@ -3,6 +3,7 @@ package com.badminton.service.auth;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -38,6 +39,28 @@ public class EmailService {
         return frontendUrl + "/reset-password?token=" + rawToken;
     }
 
+    public boolean isConfigured() {
+        return username != null && !username.isBlank();
+    }
+
+    /** Gửi bất đồng bộ để request đăng ký không phải chờ SMTP. */
+    @Async("mailTaskExecutor")
+    public void sendVerificationEmail(String to, String fullName, String rawToken) {
+        try {
+            String body = """
+                    <p style="margin:0 0 12px">Xin chào %s,</p>
+                    <p style="margin:0">Cảm ơn bạn đã đăng ký BadmintonAI. Bấm nút bên dưới để xác minh email và bắt đầu
+                       sử dụng tài khoản. Liên kết có hiệu lực trong <b>24 giờ</b>.</p>
+                    """.formatted(displayName(fullName));
+            send(to, "Xác minh email BadmintonAI",
+                    layout("Xác minh email", body, "Xác minh email", frontendUrl + "/verify-email?token=" + rawToken,
+                            "Bạn không đăng ký tài khoản này? Hãy bỏ qua email và đừng bấm nút xác minh."));
+            log.info("Đã gửi email xác minh tới {}", to);
+        } catch (Exception e) {
+            log.error("Gửi email xác minh tới {} thất bại: {}", to, e.getMessage());
+        }
+    }
+
     /** Báo cho chủ trận biết phân tích đã xong hoặc thất bại. */
     @Async("mailTaskExecutor")
     public void sendAnalysisFinishedEmail(String to, String fullName, String matchTitle, Long matchId,
@@ -47,30 +70,20 @@ public class EmailService {
             return;
         }
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
-            helper.setFrom(username, "BadmintonAI");
-            helper.setTo(to);
             String headline = succeeded ? "Phân tích trận đấu đã xong" : "Phân tích trận đấu không thành công";
-            helper.setSubject(headline + ": " + matchTitle.replaceAll("[\\r\\n]+", " "));
-            String name = HtmlUtils.htmlEscape(fullName == null || fullName.isBlank() ? "bạn" : fullName);
-            String link = frontendUrl + "/matches/" + matchId + (succeeded ? "/replay" : "");
-            String detail = succeeded || errorMessage == null || errorMessage.isBlank()
-                    ? "" : "<p>" + HtmlUtils.htmlEscape(errorMessage) + "</p>";
-            helper.setText("""
-                    <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a">
-                      <h2 style="color:#007aff">BadmintonAI</h2>
-                      <p>Xin chào %s,</p>
-                      <p>%s: <b>%s</b>.</p>
-                      %s
-                      <p style="margin:24px 0">
-                        <a href="%s" style="background:#007aff;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:bold">%s</a>
-                      </p>
-                      <p style="font-size:13px;color:#64748b">Nếu nút không hoạt động, hãy dán liên kết này vào trình duyệt:<br>%s</p>
-                    </div>
-                    """.formatted(name, headline, HtmlUtils.htmlEscape(matchTitle), detail, link,
-                    succeeded ? "Xem kết quả" : "Mở trận đấu", link), true);
-            mailSender.send(message);
+            String detail = succeeded || errorMessage == null || errorMessage.isBlank() ? "" : """
+                    <p style="margin:16px 0 0;padding:12px 16px;background:#FBEDEC;border-left:3px solid #C2413A;color:#16201B">%s</p>
+                    """.formatted(HtmlUtils.htmlEscape(errorMessage));
+            String body = """
+                    <p style="margin:0 0 12px">Xin chào %s,</p>
+                    <p style="margin:0">%s <b>%s</b>.</p>%s
+                    """.formatted(displayName(fullName),
+                    succeeded ? "Kết quả đã sẵn sàng cho trận" : "AI chưa phân tích được trận",
+                    HtmlUtils.htmlEscape(matchTitle), detail);
+            send(to, headline + ": " + matchTitle.replaceAll("[\\r\\n]+", " "),
+                    layout(headline, body, succeeded ? "Xem kết quả" : "Mở trận đấu",
+                            frontendUrl + "/matches/" + matchId + (succeeded ? "/replay" : ""),
+                            "Bạn nhận được email này vì là người đăng trận đấu."));
             log.info("Đã gửi email báo phân tích trận {} tới {}", matchId, to);
         } catch (Exception e) {
             log.error("Gửi email báo phân tích trận {} thất bại: {}", matchId, e.getMessage());
@@ -86,29 +99,68 @@ public class EmailService {
             return;
         }
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
-            helper.setFrom(username, "BadmintonAI");
-            helper.setTo(to);
-            helper.setSubject("Đặt lại mật khẩu BadmintonAI");
-            String name = HtmlUtils.htmlEscape(fullName == null || fullName.isBlank() ? "bạn" : fullName);
-            helper.setText("""
-                    <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a">
-                      <h2 style="color:#007aff">BadmintonAI</h2>
-                      <p>Xin chào %s,</p>
-                      <p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn.
-                         Nhấn nút bên dưới để đặt mật khẩu mới. Liên kết có hiệu lực trong <b>15 phút</b>.</p>
-                      <p style="margin:24px 0">
-                        <a href="%s" style="background:#007aff;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:bold">Đặt lại mật khẩu</a>
-                      </p>
-                      <p style="font-size:13px;color:#64748b">Nếu nút không hoạt động, hãy dán liên kết này vào trình duyệt:<br>%s</p>
-                      <p style="font-size:13px;color:#64748b">Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>
-                    </div>
-                    """.formatted(name, resetLink, resetLink), true);
-            mailSender.send(message);
+            String body = """
+                    <p style="margin:0 0 12px">Xin chào %s,</p>
+                    <p style="margin:0">Bạn vừa yêu cầu đặt lại mật khẩu. Bấm nút bên dưới để chọn mật khẩu mới.
+                       Liên kết có hiệu lực trong <b>15 phút</b> và chỉ dùng được một lần.</p>
+                    """.formatted(displayName(fullName));
+            send(to, "Đặt lại mật khẩu BadmintonAI",
+                    layout("Đặt lại mật khẩu", body, "Đặt lại mật khẩu", resetLink,
+                            "Bạn không yêu cầu? Hãy bỏ qua email này, mật khẩu hiện tại vẫn giữ nguyên."));
             log.info("Đã gửi email đặt lại mật khẩu tới {}", to);
         } catch (Exception e) {
             log.error("Gửi email đặt lại mật khẩu tới {} thất bại: {}", to, e.getMessage());
         }
+    }
+
+    private static String displayName(String fullName) {
+        return HtmlUtils.htmlEscape(fullName == null || fullName.isBlank() ? "bạn" : fullName);
+    }
+
+    private void send(String to, String subject, String html) throws Exception {
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+        helper.setFrom(username, "BadmintonAI");
+        helper.setTo(to);
+        helper.setSubject(subject);
+        helper.setText(html, true);
+        helper.addInline("logo", new ClassPathResource("mail/logo.png"));
+        mailSender.send(message);
+    }
+
+    /** Khung chung theo màu của web. Dùng bảng và style nội tuyến vì ứng dụng mail bỏ qua CSS hiện đại. */
+    private static String layout(String title, String body, String button, String link, String note) {
+        return """
+                <!DOCTYPE html>
+                <html lang="vi">
+                <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                <body style="margin:0;padding:0;background:#EEF1EE">
+                <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#EEF1EE">
+                <tr><td align="center" style="padding:32px 12px">
+                  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#FFFFFF;border-radius:8px;overflow:hidden;font-family:'Be Vietnam Pro',Arial,sans-serif;color:#16201B">
+                    <tr><td style="background:#16201B;padding:18px 32px">
+                      <img src="cid:logo" width="30" height="30" alt="" style="vertical-align:middle;border:0">
+                      <span style="vertical-align:middle;padding-left:6px;font-size:19px;font-weight:bold;color:#FFFFFF">Badminton<span style="color:#6FCF97">AI</span></span>
+                    </td></tr>
+                    <tr><td style="padding:32px 32px 28px;font-size:15px;line-height:1.6">
+                      <h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;color:#16201B">%s</h1>
+                      %s
+                      <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:26px">
+                        <tr><td style="background:#2E7D5B;border-radius:6px">
+                          <a href="%s" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:bold;color:#FFFFFF;text-decoration:none">%s</a>
+                        </td></tr>
+                      </table>
+                    </td></tr>
+                    <tr><td style="padding:20px 32px 26px;border-top:1px solid #E3E8E4;font-size:12px;line-height:1.6;color:#5F6B64">
+                      <p style="margin:0 0 10px">%s</p>
+                      <p style="margin:0">Nút không bấm được? Dán liên kết này vào trình duyệt:<br>
+                        <a href="%s" style="color:#1F5E43;word-break:break-all">%s</a></p>
+                    </td></tr>
+                  </table>
+                </td></tr>
+                </table>
+                </body>
+                </html>
+                """.formatted(title, body, link, button, note, link, link);
     }
 }

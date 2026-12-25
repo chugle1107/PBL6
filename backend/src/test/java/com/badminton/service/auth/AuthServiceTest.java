@@ -4,6 +4,7 @@ import com.badminton.common.dto.ErrorType;
 import com.badminton.common.exception.ApiException;
 import com.badminton.config.JwtTokenProvider;
 import com.badminton.dto.auth.ChangePasswordRequest;
+import com.badminton.dto.auth.LoginRequest;
 import com.badminton.dto.auth.RegisterRequest;
 import com.badminton.dto.auth.UserResponse;
 import com.badminton.entity.user.User;
@@ -36,6 +37,9 @@ class AuthServiceTest {
     private RoleService roleService;
 
     @Mock
+    private com.badminton.service.user.AvatarLinks avatarLinks;
+
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     @Mock
@@ -43,6 +47,12 @@ class AuthServiceTest {
 
     @Mock
     private JwtTokenProvider jwtTokenProvider;
+
+    @Mock
+    private EmailService emailService;
+
+    @Mock
+    private GoogleTokenVerifier googleTokenVerifier;
 
     @InjectMocks
     private AuthService authService;
@@ -92,6 +102,78 @@ class AuthServiceTest {
 
         verify(passwordEncoder, times(1)).encode("rawPassword123");
         verify(userRepository, times(1)).save(any(User.class));
+    }
+
+    private User unverified() {
+        User user = User.builder().id(10L).email("player@badminton.vn").fullName("Minh").passwordHash("old_hash")
+                .role("ROLE_USER").status("UNVERIFIED").build();
+        lenient().when(userRepository.findByEmail("player@badminton.vn")).thenReturn(Optional.of(user));
+        lenient().when(passwordEncoder.matches("oldPassword", "old_hash")).thenReturn(true);
+        return user;
+    }
+
+    @Test
+    @DisplayName("Đăng ký khi máy chủ gửi được mail: tài khoản chờ xác minh và nhận được liên kết")
+    void register_SendsVerification() {
+        when(emailService.isConfigured()).thenReturn(true);
+        when(userRepository.save(any(User.class))).thenAnswer(i -> {
+            User user = i.getArgument(0);
+            user.setId(10L);
+            return user;
+        });
+        when(jwtTokenProvider.generateEmailVerificationToken("player@badminton.vn")).thenReturn("token");
+
+        assertEquals("UNVERIFIED", authService.register(validRequest).getStatus());
+        verify(emailService).sendVerificationEmail("player@badminton.vn", "Nguyễn Tiến Minh", "token");
+
+        // Asking again at once would let anyone flood the inbox.
+        unverified();
+        ApiException e = assertThrows(ApiException.class, () -> authService.resendVerification("player@badminton.vn"));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, e.getStatus());
+    }
+
+    @Test
+    @DisplayName("Chưa xác minh: đúng mật khẩu vẫn không đăng nhập được, bấm liên kết xong thì được")
+    void login_NeedsVerifiedEmail() {
+        User user = unverified();
+        LoginRequest login = LoginRequest.builder().email("player@badminton.vn").password("oldPassword").build();
+
+        ApiException e = assertThrows(ApiException.class, () -> authService.login(login));
+        assertEquals("ERR_EMAIL_NOT_VERIFIED", e.getCode());
+
+        when(jwtTokenProvider.getEmailFromVerificationToken("token")).thenReturn("player@badminton.vn");
+        when(jwtTokenProvider.generateRefreshToken()).thenReturn("refresh");
+        authService.verifyEmail("token");
+        assertEquals("ACTIVE", user.getStatus());
+        assertEquals("refresh", authService.login(login).getRefreshToken());
+    }
+
+    @Test
+    @DisplayName("Liên kết xác minh không mở khóa tài khoản bị quản trị viên khóa")
+    void verifyEmail_KeepsLock() {
+        User user = unverified();
+        user.setStatus("LOCKED");
+        when(jwtTokenProvider.getEmailFromVerificationToken("token")).thenReturn("player@badminton.vn");
+
+        authService.verifyEmail("token");
+
+        assertEquals("LOCKED", user.getStatus());
+    }
+
+    @Test
+    @DisplayName("Đăng nhập Google vào tài khoản chưa xác minh: kích hoạt và bỏ mật khẩu người lạ đã đặt")
+    void google_ReplacesTheUnprovenPassword() {
+        User user = unverified();
+        when(googleTokenVerifier.verify("id")).thenReturn(new GoogleTokenVerifier.GoogleProfile("player@badminton.vn", "Minh", null));
+        when(passwordEncoder.encode(any())).thenReturn("random_hash");
+        when(jwtTokenProvider.generateRefreshToken()).thenReturn("refresh");
+
+        var request = new com.badminton.dto.auth.GoogleLoginRequest();
+        request.setIdToken("id");
+        authService.loginWithGoogle(request);
+
+        assertEquals("ACTIVE", user.getStatus());
+        assertEquals("random_hash", user.getPasswordHash());
     }
 
     private User signedIn() {
