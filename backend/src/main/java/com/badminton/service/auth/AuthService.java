@@ -79,7 +79,9 @@ public class AuthService {
 
         // 3. Khởi tạo User mới với vai trò ROLE_USER, chờ xác minh email. Máy chủ không gửi được mail thì kích hoạt
         // luôn, nếu không sẽ không ai đăng nhập được.
-        boolean mustVerify = emailService.isConfigured();
+        // Địa chỉ .test là tên miền dành riêng cho kiểm thử, không ai nhận được mail ở đó (e2e/global-setup.ts dùng).
+        boolean mustVerify = emailService.isConfigured()
+                && !request.getEmail().trim().toLowerCase().endsWith(".test");
         User newUser = User.builder()
                 .email(request.getEmail().trim().toLowerCase())
                 .passwordHash(encodedPassword)

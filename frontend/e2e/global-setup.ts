@@ -5,7 +5,8 @@ import { apiContext, STATE_FILE, writeState } from './helpers';
 export default async function globalSetup(): Promise<void> {
   if (fs.existsSync(STATE_FILE)) fs.unlinkSync(STATE_FILE);
   const api = await apiContext();
-  const email = `e2e_${Date.now()}@badminton.vn`;
+  // A .test address needs no email verification, so the account can sign in at once.
+  const email = `e2e_${Date.now()}@badminton.test`;
   const password = 'E2eTest@123';
 
   const register = await api.post('/api/auth/register', {

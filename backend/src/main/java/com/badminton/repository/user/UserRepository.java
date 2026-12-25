@@ -8,6 +8,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import static com.badminton.repository.SearchText.END;
+import static com.badminton.repository.SearchText.FOLD;
+
 import java.util.Optional;
 
 @Repository
@@ -22,8 +25,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * accounts (email starting with e2e, or test before the @) left out when hideTest.
      */
     @Query("SELECT u FROM User u WHERE (:status IS NULL OR u.status = :status) " +
-            "AND (LOCATE(LOWER(:search), LOWER(u.email)) > 0 " +
-            "OR LOCATE(LOWER(:search), LOWER(COALESCE(u.fullName, ''))) > 0) " +
+            "AND (LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "u.email" + END + ") > 0 " +
+            "OR LOCATE(" + FOLD + ":search" + END + ", " + FOLD + "COALESCE(u.fullName, '')" + END + ") > 0) " +
             "AND (:hideTest = false OR (LOWER(u.email) NOT LIKE 'e2e%' AND LOWER(u.email) NOT LIKE '%test%@%'))")
     Page<User> adminList(
             @Param("search") String search,

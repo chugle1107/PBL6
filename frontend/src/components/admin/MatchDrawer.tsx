@@ -75,7 +75,7 @@ export const MatchDrawer: React.FC<MatchDrawerProps> = ({ match: m, busy, onClos
   navRef.current = nav;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || typingIn(event.target) || document.getElementById('admin-confirm-title'))
+      if (event.altKey || event.ctrlKey || event.metaKey || typingIn(event.target) || document.getElementById('confirm-title'))
         return;
       if (event.key === 'ArrowLeft') navRef.current?.onPrev?.();
       else if (event.key === 'ArrowRight') navRef.current?.onNext?.();

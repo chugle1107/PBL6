@@ -266,7 +266,7 @@ export const Drawer: React.FC<{
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       // A confirm dialog over the drawer takes Escape for itself.
-      if (event.key === 'Escape' && !document.getElementById('admin-confirm-title')) onCloseRef.current();
+      if (event.key === 'Escape' && !document.getElementById('confirm-title')) onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
     const overflow = document.body.style.overflow;

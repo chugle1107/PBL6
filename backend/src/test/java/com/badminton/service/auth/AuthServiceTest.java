@@ -133,6 +133,17 @@ class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("Địa chỉ .test không nhận được mail nên không phải xác minh")
+    void register_TestDomainNeedsNoVerification() {
+        when(emailService.isConfigured()).thenReturn(true);
+        when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+        validRequest.setEmail("e2e_1@badminton.test");
+
+        assertEquals("ACTIVE", authService.register(validRequest).getStatus());
+        verify(emailService, never()).sendVerificationEmail(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("Chưa xác minh: đúng mật khẩu vẫn không đăng nhập được, bấm liên kết xong thì được")
     void login_NeedsVerifiedEmail() {
         User user = unverified();

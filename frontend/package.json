@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "test:ui": "playwright test -c playwright.ui.config.ts",
     "test:e2e": "playwright test",
     "test:e2e:report": "playwright show-report e2e-report"
   },
