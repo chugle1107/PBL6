@@ -189,6 +189,25 @@ class HighlightSelectorTest {
     }
 
     @Test
+    void aWinnerWithoutAnyPointInTheCountIsUncertain() {
+        // Match 359, an 8 s clip: the only rally is cut off, has a guessed winner and the count stays 0-0.
+        List<RallyFacts> rallies = List.of(
+                new RallyFacts(1, 1, 1, 5, 5, "UPPER", 0, 0, null, null, false, "winner_net_shot"));
+
+        HighlightSelector.GameContext g = HighlightSelector.trackGames(rallies, true).get(1L);
+        assertThat(g.winnerUncertain()).isTrue();
+        assertThat(g.aWon()).isFalse();
+        assertThat(g.aAfter()).isZero();
+
+        // The same from a given starting score: it stays as given.
+        g = HighlightSelector.trackGames(rallies, true, new HighlightSelector.Start(2, 5, 3)).get(1L);
+        assertThat(g.winnerUncertain()).isTrue();
+        assertThat(g.aBefore()).isEqualTo(5);
+        assertThat(g.aAfter()).isEqualTo(5);
+        assertThat(g.bAfter()).isEqualTo(3);
+    }
+
+    @Test
     void aSecondWinnerWithoutAScoreChangeIsNotCounted() {
         List<RallyFacts> rallies = List.of(
                 new RallyFacts(1, 1, 10, 14, 4, "LOWER", 0, 1, null, null, true, "ocr_confirmed_lower"),

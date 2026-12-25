@@ -30,7 +30,9 @@ export const PointLossInsights: React.FC<PointLossInsightsProps> = ({
   matchId,
 }) => {
   const nameOf = (side: CourtSide) => sideName(side, upperPlayer, playerAName, playerBName);
-  const [player, setPlayer] = useState<CourtSide>('LOWER');
+  // Player A first, as on the scoreboard.
+  const sides: CourtSide[] = upperPlayer === 'PLAYER_A' ? ['UPPER', 'LOWER'] : ['LOWER', 'UPPER'];
+  const [player, setPlayer] = useState<CourtSide>(sides[0]);
 
   const decided = rallies.filter(r => r.winnerSide === 'UPPER' || r.winnerSide === 'LOWER');
   const analysis = useMemo(
@@ -50,7 +52,7 @@ export const PointLossInsights: React.FC<PointLossInsightsProps> = ({
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-ink/[0.04] border border-ink/10 text-xs">
-        {(['LOWER', 'UPPER'] as CourtSide[]).map(side => (
+        {sides.map(side => (
           <button
             key={side}
             type="button"

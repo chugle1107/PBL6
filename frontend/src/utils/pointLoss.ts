@@ -51,7 +51,8 @@ export const analyzeLostPoints = (
 
   for (const rally of lost) {
     const hits = events
-      .filter(e => e.timeSeconds >= rally.startTime - 0.05 && e.timeSeconds <= rally.endTime + 0.05)
+      // By id, not by time: the last hit is often a few hundredths of a second after the rally's rounded end.
+      .filter(e => e.id >= rally.startEventId && e.id <= rally.endEventId)
       .sort((a, b) => a.timeSeconds - b.timeSeconds);
     const last = hits[hits.length - 1];
     if (!last) continue;

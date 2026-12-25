@@ -108,11 +108,9 @@ export const ScoutingReportPage: React.FC = () => {
       <div className="max-w-xl mx-auto py-20 text-center font-vn space-y-4">
         <AlertTriangle className="w-8 h-8 mx-auto text-ink/30" />
         <p className="text-ink/70">{error}</p>
-        {!token && (
-          <Link to="/scouting" className="inline-flex items-center gap-1.5 text-sm font-semibold text-pitch">
-            <ArrowLeft className="w-4 h-4" /> Danh sách báo cáo
-          </Link>
-        )}
+        <Link to={token ? '/' : '/scouting'} className="inline-flex items-center gap-1.5 text-sm font-semibold text-pitch">
+          <ArrowLeft className="w-4 h-4" /> {token ? 'Về trang chủ' : 'Danh sách báo cáo'}
+        </Link>
       </div>
     );
   }
@@ -181,7 +179,7 @@ export const ScoutingReportPage: React.FC = () => {
       await deleteReport(report.id);
       navigate('/scouting');
     } catch (err) {
-      toast.error(errorMessage(err, 'Không xoá được báo cáo. Hãy thử lại.'));
+      toast.error(errorMessage(err, 'Không xóa được báo cáo. Hãy thử lại.'));
       setBusy(null);
     }
   };
@@ -222,7 +220,7 @@ export const ScoutingReportPage: React.FC = () => {
               </button>
             ))}
             {mayEdit && (
-              <button type="button" disabled={busy != null} onClick={() => setConfirming('delete')} className={`${btn} text-ink/65 hover:text-loss hover:bg-loss/5`} aria-label="Xoá báo cáo">
+              <button type="button" disabled={busy != null} onClick={() => setConfirming('delete')} className={`${btn} text-ink/65 hover:text-loss hover:bg-loss/5`} aria-label="Xóa báo cáo">
                 <Trash2 className="w-4 h-4" />
               </button>
             )}
@@ -256,15 +254,15 @@ export const ScoutingReportPage: React.FC = () => {
       )}
       {confirming === 'delete' && (
         <ConfirmDialog
-          title="Xoá báo cáo?"
-          confirmLabel="Xoá báo cáo"
-          busyLabel="Đang xoá…"
+          title="Xóa báo cáo?"
+          confirmLabel="Xóa báo cáo"
+          busyLabel="Đang xóa…"
           danger
           busy={busy === 'delete'}
           onConfirm={remove}
           onCancel={() => setConfirming(null)}
         >
-          Báo cáo bị xoá hẳn, không khôi phục được. Link chia sẻ (nếu có) cũng ngừng hoạt động.
+          Báo cáo bị xóa hẳn, không khôi phục được. Link chia sẻ (nếu có) cũng ngừng hoạt động.
         </ConfirmDialog>
       )}
 

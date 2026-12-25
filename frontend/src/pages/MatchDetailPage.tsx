@@ -603,7 +603,7 @@ export const MatchDetailPage: React.FC = () => {
                       </>
                     ) : (
                       <span className="text-sm text-white/70 px-6 text-center">
-                        {youtubeUrl.trim()
+                        {youtubeUrl.trim() && !youtubeError
                           ? 'Chưa nhận ra link. Link cần có dạng youtube.com/watch?v=… hoặc youtu.be/…'
                           : 'Dán link vào ô trên để xem trước video.'}
                       </span>

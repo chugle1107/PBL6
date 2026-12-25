@@ -299,8 +299,14 @@ public final class HighlightSelector {
             String winner = normalize(r.winnerSide());
             boolean aWon = ("UPPER".equals(winner) && aOnUpper) || ("LOWER".equals(winner) && !aOnUpper);
             boolean bWon = ("UPPER".equals(winner) && !aOnUpper) || ("LOWER".equals(winner) && aOnUpper);
+            // The AI names a winner for a rally the video cuts off but leaves it out of the count: with no point
+            // of the winner's in this game yet, the rally was not one.
+            boolean notCounted = (aWon || bWon) && ("UPPER".equals(winner) ? upper - segUpper : lower - segLower) <= 0;
+            if (notCounted) {
+                aWon = bWon = false;
+            }
             last = new GameContext(game, Math.max(0, a - (aWon ? 1 : 0)), Math.max(0, b - (bWon ? 1 : 0)),
-                    Math.max(0, a), Math.max(0, b), aWon, bWon, aOnUpper, false, false);
+                    Math.max(0, a), Math.max(0, b), aWon, bWon, aOnUpper, false, false, notCounted);
             lastFacts = r;
             out.put(r.rallyId(), last);
 

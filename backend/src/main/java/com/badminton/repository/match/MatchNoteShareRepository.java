@@ -17,7 +17,7 @@ public interface MatchNoteShareRepository extends JpaRepository<MatchNoteShare, 
     @EntityGraph(attributePaths = "author")
     Optional<MatchNoteShare> findByToken(String token);
 
-    /** Every active link, for the admin; match and author are fetched in the same query. */
+    /** Every link that still opens (its match is not in the trash), for the admin; match and author come in the same query. */
     @EntityGraph(attributePaths = {"match", "author"})
-    Page<MatchNoteShare> findAllBy(Pageable pageable);
+    Page<MatchNoteShare> findByMatchDeletedAtIsNull(Pageable pageable);
 }
