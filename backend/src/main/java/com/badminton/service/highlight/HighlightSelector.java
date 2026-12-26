@@ -72,7 +72,7 @@ public final class HighlightSelector {
         }
 
         /** The scoreboard showed who won this rally, so the winner is not a guess from the last stroke. */
-        boolean scoreboardConfirmed() {
+        public boolean scoreboardConfirmed() {
             return winReason != null && winReason.toLowerCase(java.util.Locale.ROOT).startsWith("ocr_confirmed");
         }
     }

@@ -5,6 +5,7 @@ import { getMatchActivity } from '../../api/admin';
 import { getMatchVideo } from '../../api/matches';
 import type { MatchActivity } from '../../types/admin';
 import type { Match, MatchVideo } from '../../types/match';
+import { estimatedNote } from '../../utils/matchLabels';
 import { AuditFeed } from './AuditFeed';
 import { AiStatusBadge, Drawer, DrawerSection, FigureRow, LoadError, MatchStatusBadge, TextAction } from './adminUi';
 import {
@@ -279,6 +280,7 @@ export const MatchDrawer: React.FC<MatchDrawerProps> = ({ match: m, busy, onClos
               ))}
             </div>
           ))}
+          {estimatedNote(m) && <p className="pt-1 text-xs text-white/70">{estimatedNote(m)}</p>}
         </div>
       </div>
 

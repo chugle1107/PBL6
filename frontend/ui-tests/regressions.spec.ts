@@ -65,3 +65,23 @@ test('Stroke names on the home page stay readable after the animation', async ({
     expect(Math.abs(background - text)).toBeGreaterThan(120);
   }
 });
+
+test('A library card says which game score is only an AI estimate', async ({ page }) => {
+  const match = (id: number, playerAName: string, estimated: boolean) => ({
+    id, ownerId: 1, playerAName, playerBName: 'Akane Yamaguchi', upperPlayer: 'PLAYER_A', lowerPlayer: 'PLAYER_B',
+    matchDate: '2026-03-15', startGame: 1, title: null, status: 'PUBLISHED', totalRallies: 84, createdAt: '2026-03-15T00:00:00Z',
+    result: {
+      games: [
+        { scoreA: 21, scoreB: 17, finished: true, estimated: false },
+        { scoreA: 19, scoreB: 19, finished: false, estimated },
+      ],
+      winner: null,
+    },
+  });
+  const matches = [match(1, 'Pusarla V. Sindhu', true), match(2, 'An Se Young', false)];
+  await page.route(isApi, (route) =>
+    route.fulfill({ json: { data: matches, pagination: { page: 0, size: 50, totalElements: 2, totalPages: 1 } } }));
+  await page.goto('/public-matches');
+  await expect(page.getByLabel('Pusarla V. Sindhu gặp Akane Yamaguchi').first()).toContainText('Ván 2: tỉ số AI ước tính');
+  await expect(page.getByLabel('An Se Young gặp Akane Yamaguchi').first()).not.toContainText('ước tính');
+});

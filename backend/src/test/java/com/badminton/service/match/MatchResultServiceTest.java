@@ -14,7 +14,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MatchResultServiceTest {
 
     private record Score(Long matchId, Long id, Integer rallyNumber, String winnerSide, Integer scoreUpper,
-                         Integer scoreLower, Boolean partialVideo) implements RallyRepository.RallyScore {
+                         Integer scoreLower, Boolean partialVideo,
+                         String winReason) implements RallyRepository.RallyScore {
         public Long getMatchId() { return matchId; }
         public Long getId() { return id; }
         public Integer getRallyNumber() { return rallyNumber; }
@@ -22,7 +23,7 @@ class MatchResultServiceTest {
         public Integer getScoreUpper() { return scoreUpper; }
         public Integer getScoreLower() { return scoreLower; }
         public Boolean getPartialVideo() { return partialVideo; }
-        public String getWinReason() { return null; }
+        public String getWinReason() { return winReason; }
         public BigDecimal getStartTime() { return BigDecimal.valueOf(rallyNumber * 30L); }
         public BigDecimal getEndTime() { return BigDecimal.valueOf(rallyNumber * 30L + 10); }
     }
@@ -31,17 +32,22 @@ class MatchResultServiceTest {
     private static List<RallyRepository.RallyScore> partOfVideo(List<RallyRepository.RallyScore> rallies) {
         return rallies.stream()
                 .map(r -> (RallyRepository.RallyScore) new Score(r.getMatchId(), r.getId(), r.getRallyNumber(),
-                        r.getWinnerSide(), r.getScoreUpper(), r.getScoreLower(), true))
+                        r.getWinnerSide(), r.getScoreUpper(), r.getScoreLower(), true, r.getWinReason()))
                 .toList();
     }
 
     /** Points won on one half of the court, as the AI's running count per side. */
     private static void run(List<RallyRepository.RallyScore> into, String side, int points, int[] count) {
+        run(into, side, points, count, "ocr_confirmed_" + side.toLowerCase());
+    }
+
+    private static void run(List<RallyRepository.RallyScore> into, String side, int points, int[] count,
+                            String winReason) {
         for (int i = 0; i < points; i++) {
             if ("UPPER".equals(side)) count[0]++;
             else count[1]++;
             long n = into.size() + 1;
-            into.add(new Score(1L, n, (int) n, side, count[0], count[1], false));
+            into.add(new Score(1L, n, (int) n, side, count[0], count[1], false, winReason));
         }
     }
 
@@ -107,12 +113,32 @@ class MatchResultServiceTest {
         int[] count = {0, 0};
         List<RallyRepository.RallyScore> rallies = new ArrayList<>();
         run(rallies, "LOWER", 20, count);  // game 1: B (lower) 20 points
-        run(rallies, "UPPER", 15, count);  // A (upper) 15, the last one guessed wrong
+        run(rallies, "UPPER", 14, count);  // A (upper) 14
+        run(rallies, "UPPER", 1, count, "winner_net_shot"); // 15, guessed wrong
         run(rallies, "UPPER", 1, new int[]{0, 0}); // the count restarts for game 2
 
         MatchResult result = MatchResultService.resultOf(match(), rallies);
 
         assertThat(result.games().get(0)).isEqualTo(new MatchResult.GameScore(14, 21, true));
+    }
+
+    @Test
+    void aGameCountedOnWithoutTheScoreboardIsEstimated() {
+        // Match 306, game 2: read up to 19-17, then two guessed rallies made it 19-19 (really 20-17).
+        int[] count = {0, 0};
+        List<RallyRepository.RallyScore> rallies = new ArrayList<>();
+        run(rallies, "LOWER", 17, count);
+        run(rallies, "UPPER", 20, count);
+        run(rallies, "UPPER", 1, count, "winner_net_attack"); // game 1 to A; one guessed last point is normal
+        run(rallies, "UPPER", 17, count);  // game 2: B (now upper) 17
+        run(rallies, "LOWER", 19, count);  // A 19
+        run(rallies, "UPPER", 2, count, "next_rally_server");
+
+        MatchResult result = MatchResultService.resultOf(match(), rallies);
+
+        assertThat(result.games()).containsExactly(
+                new MatchResult.GameScore(21, 17, true, false),
+                new MatchResult.GameScore(19, 19, false, true));
     }
 
     @Test

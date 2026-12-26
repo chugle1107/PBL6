@@ -25,3 +25,18 @@ Ghi chú
   - WT-06..WT-10 dùng trận demo đã phân tích sẵn (trận 245, clip 28 giây, 3 pha cầu, 2 cú smash).
     Không xóa trận này và tài khoản e2e_1794060448341@badminton.vn.
   - WT-11 chạy khoảng 1,2 phút nên không có trong mục 3; kết quả có trong mục 5.
+
+Trận nên mở khi demo web (Thư viện, cập nhật 25/12/2026)
+  Nên mở
+  - Trận chính: 308 Wang Zhi Yi - Han Yue (21-14, 24-22). Đã bấm thử và so với video.
+    Bấm pha 3 hoặc pha 7. Tránh đoạn 13:50-15:00: tỉ số pha 10-14 lệch 1 điểm,
+    và khách chưa đăng nhập bị dừng xem ở phút 14:40.
+  - Dự phòng: 298 An Se Young - Yamaguchi (21-17, 21-15)
+              307 Lakshya Sen - Li Shi Feng (15-21, 12-21)
+    AI đọc được bảng điểm ở hầu hết các pha, nhưng chưa ai so với video: xem thử trước.
+  Không nên mở
+  - 310 Wardani - Katethong: ván 1 lệch 1 điểm, ván 2 ghi ngược người dẫn.
+  - 306 Sindhu - Yamaguchi: ván 2 ghi 19-19, video là 20-17.
+  - 309 Farhan - Tanaka: cả ván 2 là AI đoán điểm.
+  - 301 Lakshya Sen - Lin Chun-Yi: sai tỉ số, nhiều pha chưa rõ ai thắng.
+  - 13 Momota - Axelsen: sai tên, trong video là Axelsen - Antonsen.

@@ -68,11 +68,11 @@ export const ReplayScoreboard: React.FC<ReplayScoreboardProps> = ({
   // The match result fills in a game point the AI did not see (a game that stopped at 20-15 ended 21-15).
   const fromRallies = [...new Set(scoredRallies.map(r => r.gameNumber).filter((g): g is number => g != null))].map(game => {
     const inGame = scoredRallies.filter(r => r.gameNumber === game);
-    return { game, ...scoreAfter(inGame[inGame.length - 1]) };
+    return { game, ...scoreAfter(inGame[inGame.length - 1]), estimated: false };
   });
   const resultGames = match.result?.games ?? [];
   const gameResults = resultGames.length === fromRallies.length
-    ? resultGames.map((g, i) => ({ game: fromRallies[i].game, playerA: g.scoreA, playerB: g.scoreB }))
+    ? resultGames.map((g, i) => ({ game: fromRallies[i].game, playerA: g.scoreA, playerB: g.scoreB, estimated: g.estimated }))
     : fromRallies;
 
   return (
@@ -125,7 +125,7 @@ export const ReplayScoreboard: React.FC<ReplayScoreboardProps> = ({
             {gameResults.length > 1 && liveGame != null && `, ván ${liveGame}`}
             <br />
             {gameResults.length > 1
-              ? <>Các ván: {gameResults.map(g => `${g.playerA}–${g.playerB}`).join(', ')}{scoreFromScoreboard ? '' : ', AI ước tính'}</>
+              ? <>Các ván: {gameResults.map(g => `${g.playerA}–${g.playerB}${scoreFromScoreboard && g.estimated ? ' (AI ước tính)' : ''}`).join(', ')}{scoreFromScoreboard ? '' : ', AI ước tính'}</>
               : <>Cuối video {finalScore.playerA}–{finalScore.playerB}{scoreFromScoreboard ? '' : ', AI ước tính'}</>}
           </p>
         )}

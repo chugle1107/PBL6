@@ -55,10 +55,13 @@ public class MatchResultService {
 
         // The last rally of each game holds its score; it finished when that rally won it.
         Map<Integer, HighlightSelector.GameContext> lastOfGame = new LinkedHashMap<>();
+        Map<Integer, Integer> guessedPoints = new HashMap<>(); // points since the last scoreboard reading
         for (HighlightSelector.RallyFacts r : facts) {
             HighlightSelector.GameContext g = games.get(r.rallyId());
             if (g != null && !g.outsideMatch()) {
                 lastOfGame.put(g.game(), g);
+                if (r.scoreboardConfirmed()) guessedPoints.put(g.game(), 0);
+                else if (g.aWon() || g.bWon()) guessedPoints.merge(g.game(), 1, Integer::sum);
             }
         }
         List<MatchResult.GameScore> scores = new ArrayList<>();
@@ -78,7 +81,9 @@ public class MatchResultService {
                 else if (b > a && HighlightSelector.hasGamePoint(b, a)) b++;
                 finished = true;
             }
-            scores.add(new MatchResult.GameScore(a, b, finished));
+            // One guessed point is normal: broadcasts cut away before the scoreboard shows a game's last point.
+            boolean estimated = guessedPoints.getOrDefault(g.game(), 0) > 1;
+            scores.add(new MatchResult.GameScore(a, b, finished, estimated));
             if (finished && a > b) wonA++;
             if (finished && b > a) wonB++;
         }
@@ -91,10 +96,10 @@ public class MatchResultService {
         if (!partialVideo && !scores.isEmpty() && !scores.get(scores.size() - 1).finished()) {
             MatchResult.GameScore last = scores.get(scores.size() - 1);
             if (wonA == 1 && HighlightSelector.hasGamePoint(last.scoreA(), last.scoreB())) {
-                scores.set(scores.size() - 1, new MatchResult.GameScore(last.scoreA() + 1, last.scoreB(), true));
+                scores.set(scores.size() - 1, new MatchResult.GameScore(last.scoreA() + 1, last.scoreB(), true, last.estimated()));
                 wonA++;
             } else if (wonB == 1 && HighlightSelector.hasGamePoint(last.scoreB(), last.scoreA())) {
-                scores.set(scores.size() - 1, new MatchResult.GameScore(last.scoreA(), last.scoreB() + 1, true));
+                scores.set(scores.size() - 1, new MatchResult.GameScore(last.scoreA(), last.scoreB() + 1, true, last.estimated()));
                 wonB++;
             }
         }

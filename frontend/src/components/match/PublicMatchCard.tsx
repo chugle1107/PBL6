@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Play, Video } from 'lucide-react';
 import type { Match } from '../../types/match';
-import { eventLabel, gamesWon, matchEvent, formatDuration } from '../../utils/matchLabels';
+import { estimatedNote, eventLabel, gamesWon, matchEvent, formatDuration } from '../../utils/matchLabels';
 
 /** Player colours follow the side each player starts on, as on the Replay page. */
 const playerColors = (match: Match) =>
@@ -23,6 +23,7 @@ export const ScoreRows: React.FC<ScoreRowsProps> = ({ match, size = 'card' }) =>
   const games = finished.length > 0 ? match.result?.games ?? [] : [];
   const colors = playerColors(match);
   const winner = match.result?.winner ?? null;
+  const note = games.length > 0 ? estimatedNote(match) : null;
   const name = size === 'feature' ? 'text-xl sm:text-2xl' : 'text-base';
   const score = size === 'feature' ? 'text-2xl w-9' : 'text-lg w-7';
   const rows = [
@@ -51,6 +52,7 @@ export const ScoreRows: React.FC<ScoreRowsProps> = ({ match, size = 'card' }) =>
           </div>
         );
       })}
+      {note && <p className="pt-1.5 text-xs text-ink/60">{note}</p>}
     </div>
   );
 };
