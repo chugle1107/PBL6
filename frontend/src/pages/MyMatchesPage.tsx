@@ -31,7 +31,7 @@ import { toast } from '../components/ui/toastBus';
 import type { Match } from '../types/match';
 import type { AnalysisStatus } from '../types/replay';
 import { ANALYSIS_PHASES, analysisPhase, progressLabel, stageText } from '../utils/analysisStage';
-import { humanMinutes } from '../utils/matchLabels';
+import { estimatedNote, humanMinutes } from '../utils/matchLabels';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -193,10 +193,12 @@ const Scoreboard: React.FC<{ match: Match }> = ({ match }) => {
   const a = games.map((g) => g.scoreA);
   const b = games.map((g) => g.scoreB);
   const winner = match.result?.winner;
+  const note = estimatedNote(match);
   return (
     <div className="space-y-0.5">
       <ScoreLine name={match.playerAName} dot="bg-pa" scores={a} won={winner === 'PLAYER_A'} lostGames={a.map((s, i) => s < b[i])} />
       <ScoreLine name={match.playerBName} dot="bg-pb" scores={b} won={winner === 'PLAYER_B'} lostGames={b.map((s, i) => s < a[i])} />
+      {note && <p className="text-xs text-ink/60">{note}</p>}
     </div>
   );
 };

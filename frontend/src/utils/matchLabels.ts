@@ -62,6 +62,12 @@ export const gamesWon = (match: Pick<Match, 'result'>) => {
   };
 };
 
+/** "Ván 2: tỉ số AI ước tính" when the scoreboard was not read to the end of a game, else null. */
+export const estimatedNote = (match: Pick<Match, 'result' | 'startGame'>) => {
+  const games = (match.result?.games ?? []).flatMap((g, i) => (g.estimated ? [(match.startGame ?? 1) + i] : []));
+  return games.length > 0 ? `Ván ${games.join(', ')}: tỉ số AI ước tính` : null;
+};
+
 /** For a waiting time: never "0 phút". */
 export const humanMinutes = (seconds: number) => {
   if (seconds < 60) return 'dưới 1 phút';

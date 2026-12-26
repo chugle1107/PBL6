@@ -458,7 +458,8 @@ public class CoachTools {
         List<String> games = new ArrayList<>();
         for (int i = 0; i < result.games().size(); i++) {
             MatchResult.GameScore g = result.games().get(i);
-            games.add("ván " + (firstGame + i) + ": " + g.scoreA() + "-" + g.scoreB() + (g.finished() ? "" : " (chưa xong)"));
+            games.add("ván " + (firstGame + i) + ": " + g.scoreA() + "-" + g.scoreB() + (g.finished() ? "" : " (chưa xong)")
+                    + (g.estimated() ? " (AI ước tính, có thể lệch)" : ""));
         }
         res.put("score_by_game", match.getPlayerAName() + " - " + match.getPlayerBName() + ": " + String.join(", ", games));
         String winner = playerName(match, result.winner());

@@ -87,7 +87,8 @@ final class CoachInsightText {
         if (result == null || result.games().isEmpty() || !score.find()) {
             return text;
         }
-        return resultSentence(match, result) + " " + score.group(1) + "." + text.substring(score.end());
+        boolean estimated = result.games().stream().anyMatch(MatchResult.GameScore::estimated);
+        return resultSentence(match, result) + (estimated ? " (tỉ số AI ước tính)" : "") + " " + score.group(1) + "." + text.substring(score.end());
     }
 
     private static String resultSentence(Match match, MatchResult result) {

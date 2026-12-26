@@ -41,6 +41,8 @@ export interface GameScore {
   scoreB: number;
   /** False for the game the video stops in. */
   finished: boolean;
+  /** The AI lost the scoreboard before the end of the game and counted on by itself: the score may be off. */
+  estimated?: boolean;
 }
 
 export interface MatchResult {
