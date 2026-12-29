@@ -66,7 +66,7 @@ def download_video(storage_path: str, local_path: Path, on_stage: OnStage | None
     logger.info("Downloaded %.2f MB", local_path.stat().st_size / (1024 * 1024))
 
 
-# Larger than the 500 MB upload cap: the file only lives in the worker's temp folder for the run and is never
+# The file only lives in the worker's temp folder for the run and is never
 # stored, so a full match at 720p fits (a 56-minute BWF match is about 240 MB, a high-bitrate one up to ~1 GB).
 MAX_YOUTUBE_BYTES = 1536 * 1024 * 1024
 # When only part of a video is analysed the whole video is still downloaded (see download_youtube_video), but only

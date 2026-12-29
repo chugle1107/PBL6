@@ -262,8 +262,8 @@ export const MatchDetailPage: React.FC = () => {
       setUploadError('Chỉ nhận video MP4. Hãy chuyển định dạng rồi chọn lại.');
       return;
     }
-    if (file.size > 500 * 1024 * 1024) {
-      setUploadError('Video lớn hơn 500 MB. Hãy cắt ngắn hoặc giảm độ phân giải rồi chọn lại.');
+    if (file.size > 2 * 1024 * 1024 * 1024) {
+      setUploadError('Video lớn hơn 2 GB. Hãy cắt ngắn hoặc giảm độ phân giải rồi chọn lại.');
       return;
     }
     if (!(await looksLikeMp4(file))) {
@@ -488,7 +488,7 @@ export const MatchDetailPage: React.FC = () => {
                   <h2 className="text-lg font-semibold text-ink">{changingVideo ? 'Đổi video khác' : 'Video trận đấu'}</h2>
                   <p className="text-sm text-ink/70 mt-1">
                     {videoSource === 'file'
-                      ? 'MP4, tối đa 500 MB. Giữ trang này mở cho đến khi tải xong.'
+                      ? 'MP4, tối đa 2 GB. Giữ trang này mở cho đến khi tải xong.'
                       : 'Link một video YouTube công khai. AI tự tải về khi bắt đầu phân tích.'}
                   </p>
                 </div>
@@ -539,7 +539,7 @@ export const MatchDetailPage: React.FC = () => {
                         <UploadCloud className="w-7 h-7" aria-hidden />
                       </span>
                       <span className="text-base font-semibold text-ink">{dragOver ? 'Thả video vào đây' : 'Kéo video vào đây, hoặc bấm để chọn'}</span>
-                      <span className="text-sm text-ink/70">MP4, tối đa 500 MB · xem trước ngay, chưa tải lên</span>
+                      <span className="text-sm text-ink/70">MP4, tối đa 2 GB · xem trước ngay, chưa tải lên</span>
                       {uploadError && !selectedFile && (
                         <span className="px-3 py-2 rounded-md bg-loss/10 text-sm text-loss flex items-center gap-2" role="alert">
                           <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />

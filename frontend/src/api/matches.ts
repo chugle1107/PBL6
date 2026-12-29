@@ -75,7 +75,7 @@ const STALL_MS = 2 * 60_000;
 const CONFIRM_MS = 10 * 60_000;
 
 /**
- * Request options that report bytes and speed. There is no limit on the total time, since a 500 MB file on a
+ * Request options that report bytes and speed. There is no limit on the total time, since a 2 GB file on a
  * slow line needs more than any fixed limit: only a connection that has stopped moving is given up.
  */
 const trackUpload = (file: File, onProgress: UploadCallbacks['onProgress']) => {

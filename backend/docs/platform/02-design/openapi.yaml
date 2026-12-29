@@ -555,7 +555,7 @@ paths:
         '403':
           $ref: '#/components/responses/ForbiddenError'
         '413':
-          description: Dung lượng file video vượt quá ngưỡng 500MB
+          description: Dung lượng file video vượt quá ngưỡng 2GB
           content:
             application/json:
               schema:
