@@ -28,7 +28,7 @@ test('WT-01 Tạo trận đấu mới với thông tin hợp lệ', async ({ pag
 
   await expect(page).toHaveURL(/\/matches\/\d+$/);
   writeState({ matchId: Number(page.url().split('/').pop()) });
-  await expect(page.getByText('MP4, tối đa 500 MB').first()).toBeVisible();
+  await expect(page.getByText('MP4, tối đa 2 GB').first()).toBeVisible();
   await expect(page.getByText(PLAYER_A).first()).toBeVisible();
   await expect(page.getByText(PLAYER_B).first()).toBeVisible();
 });
@@ -70,18 +70,18 @@ test('WT-04 Báo lỗi khi tải video sai định dạng hoặc quá dung lư�
     data: { playerAName: PLAYER_A, playerBName: PLAYER_B, upperPlayer: 'PLAYER_A', lowerPlayer: 'PLAYER_B', matchDate: '2026-11-01', title: 'WT-04 draft' },
   });
   const draftId = (await draft.json()).id;
-  const big = path.join(os.tmpdir(), 'e2e_520mb.mp4');
+  const big = path.join(os.tmpdir(), 'e2e_2100mb.mp4');
   fs.writeFileSync(big, '');
-  fs.truncateSync(big, 520 * 1024 * 1024); // sparse file: only the size matters
+  fs.truncateSync(big, 2100 * 1024 * 1024); // sparse file: only the size matters
 
   await page.goto(`/matches/${draftId}`);
   const fileInput = page.locator('input[type="file"]');
   await fileInput.setInputFiles(big);
-  await expect(page.getByText('Video lớn hơn 500 MB. Hãy cắt ngắn hoặc giảm độ phân giải rồi chọn lại.')).toBeVisible();
+  await expect(page.getByText('Video lớn hơn 2 GB. Hãy cắt ngắn hoặc giảm độ phân giải rồi chọn lại.')).toBeVisible();
 
   await fileInput.setInputFiles({ name: 'sample.avi', mimeType: 'video/x-msvideo', buffer: Buffer.alloc(1024 * 1024) });
   await expect(page.getByText('Chỉ nhận video MP4. Hãy chuyển định dạng rồi chọn lại.')).toBeVisible();
-  await expect(page.getByText('MP4, tối đa 500 MB').first()).toBeVisible();
+  await expect(page.getByText('MP4, tối đa 2 GB').first()).toBeVisible();
   fs.unlinkSync(big);
 });
 

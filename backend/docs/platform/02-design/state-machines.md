@@ -62,7 +62,7 @@ stateDiagram-v2
     
     UPLOADED --> VALIDATING : Backend kích hoạt kiểm tra tính hợp lệ của file
     
-    VALIDATING --> READY : File MP4 hợp lệ, đúng thời lượng, kích thước <= 500MB
+    VALIDATING --> READY : File MP4 hợp lệ, đúng thời lượng, kích thước <= 2GB
     VALIDATING --> FAILED : File hỏng, không đúng định dạng, hoặc thời lượng > 60p
     
     FAILED --> UPLOADING : Người dùng thử upload lại file mới

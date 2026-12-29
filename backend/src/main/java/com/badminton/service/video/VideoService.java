@@ -57,8 +57,8 @@ public class VideoService {
     private final S3Properties s3Properties;
     private final MediaJobPublisher mediaJobs;
 
-    // Giới hạn dung lượng tối đa 500MB theo NFR-VID-01
-    private static final long MAX_VIDEO_SIZE = 500L * 1024 * 1024;
+    // Giới hạn dung lượng tối đa 2GB: một trận đầy đủ 720p nặng tới khoảng 1,1GB (NFR-VID-01)
+    private static final long MAX_VIDEO_SIZE = 2L * 1024 * 1024 * 1024;
 
     // Chỉ nhận MP4: định dạng mọi trình duyệt đều phát được trên trang Replay
     private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(".mp4");
@@ -149,12 +149,12 @@ public class VideoService {
     /** Kiểm tra dung lượng và định dạng video, trả về phần mở rộng (vd ".mp4"). */
     private String validateVideoFile(Long matchId, String fileName, Long fileSize) {
         if (fileSize != null && fileSize > MAX_VIDEO_SIZE) {
-            log.warn("Dung lượng video vượt quá 500MB: matchId={}, size={}", matchId, fileSize);
+            log.warn("Dung lượng video vượt quá 2GB: matchId={}, size={}", matchId, fileSize);
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     ErrorType.VALIDATION,
                     "ERR_VIDEO_TOO_LARGE",
-                    "Dung lượng video không được vượt quá 500MB."
+                    "Dung lượng video không được vượt quá 2GB."
             );
         }
 
@@ -179,7 +179,7 @@ public class VideoService {
         Match match = matchAccess.requireOwnerOr(matchId, userEmail, Permission.ADMIN_MATCH_EDIT);
         requireNotAnalyzing(match);
 
-        // 1–2. Kiểm tra dung lượng 500MB (NFR-VID-01) và định dạng file
+        // 1–2. Kiểm tra dung lượng 2GB (NFR-VID-01) và định dạng file
         String ext = validateVideoFile(matchId, request.getFileName(), request.getFileSize());
 
         // 3. Tạo đường dẫn lưu trữ độc nhất
@@ -280,7 +280,7 @@ public class VideoService {
     private void requireStoredMp4(String storagePath, Long size) {
         if (size != null && size > MAX_VIDEO_SIZE) {
             deleteUpload(storagePath);
-            throw ApiException.badRequest("ERR_VIDEO_TOO_LARGE", "Dung lượng video không được vượt quá 500MB.");
+            throw ApiException.badRequest("ERR_VIDEO_TOO_LARGE", "Dung lượng video không được vượt quá 2GB.");
         }
         byte[] head = new byte[0];
         if (size == null || size >= 12) {
