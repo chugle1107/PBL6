@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { 
   ArrowLeft, CheckCircle2, UploadCloud, AlertCircle, RefreshCw,
-  Sparkles, Check, AlertTriangle, Ban, Play, Youtube, Link2, ArrowUpDown, Film
+  Sparkles, Check, AlertTriangle, Ban, Play, Youtube, Link2, ArrowUpDown, Film, Scissors
 } from 'lucide-react';
 import { CameraCourt } from '../components/court/CameraCourt';
 import { StartScoreForm } from '../components/match/StartScoreForm';
 import { StepIndicator } from '../components/match/StepIndicator';
 import { EditMatchInfo } from '../components/match/EditMatchInfo';
 import { UploadProgressPanel } from '../components/match/UploadProgressPanel';
+import { YouTubePicker, type YouTubePickerHandle } from '../components/match/YouTubePicker';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { ConnectionError } from '../components/ui/ConnectionError';
 import { attachYoutubeVideo, getMatch, getMatchVideo, updateMatch, uploadMatchVideo } from '../api/matches';
@@ -25,6 +26,12 @@ import { decimal1 } from '../utils/numbers';
 /** Same patterns the backend accepts: watch?v=, youtu.be/, /shorts/, /live/ and /embed/ links. */
 const YOUTUBE_ID = /^(?:https?:\/\/)?(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$/;
 const parseYoutubeId = (url: string) => url.trim().match(YOUTUBE_ID)?.[1] ?? null;
+/** The moment a link points at ("?t=600", "?t=1h2m3s", "&start=90") as field text, or ''. */
+const linkedStart = (url: string) => {
+  const [, h, m, sec] = url.match(/[?&#](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?(?=&|#|\s*$)/) ?? [];
+  const total = Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(sec ?? 0);
+  return total > 0 ? formatLongClock(total) : '';
+};
 // Same floor as the backend (VideoService.MIN_SEGMENT_SECONDS): a few rallies
 const MIN_SEGMENT_SECONDS = 30;
 
@@ -103,6 +110,8 @@ export const MatchDetailPage: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  /** The coach picked the wrong video, or the analysis of this one failed: choose another. */
+  const [changingVideo, setChangingVideo] = useState(false);
   // A YouTube link instead of a file
   const [videoSource, setVideoSource] = useState<'file' | 'youtube'>('file');
   const [youtubeUrl, setYoutubeUrl] = useState('');
@@ -112,12 +121,13 @@ export const MatchDetailPage: React.FC = () => {
   // Optional part of the YouTube video to analyse, typed as "30:00" or "30" (minutes)
   const [segmentStart, setSegmentStart] = useState('');
   const [segmentEnd, setSegmentEnd] = useState('');
+  const pickerRef = useRef<YouTubePickerHandle>(null);
+  const [pickerReady, setPickerReady] = useState(false);
+  const editingSegment = changingVideo && video?.videoSourceType === 'YOUTUBE' && youtubeId === video.youtubeVideoId;
 
   // Local preview of the chosen file, before anything is uploaded
   const [dragOver, setDragOver] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  /** The coach picked the wrong video, or the analysis of this one failed: choose another. */
-  const [changingVideo, setChangingVideo] = useState(false);
   const [swappingSides, setSwappingSides] = useState(false);
   const [swapError, setSwapError] = useState<string | null>(null);
   useEffect(() => {
@@ -317,6 +327,26 @@ export const MatchDetailPage: React.FC = () => {
     setYoutubeError(null);
   };
 
+  const changeYoutubeUrl = (url: string) => {
+    const nextId = parseYoutubeId(url);
+    if (nextId && nextId !== youtubeId) {
+      setSegmentStart(linkedStart(url));
+      setSegmentEnd('');
+    }
+    setYoutubeUrl(url);
+    setYoutubeError(null);
+  };
+
+  /** Opens the form again with the saved link and times, to correct only the part to analyse. */
+  const editSegment = () => {
+    setVideoSource('youtube');
+    setYoutubeUrl(video?.youtubeUrl ?? '');
+    setSegmentStart(video?.segmentStartSeconds ? formatLongClock(Number(video.segmentStartSeconds)) : '');
+    setSegmentEnd(video?.segmentEndSeconds != null ? formatLongClock(Number(video.segmentEndSeconds)) : '');
+    setYoutubeError(null);
+    setChangingVideo(true);
+  };
+
   const handleUseYoutube = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!id) return;
@@ -332,6 +362,16 @@ export const MatchDetailPage: React.FC = () => {
     }
     if (endSeconds != null && endSeconds - (startSeconds ?? 0) < MIN_SEGMENT_SECONDS) {
       setYoutubeError('Thời điểm kết thúc phải sau thời điểm bắt đầu ít nhất 30 giây.');
+      return;
+    }
+    // The player rounds the length, so a second over is still the end of the video.
+    const duration = pickerRef.current?.duration();
+    if (duration && (endSeconds ?? 0) > duration + 1) {
+      setYoutubeError(`Video chỉ dài ${formatLongClock(duration)}. Để trống ô Đến nếu muốn phân tích đến hết video.`);
+      return;
+    }
+    if (duration && startSeconds && startSeconds > duration - MIN_SEGMENT_SECONDS) {
+      setYoutubeError(`Video chỉ dài ${formatLongClock(duration)}. Hãy chọn thời điểm bắt đầu sớm hơn.`);
       return;
     }
     setYoutubeSaving(true);
@@ -485,11 +525,11 @@ export const MatchDetailPage: React.FC = () => {
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-lg font-semibold text-ink">{changingVideo ? 'Đổi video khác' : 'Video trận đấu'}</h2>
+                  <h2 className="text-lg font-semibold text-ink">{editingSegment ? 'Sửa đoạn phân tích' : changingVideo ? 'Đổi video khác' : 'Video trận đấu'}</h2>
                   <p className="text-sm text-ink/70 mt-1">
                     {videoSource === 'file'
                       ? 'MP4, tối đa 2 GB. Giữ trang này mở cho đến khi tải xong.'
-                      : 'Link một video YouTube công khai. AI tự tải về khi bắt đầu phân tích.'}
+                      : 'Dán link một video YouTube công khai, rồi chọn cả video hoặc chỉ một đoạn để phân tích.'}
                   </p>
                 </div>
                 <div role="tablist" aria-label="Nguồn video" className="inline-flex self-start shrink-0 p-1 rounded-lg bg-ink/[0.06]">
@@ -580,10 +620,7 @@ export const MatchDetailPage: React.FC = () => {
                       autoComplete="off"
                       spellCheck={false}
                       value={youtubeUrl}
-                      onChange={e => {
-                        setYoutubeUrl(e.target.value);
-                        setYoutubeError(null);
-                      }}
+                      onChange={e => changeYoutubeUrl(e.target.value)}
                       placeholder="https://www.youtube.com/watch?v=…"
                       className="w-full h-11 pl-9 pr-3 rounded-md bg-sheet border border-ink/15 text-sm text-ink placeholder:text-ink/55 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20"
                     />
@@ -592,12 +629,11 @@ export const MatchDetailPage: React.FC = () => {
                   <div className="relative aspect-video rounded-lg overflow-hidden bg-ink flex items-center justify-center">
                     {youtubeId ? (
                       <>
-                        <img
-                          src={`https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`}
-                          alt="Ảnh đầu video YouTube"
-                          width={480}
-                          height={360}
-                          className="w-full h-full object-cover"
+                        <YouTubePicker
+                          ref={pickerRef}
+                          videoId={youtubeId}
+                          startSeconds={parseClock(segmentStart) || 0}
+                          onReady={setPickerReady}
                         />
                         <SidePlates upper={upperName} lower={lowerName} />
                       </>
@@ -619,26 +655,41 @@ export const MatchDetailPage: React.FC = () => {
                           { key: 'start', label: 'Từ', value: segmentStart, set: setSegmentStart, placeholder: '0:00' },
                           { key: 'end', label: 'Đến', value: segmentEnd, set: setSegmentEnd, placeholder: 'Hết video' },
                         ] as const).map(field => (
-                          <label key={field.key} className="flex items-center gap-2 text-sm text-ink/70">
-                            <span className="shrink-0 w-7">{field.label}</span>
-                            <input
-                              name={`segment-${field.key}`}
-                              inputMode="numeric"
-                              autoComplete="off"
-                              value={field.value}
-                              onChange={e => {
-                                field.set(formatClockInput(e.target.value));
+                          <div key={field.key} className="space-y-1.5">
+                            <label className="flex items-center gap-2 text-sm text-ink/70">
+                              <span className="shrink-0 w-7">{field.label}</span>
+                              <input
+                                name={`segment-${field.key}`}
+                                inputMode="numeric"
+                                autoComplete="off"
+                                value={field.value}
+                                onChange={e => {
+                                  field.set(formatClockInput(e.target.value));
+                                  setYoutubeError(null);
+                                }}
+                                onBlur={e => field.set(finishClockInput(e.target.value))}
+                                placeholder={field.placeholder}
+                                className="w-full h-10 px-3 rounded-md bg-sheet border border-ink/15 text-sm text-ink tabular-nums placeholder:text-ink/55 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              disabled={!pickerReady}
+                              onClick={() => {
+                                const at = pickerRef.current?.currentTime();
+                                if (at == null) return;
+                                field.set(formatLongClock(at));
                                 setYoutubeError(null);
                               }}
-                              onBlur={e => field.set(finishClockInput(e.target.value))}
-                              placeholder={field.placeholder}
-                              className="w-full h-10 px-3 rounded-md bg-sheet border border-ink/15 text-sm text-ink tabular-nums placeholder:text-ink/55 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20"
-                            />
-                          </label>
+                              className="ml-9 text-sm font-medium text-pitch-deep hover:underline disabled:opacity-50 disabled:no-underline"
+                            >
+                              Lấy thời điểm đang xem
+                            </button>
+                          </div>
                         ))}
                       </div>
                       <p className="text-xs text-ink/65">
-                        Chỉ cần gõ số, dấu hai chấm tự thêm: 910 thành 9:10, 10530 thành 1:05:30. Gõ 30 là phút 30.
+                        Tua video đến chỗ cần rồi bấm “Lấy thời điểm đang xem”, hoặc gõ số, dấu hai chấm tự thêm: 910 thành 9:10, 10530 thành 1:05:30. Gõ 1:5 là 1 phút 05 giây, gõ 30 là phút 30.
                         Chỉ phân tích một đoạn thì AI chạy nhanh hơn,
                         còn trang xem lại vẫn phát cả video YouTube.
                       </p>
@@ -709,7 +760,7 @@ export const MatchDetailPage: React.FC = () => {
                     ) : (
                       <Youtube className="w-4 h-4" aria-hidden />
                     )}
-                    {youtubeSaving ? 'Đang lưu…' : 'Đúng rồi, dùng video này'}
+                    {youtubeSaving ? 'Đang lưu…' : editingSegment ? 'Lưu đoạn này' : 'Đúng rồi, dùng video này'}
                   </button>
                 )
               )}
@@ -771,6 +822,18 @@ export const MatchDetailPage: React.FC = () => {
                 </button>
               )}
               {mayUpload && (
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {video?.videoSourceType === 'YOUTUBE' && (
+                  <button
+                    type="button"
+                    onClick={editSegment}
+                    disabled={dispatchingAnalysis || retryingAnalysis}
+                    className="inline-flex items-center gap-1.5 text-sm text-ink/70 hover:text-ink transition-colors disabled:opacity-50"
+                  >
+                    <Scissors className="w-3.5 h-3.5" aria-hidden />
+                    <span>{segmentLabel(video.segmentStartSeconds, video.segmentEndSeconds) ? 'Sửa đoạn phân tích' : 'Chỉ phân tích một đoạn'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setChangingVideo(true)}
@@ -780,6 +843,7 @@ export const MatchDetailPage: React.FC = () => {
                   <Film className="w-3.5 h-3.5" aria-hidden />
                   <span>Đổi video khác</span>
                 </button>
+                </div>
               )}
             </div>
           )}
@@ -856,7 +920,7 @@ export const MatchDetailPage: React.FC = () => {
               {nothingFound && mayUpload && (
                 <button
                   type="button"
-                  onClick={() => setChangingVideo(true)}
+                  onClick={video?.videoSourceType === 'YOUTUBE' ? editSegment : () => setChangingVideo(true)}
                   disabled={dispatchingAnalysis}
                   className="w-full h-11 rounded-md bg-pitch hover:bg-pitch-deep disabled:opacity-50 text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
                 >
@@ -965,7 +1029,7 @@ export const MatchDetailPage: React.FC = () => {
           {video && match.status === 'READY' && (
             video.videoSourceType === 'YOUTUBE' && video.youtubeVideoId ? (
               <iframe
-                src={`https://www.youtube-nocookie.com/embed/${video.youtubeVideoId}`}
+                src={`https://www.youtube-nocookie.com/embed/${video.youtubeVideoId}?rel=0&start=${Math.floor(Number(video.segmentStartSeconds ?? 0))}`}
                 title="Video trận đấu trên YouTube"
                 allow="encrypted-media; picture-in-picture"
                 allowFullScreen
