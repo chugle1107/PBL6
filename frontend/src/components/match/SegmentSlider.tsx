@@ -5,10 +5,10 @@ import { formatLongClock } from '../../utils/clock';
 const HANDLE =
   'pointer-events-none absolute inset-0 w-full h-full appearance-none bg-transparent focus:outline-none ' +
   '[&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5 ' +
-  '[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-sheet [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-pitch ' +
+  '[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-sheet [&::-webkit-slider-thumb]:border-solid [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-pitch ' +
   '[&::-webkit-slider-thumb]:shadow [&::-webkit-slider-thumb]:cursor-grab focus-visible:[&::-webkit-slider-thumb]:ring-4 focus-visible:[&::-webkit-slider-thumb]:ring-pitch/30 ' +
   '[&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:rounded-full ' +
-  '[&::-moz-range-thumb]:bg-sheet [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-pitch [&::-moz-range-thumb]:cursor-grab';
+  '[&::-moz-range-thumb]:bg-sheet [&::-moz-range-thumb]:border-solid [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-pitch [&::-moz-range-thumb]:cursor-grab';
 
 /** Two handles over the length of the video. They stop minSeconds apart, so no wrong range can be dragged. */
 export const SegmentSlider: React.FC<{
