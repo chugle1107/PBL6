@@ -19,6 +19,13 @@ class VideoUploadChecksTest {
     }
 
     @Test
+    void partsCoverTheWholeFile() {
+        long part = VideoService.PART_SIZE;
+        assertThat(VideoService.partSizes(part)).containsExactly(part);
+        assertThat(VideoService.partSizes(2 * part + 5)).containsExactly(part, part, 5L);
+    }
+
+    @Test
     void anUploadPathMustBelongToTheMatch() {
         assertThat(VideoService.isUploadPathOf(7L, "matches/7/" + UUID + ".mp4")).isTrue();
         assertThat(VideoService.isUploadPathOf(7L, "matches/8/" + UUID + ".mp4")).isFalse();

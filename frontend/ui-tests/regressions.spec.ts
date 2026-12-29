@@ -85,3 +85,37 @@ test('A library card says which game score is only an AI estimate', async ({ pag
   await expect(page.getByLabel('Pusarla V. Sindhu gặp Akane Yamaguchi').first()).toContainText('Ván 2: tỉ số AI ước tính');
   await expect(page.getByLabel('An Se Young gặp Akane Yamaguchi').first()).not.toContainText('ước tính');
 });
+
+test('A large video is sent in parts, and only a failed part is sent again', async ({ page }) => {
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'PUT' };
+  const parts: string[] = [];
+  let completed: unknown;
+  await page.route(isApi, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/upload-url')) {
+      return route.fulfill({ json: {
+        uploadUrl: 'https://storage.test/whole', storagePath: 'matches/7/a.mp4', uploadId: 'u1', partSize: 4,
+        partUrls: [1, 2, 3].map((n) => `https://storage.test/part${n}`),
+      } });
+    }
+    if (path.endsWith('/videos/complete')) {
+      completed = route.request().postDataJSON();
+      return route.fulfill({ json: { id: 1 } });
+    }
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.route('https://storage.test/**', (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    parts.push(new URL(request.url()).pathname);
+    const failed = parts.filter((path) => path === '/part2').length === 1 && parts.at(-1) === '/part2';
+    return route.fulfill({ status: failed ? 500 : 200, headers: cors });
+  });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const { uploadMatchVideo } = await import(/* @vite-ignore */ `${location.origin}/src/api/matches.ts`);
+    await uploadMatchVideo(7, new File(['0123456789'], 'match.mp4'), { onStage: () => {}, onProgress: () => {} });
+  });
+  expect(parts.sort()).toEqual(['/part1', '/part2', '/part2', '/part3']);
+  expect(completed).toMatchObject({ storagePath: 'matches/7/a.mp4', fileSize: 10, uploadId: 'u1' });
+});
