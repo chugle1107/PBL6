@@ -17,6 +17,8 @@ async function openMatch(page: Page, video: object | null) {
         }
         getCurrentTime() { return 725.4; }
         getDuration() { return 1200; }
+        getPlayerState() { return 2; }
+        seekTo(at: number) { (window as unknown as { sought: number }).sought = at; }
         destroy() {}
       },
     };
@@ -57,7 +59,7 @@ test('The part to analyse is picked from the player, the link or typed, and kept
   await expect(start).toHaveValue('1:05');
 
   await end.pressSequentially('2500');
-  await page.getByRole('button', { name: 'Đúng rồi, dùng video này' }).click();
+  await end.blur();
   await expect(page.getByText('Video chỉ dài 20:00')).toBeVisible();
   expect(saved).toEqual([]);
 
@@ -78,4 +80,41 @@ test('Correcting the part keeps the link and the saved times', async ({ page }) 
   await expect(page.locator('[name=segment-start]')).toHaveValue('9:10');
   await expect(page.locator('[name=segment-end]')).toHaveValue('12:05');
   await expect(page.getByRole('button', { name: 'Lưu đoạn này' })).toBeVisible();
+});
+
+test('Dragging the handles fills the times, moves the video and cannot make a wrong range', async ({ page }) => {
+  const saved = await openMatch(page, null);
+  await page.getByRole('tab', { name: 'Link YouTube' }).click();
+  await page.locator('#youtube-url').fill(`https://youtu.be/${ID}`);
+  const from = page.getByRole('slider', { name: 'Bắt đầu đoạn phân tích' });
+  const to = page.getByRole('slider', { name: 'Kết thúc đoạn phân tích' });
+  const start = page.locator('[name=segment-start]');
+  const end = page.locator('[name=segment-end]');
+  await expect(page.getByText('AI sẽ phân tích cả video, dài 20:00')).toBeVisible();
+
+  // Both handles take the mouse although the inputs overlap.
+  await from.scrollIntoViewIfNeeded();
+  const box = (await from.boundingBox())!;
+  const x = (seconds: number) => box.x + 10 + (box.width - 20) * (seconds / 1200);
+  const drag = async (a: number, b: number) => {
+    await page.mouse.move(x(a), box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x(b), box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(0, 300);
+  await expect(start).toHaveValue(/^(4:5\d|5:0\d)$/);
+  await drag(1200, 600);
+  await expect(end).toHaveValue(/^(9:5\d|10:0\d)$/);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { sought: number }).sought)).toBeGreaterThan(590);
+
+  await from.fill('1100');
+  const endSeconds = Number(await to.inputValue());
+  expect(Number(await from.inputValue())).toBe(endSeconds - 30);
+  await from.press('ArrowLeft');
+  expect(Number(await from.inputValue())).toBe(endSeconds - 31);
+
+  await page.getByRole('button', { name: 'Đúng rồi, dùng video này' }).click();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]).toMatchObject({ startSeconds: endSeconds - 31, endSeconds });
 });

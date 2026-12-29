@@ -9,6 +9,7 @@ import { StartScoreForm } from '../components/match/StartScoreForm';
 import { StepIndicator } from '../components/match/StepIndicator';
 import { EditMatchInfo } from '../components/match/EditMatchInfo';
 import { UploadProgressPanel } from '../components/match/UploadProgressPanel';
+import { SegmentSlider } from '../components/match/SegmentSlider';
 import { YouTubePicker, type YouTubePickerHandle } from '../components/match/YouTubePicker';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { ConnectionError } from '../components/ui/ConnectionError';
@@ -122,7 +123,9 @@ export const MatchDetailPage: React.FC = () => {
   const [segmentStart, setSegmentStart] = useState('');
   const [segmentEnd, setSegmentEnd] = useState('');
   const pickerRef = useRef<YouTubePickerHandle>(null);
-  const [pickerReady, setPickerReady] = useState(false);
+  /** Length of the linked video; null while the player does not know it or cannot play it. */
+  const [videoLength, setVideoLength] = useState<number | null>(null);
+  const segmentTypedRef = useRef(false);
   const editingSegment = changingVideo && video?.videoSourceType === 'YOUTUBE' && youtubeId === video.youtubeVideoId;
 
   // Local preview of the chosen file, before anything is uploaded
@@ -347,6 +350,34 @@ export const MatchDetailPage: React.FC = () => {
     setChangingVideo(true);
   };
 
+  /** What is wrong with the chosen part, or null. Checked on leaving a field and again before saving. */
+  const segmentProblem = (startText: string, endText: string): string | null => {
+    const start = parseClock(startText);
+    const end = parseClock(endText);
+    if (Number.isNaN(start) || Number.isNaN(end)) {
+      return 'Thời điểm chưa đúng. Phút và giây phải dưới 60, ví dụ 9:10 hoặc 1:05:30.';
+    }
+    // The player rounds the length, so a second over is still the end of the video.
+    if (videoLength && (end ?? 0) > videoLength + 1) {
+      return `Video chỉ dài ${formatLongClock(videoLength)}. Để trống ô Đến nếu muốn phân tích đến hết video.`;
+    }
+    if (videoLength && start && start > videoLength - MIN_SEGMENT_SECONDS) {
+      return `Video chỉ dài ${formatLongClock(videoLength)}. Hãy chọn thời điểm bắt đầu sớm hơn.`;
+    }
+    if (end != null && end - (start ?? 0) < MIN_SEGMENT_SECONDS) {
+      return 'Thời điểm kết thúc phải sau thời điểm bắt đầu ít nhất 30 giây.';
+    }
+    return null;
+  };
+
+  /** A handle was dragged: the ends of the video are the empty fields. */
+  const dragSegment = (key: 'start' | 'end', seconds: number) => {
+    if (key === 'start') setSegmentStart(seconds > 0 ? formatLongClock(seconds) : '');
+    else setSegmentEnd(videoLength && seconds >= videoLength ? '' : formatLongClock(seconds));
+    setYoutubeError(null);
+    pickerRef.current?.seek(seconds);
+  };
+
   const handleUseYoutube = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!id) return;
@@ -356,22 +387,9 @@ export const MatchDetailPage: React.FC = () => {
     }
     const startSeconds = parseClock(segmentStart);
     const endSeconds = parseClock(segmentEnd);
-    if (Number.isNaN(startSeconds) || Number.isNaN(endSeconds)) {
-      setYoutubeError('Thời điểm chưa đúng. Phút và giây phải dưới 60, ví dụ 9:10 hoặc 1:05:30.');
-      return;
-    }
-    if (endSeconds != null && endSeconds - (startSeconds ?? 0) < MIN_SEGMENT_SECONDS) {
-      setYoutubeError('Thời điểm kết thúc phải sau thời điểm bắt đầu ít nhất 30 giây.');
-      return;
-    }
-    // The player rounds the length, so a second over is still the end of the video.
-    const duration = pickerRef.current?.duration();
-    if (duration && (endSeconds ?? 0) > duration + 1) {
-      setYoutubeError(`Video chỉ dài ${formatLongClock(duration)}. Để trống ô Đến nếu muốn phân tích đến hết video.`);
-      return;
-    }
-    if (duration && startSeconds && startSeconds > duration - MIN_SEGMENT_SECONDS) {
-      setYoutubeError(`Video chỉ dài ${formatLongClock(duration)}. Hãy chọn thời điểm bắt đầu sớm hơn.`);
+    const problem = segmentProblem(segmentStart, segmentEnd);
+    if (problem) {
+      setYoutubeError(problem);
       return;
     }
     setYoutubeSaving(true);
@@ -633,7 +651,7 @@ export const MatchDetailPage: React.FC = () => {
                           ref={pickerRef}
                           videoId={youtubeId}
                           startSeconds={parseClock(segmentStart) || 0}
-                          onReady={setPickerReady}
+                          onDuration={setVideoLength}
                         />
                         <SidePlates upper={upperName} lower={lowerName} />
                       </>
@@ -650,6 +668,16 @@ export const MatchDetailPage: React.FC = () => {
                       <legend className="text-sm font-medium text-ink">
                         Đoạn cần phân tích <span className="font-normal text-ink/65">(không bắt buộc)</span>
                       </legend>
+                      {videoLength != null && videoLength > MIN_SEGMENT_SECONDS && (
+                        <SegmentSlider
+                          duration={videoLength}
+                          start={Math.min(parseClock(segmentStart) || 0, videoLength)}
+                          end={Math.min(parseClock(segmentEnd) || videoLength, videoLength)}
+                          minSeconds={MIN_SEGMENT_SECONDS}
+                          onStart={seconds => dragSegment('start', seconds)}
+                          onEnd={seconds => dragSegment('end', seconds)}
+                        />
+                      )}
                       <div className="grid grid-cols-2 gap-3">
                         {([
                           { key: 'start', label: 'Từ', value: segmentStart, set: setSegmentStart, placeholder: '0:00' },
@@ -665,16 +693,27 @@ export const MatchDetailPage: React.FC = () => {
                                 value={field.value}
                                 onChange={e => {
                                   field.set(formatClockInput(e.target.value));
+                                segmentTypedRef.current = true;
                                   setYoutubeError(null);
                                 }}
-                                onBlur={e => field.set(finishClockInput(e.target.value))}
+                                onBlur={e => {
+                                  const text = finishClockInput(e.target.value);
+                                  field.set(text);
+                                  if (!segmentTypedRef.current) return;
+                                  segmentTypedRef.current = false;
+                                  const problem = field.key === 'start' ? segmentProblem(text, segmentEnd) : segmentProblem(segmentStart, text);
+                                  setYoutubeError(problem);
+                                  // Show the picture at the typed time, so a slip is seen at once.
+                                  const seconds = parseClock(text);
+                                  if (!problem && seconds != null) pickerRef.current?.seek(seconds);
+                                }}
                                 placeholder={field.placeholder}
                                 className="w-full h-10 px-3 rounded-md bg-sheet border border-ink/15 text-sm text-ink tabular-nums placeholder:text-ink/55 focus:outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20"
                               />
                             </label>
                             <button
                               type="button"
-                              disabled={!pickerReady}
+                              disabled={videoLength == null}
                               onClick={() => {
                                 const at = pickerRef.current?.currentTime();
                                 if (at == null) return;
@@ -688,10 +727,17 @@ export const MatchDetailPage: React.FC = () => {
                           </div>
                         ))}
                       </div>
+                      {videoLength != null && !segmentProblem(segmentStart, segmentEnd) && (
+                        <p className="text-sm text-ink tabular-nums">
+                          {segmentLabel(parseClock(segmentStart), parseClock(segmentEnd))
+                            ? <>AI sẽ phân tích <strong>{formatLongClock((parseClock(segmentEnd) ?? videoLength) - (parseClock(segmentStart) ?? 0))}</strong> trong video dài {formatLongClock(videoLength)}.</>
+                            : <>AI sẽ phân tích cả video, dài <strong>{formatLongClock(videoLength)}</strong>.</>}
+                        </p>
+                      )}
                       <p className="text-xs text-ink/65">
-                        Tua video đến chỗ cần rồi bấm “Lấy thời điểm đang xem”, hoặc gõ số, dấu hai chấm tự thêm: 910 thành 9:10, 10530 thành 1:05:30. Gõ 1:5 là 1 phút 05 giây, gõ 30 là phút 30.
-                        Chỉ phân tích một đoạn thì AI chạy nhanh hơn,
-                        còn trang xem lại vẫn phát cả video YouTube.
+                        {videoLength != null && 'Kéo hai đầu thanh để chọn, video tua theo. '}
+                        Gõ số để chỉnh từng giây: 910 là 9:10, 1:5 là 1:05, 30 là phút 30.
+                        Trang xem lại vẫn phát cả video YouTube.
                       </p>
                     </fieldset>
                   )}
