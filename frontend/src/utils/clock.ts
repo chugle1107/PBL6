@@ -23,9 +23,13 @@ export const parseClock = (text: string): number | null => {
  * Formats a time field as it is typed, so nobody has to type the colons: the digits fill
  * from the right, "910" -> "9:10", "1410" -> "14:10", "10530" -> "1:05:30".
  * One or two digits stay as they are, since "30" alone means minute 30 (see finishClockInput).
+ * Colons the user types are kept, or "1:5" would turn into minute 15; "." and "," count as colons
+ * because a number pad has no colon.
  */
 export const formatClockInput = (text: string): string => {
-  const digits = text.normalize('NFKC').replace(/\D/g, '').replace(/^0+(?=\d{3})/, '').slice(0, 6);
+  const typed = text.normalize('NFKC').replace(/[.,;]/g, ':').replace(/[^\d:]/g, '');
+  if (/^\d{1,2}(:\d{0,2}){1,2}$/.test(typed)) return typed;
+  const digits = typed.replace(/\D/g, '').replace(/^0+(?=\d{3})/, '').slice(0, 6);
   if (digits.length <= 2) return digits;
   const seconds = digits.slice(-2);
   const rest = digits.slice(0, -2);
@@ -33,8 +37,12 @@ export const formatClockInput = (text: string): string => {
   return `${rest.slice(0, -2)}:${rest.slice(-2)}:${seconds}`;
 };
 
-/** On leaving the field, a bare "30" becomes "30:00" so the minutes reading is visible. */
-export const finishClockInput = (text: string): string => (/^\d{1,2}$/.test(text) ? `${text}:00` : text);
+/** On leaving the field, "30" becomes "30:00" and "1:5" becomes "1:05", so the reading is visible. */
+export const finishClockInput = (text: string): string => {
+  const [first, ...rest] = text.replace(/:+$/, '').split(':');
+  if (!first) return '';
+  return [first, ...(rest.length ? rest.map(part => part.padStart(2, '0')) : ['00'])].join(':');
+};
 
 /** 95 -> "1:35", 3725 -> "1:02:05". */
 export const formatLongClock = (seconds: number): string => {

@@ -638,7 +638,7 @@ export const MatchDetailPage: React.FC = () => {
                         ))}
                       </div>
                       <p className="text-xs text-ink/65">
-                        Chỉ cần gõ số, dấu hai chấm tự thêm: 910 thành 9:10, 10530 thành 1:05:30. Gõ 30 là phút 30.
+                        Chỉ cần gõ số, dấu hai chấm tự thêm: 910 thành 9:10, 10530 thành 1:05:30. Gõ 1:5 là 1 phút 05 giây, gõ 30 là phút 30.
                         Chỉ phân tích một đoạn thì AI chạy nhanh hơn,
                         còn trang xem lại vẫn phát cả video YouTube.
                       </p>
