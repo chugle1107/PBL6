@@ -71,6 +71,10 @@ export interface UploadProgress {
 
 /** A connection that sends nothing for this long is taken as lost. */
 const STALL_MS = 2 * 60_000;
+/** Parts sent at once. A browser opens at most six connections to one host. */
+const PARTS_AT_ONCE = 6;
+/** A failed part is sent again this many times, not the whole file. */
+const PART_RETRIES = 3;
 /** After the last byte the server still has to store the file before it answers. */
 const CONFIRM_MS = 10 * 60_000;
 
@@ -84,30 +88,80 @@ const trackUpload = (file: File, onProgress: UploadCallbacks['onProgress']) => {
   let since = Date.now();
   let measured = 0;
   let bytesPerSecond = 0;
+  const report = (loaded: number, total: number) => {
+    upload.sent = loaded;
+    window.clearTimeout(watchdog);
+    watchdog = window.setTimeout(() => controller.abort(), loaded < total ? STALL_MS : CONFIRM_MS);
+    const elapsed = (Date.now() - since) / 1000;
+    if (elapsed >= 1) {
+      const speed = Math.max(0, loaded - measured) / elapsed;
+      bytesPerSecond = bytesPerSecond ? bytesPerSecond * 0.7 + speed * 0.3 : speed;
+      since = Date.now();
+      measured = loaded;
+    }
+    onProgress({ loaded, total, bytesPerSecond });
+  };
   const upload = {
     sent: 0,
+    report,
+    abort: () => controller.abort(),
     stop: () => window.clearTimeout(watchdog),
     config: {
       timeout: 0,
       signal: controller.signal,
-      onUploadProgress: (e: AxiosProgressEvent) => {
-        const total = e.total ?? file.size;
-        upload.sent = e.loaded;
-        window.clearTimeout(watchdog);
-        watchdog = window.setTimeout(() => controller.abort(), e.loaded < total ? STALL_MS : CONFIRM_MS);
-        const elapsed = (Date.now() - since) / 1000;
-        if (elapsed >= 1) {
-          const speed = (e.loaded - measured) / elapsed;
-          bytesPerSecond = bytesPerSecond ? bytesPerSecond * 0.7 + speed * 0.3 : speed;
-          since = Date.now();
-          measured = e.loaded;
-        }
-        onProgress({ loaded: e.loaded, total, bytesPerSecond });
-      },
+      onUploadProgress: (e: AxiosProgressEvent) => report(e.loaded, e.total ?? file.size),
     },
   };
   return upload;
 };
+
+/** Sends the parts of a file to their own links, several at a time. */
+const uploadParts = async (file: File, partSize: number, urls: string[], track: ReturnType<typeof trackUpload>) => {
+  const sent = urls.map(() => 0);
+  const sendPart = async (index: number) => {
+    const part = file.slice(index * partSize, (index + 1) * partSize);
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await axios.put(urls[index], part, {
+          timeout: 0,
+          signal: track.config.signal,
+          onUploadProgress: (e: AxiosProgressEvent) => {
+            sent[index] = Math.min(e.loaded, part.size);
+            track.report(sent.reduce((sum, bytes) => sum + bytes, 0), file.size);
+          },
+        });
+        return;
+      } catch (err) {
+        if (track.config.signal.aborted || attempt >= PART_RETRIES) throw err;
+        sent[index] = 0;
+        await new Promise((resolve) => window.setTimeout(resolve, 1000 * 2 ** attempt));
+      }
+    }
+  };
+  let next = 0;
+  const sendRemaining = async () => {
+    while (next < urls.length) {
+      const index = next;
+      next += 1;
+      await sendPart(index);
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: PARTS_AT_ONCE }, sendRemaining));
+  } catch (err) {
+    track.abort();
+    throw err;
+  }
+};
+
+interface PresignedUpload {
+  uploadUrl: string;
+  storagePath: string;
+  /** Set for files larger than one part. */
+  uploadId?: string | null;
+  partSize?: number | null;
+  partUrls?: string[] | null;
+}
 
 /**
  * Uploads a video straight to object storage with a presigned URL (NFR-VID-04), then registers it. When
@@ -117,15 +171,21 @@ const trackUpload = (file: File, onProgress: UploadCallbacks['onProgress']) => {
  */
 export const uploadMatchVideo = async (id: string | number, file: File, cb: UploadCallbacks): Promise<MatchVideo> => {
   let storagePath: string;
+  let uploadId: string | undefined;
   const toStorage = trackUpload(file, cb.onProgress);
   try {
-    const presigned = (await apiClient.post<{ uploadUrl: string; storagePath: string }>(
+    const presigned = (await apiClient.post<PresignedUpload>(
       `/matches/${id}/videos/upload-url`,
       { fileName: file.name, fileSize: file.size, mimeType: file.type || 'video/mp4' },
     )).data;
     storagePath = presigned.storagePath;
     cb.onStage('uploading');
-    await axios.put(presigned.uploadUrl, file, toStorage.config);
+    if (presigned.uploadId && presigned.partUrls && presigned.partSize) {
+      uploadId = presigned.uploadId;
+      await uploadParts(file, presigned.partSize, presigned.partUrls, toStorage);
+    } else {
+      await axios.put(presigned.uploadUrl, file, toStorage.config);
+    }
   } catch (presignErr) {
     const refused = axios.isAxiosError(presignErr) && presignErr.response;
     if (toStorage.sent > 0 && !refused) throw presignErr;
@@ -153,6 +213,7 @@ export const uploadMatchVideo = async (id: string | number, file: File, cb: Uplo
     storagePath,
     fileName: file.name,
     fileSize: file.size,
+    uploadId,
   })).data;
 };
 

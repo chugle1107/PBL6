@@ -1982,6 +1982,22 @@ components:
         expiresInSeconds:
           type: integer
           example: 900
+        uploadId:
+          type: string
+          nullable: true
+          description: Chỉ có khi file lớn hơn 16MB. Gửi lại trong /videos/complete để ghép các phần.
+        partSize:
+          type: integer
+          format: int64
+          nullable: true
+          description: Dung lượng mỗi phần (byte); phần cuối có thể nhỏ hơn.
+          example: 16777216
+        partUrls:
+          type: array
+          nullable: true
+          description: Presigned URL của từng phần theo thứ tự, thời hạn 12 giờ. PUT nhiều phần cùng lúc.
+          items:
+            type: string
 
     YoutubeVideoRequest:
       type: object
@@ -2026,6 +2042,10 @@ components:
           type: integer
           format: int64
           example: 157286400
+        uploadId:
+          type: string
+          nullable: true
+          description: Có khi file được gửi thành nhiều phần
 
     VideoResponse:
       type: object

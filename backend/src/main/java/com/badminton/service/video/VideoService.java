@@ -22,20 +22,28 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListPartsRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchUploadException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignRequest;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -59,6 +67,11 @@ public class VideoService {
 
     // Giới hạn dung lượng tối đa 2GB: một trận đầy đủ 720p nặng tới khoảng 1,1GB (NFR-VID-01)
     private static final long MAX_VIDEO_SIZE = 2L * 1024 * 1024 * 1024;
+
+    // File lớn hơn một phần được gửi thành nhiều phần cùng lúc. S3 yêu cầu mỗi phần (trừ phần cuối) từ 5MB.
+    static final long PART_SIZE = 16L * 1024 * 1024;
+    // Phần cuối của file 2GB trên mạng chậm bắt đầu gửi rất muộn, nên link của phần sống lâu hơn link cả file.
+    private static final Duration PART_LINK_TTL = Duration.ofHours(12);
 
     // Chỉ nhận MP4: định dạng mọi trình duyệt đều phát được trên trang Replay
     private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(".mp4");
@@ -225,11 +238,68 @@ public class VideoService {
 
         log.info("Đã sinh Presigned Upload URL cho match ID={}: storagePath={}", matchId, storagePath);
 
-        return VideoUploadUrlResponse.builder()
+        VideoUploadUrlResponse response = VideoUploadUrlResponse.builder()
                 .uploadUrl(uploadUrl)
                 .storagePath(storagePath)
                 .expiresInSeconds(900)
                 .build();
+        if (request.getFileSize() > PART_SIZE) {
+            addPartLinks(response, request.getFileSize());
+        }
+        return response;
+    }
+
+    /** Sizes of the parts of a file, in order; only the last one is smaller than PART_SIZE. */
+    static List<Long> partSizes(long fileSize) {
+        List<Long> sizes = new ArrayList<>();
+        for (long offset = 0; offset < fileSize; offset += PART_SIZE) {
+            sizes.add(Math.min(PART_SIZE, fileSize - offset));
+        }
+        return sizes;
+    }
+
+    /** One connection to storage is slow, several at once are not. Without part links the client sends the whole file. */
+    private void addPartLinks(VideoUploadUrlResponse response, long fileSize) {
+        String key = response.getStoragePath();
+        try {
+            String uploadId = s3Client.createMultipartUpload(CreateMultipartUploadRequest.builder()
+                    .bucket(getVideoBucket()).key(key).build()).uploadId();
+            List<String> urls = new ArrayList<>();
+            for (long size : partSizes(fileSize)) {
+                UploadPartRequest part = UploadPartRequest.builder()
+                        .bucket(getVideoBucket()).key(key).uploadId(uploadId)
+                        .partNumber(urls.size() + 1)
+                        .contentLength(size) // signed, as for the whole file
+                        .build();
+                urls.add(s3Presigner.presignUploadPart(UploadPartPresignRequest.builder()
+                        .signatureDuration(PART_LINK_TTL).uploadPartRequest(part).build()).url().toString());
+            }
+            response.setUploadId(uploadId);
+            response.setPartSize(PART_SIZE);
+            response.setPartUrls(urls);
+        } catch (Exception e) {
+            log.warn("Không tạo được link tải lên nhiều phần cho {}: {}", key, e.getMessage());
+        }
+    }
+
+    /** Joins the parts the browser sent. A repeated call finds the upload already joined. */
+    private void joinParts(String storagePath, String uploadId) {
+        try {
+            List<CompletedPart> parts = s3Client.listPartsPaginator(ListPartsRequest.builder()
+                            .bucket(getVideoBucket()).key(storagePath).uploadId(uploadId).build())
+                    .parts().stream()
+                    .map(part -> CompletedPart.builder().partNumber(part.partNumber()).eTag(part.eTag()).build())
+                    .toList();
+            s3Client.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
+                    .bucket(getVideoBucket()).key(storagePath).uploadId(uploadId)
+                    .multipartUpload(upload -> upload.parts(parts)).build());
+        } catch (NoSuchUploadException e) {
+            log.info("Các phần của {} đã được ghép trước đó", storagePath);
+        } catch (Exception e) {
+            log.error("Không ghép được các phần của video {}: {}", storagePath, e.getMessage());
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, ErrorType.SYSTEM, "ERR_S3_JOIN_FAILED",
+                    "Chưa ghép được file video vừa tải lên. Vui lòng thử lại.");
+        }
     }
 
     @Transactional
@@ -242,6 +312,10 @@ public class VideoService {
         if (!isUploadPathOf(matchId, storagePath)) {
             log.warn("Đường dẫn video không thuộc trận: matchId={}, path={}", matchId, storagePath);
             throw ApiException.badRequest("ERR_INVALID_STORAGE_PATH", "File video không thuộc trận đấu này.");
+        }
+
+        if (request.getUploadId() != null && !request.getUploadId().isBlank()) {
+            joinParts(storagePath, request.getUploadId());
         }
 
         // 1. Kiểm tra sự tồn tại thực tế của file trên S3
@@ -264,6 +338,11 @@ public class VideoService {
             );
         }
 
+        // A part that never arrived would leave a shorter, broken video.
+        if (request.getUploadId() != null && !request.getFileSize().equals(stat.contentLength())) {
+            deleteUpload(storagePath);
+            throw ApiException.badRequest("ERR_VIDEO_INCOMPLETE", "File video tải lên bị thiếu. Vui lòng tải lên lại.");
+        }
         requireStoredMp4(storagePath, stat.contentLength());
 
         // 2. Video và trận chuyển sang READY

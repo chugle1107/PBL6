@@ -23,5 +23,8 @@ public class VideoCompleteRequest {
     @NotNull(message = "Dung lượng file không được để trống")
     @Min(value = 1, message = "Dung lượng file phải lớn hơn 0")
     private Long fileSize;
+
+    /** Set when the file was sent in parts. */
+    private String uploadId;
 }
 

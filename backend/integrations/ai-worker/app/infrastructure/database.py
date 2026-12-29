@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 import psycopg2
@@ -95,8 +96,21 @@ class StageReporter:
         self._last: tuple[str, int | None] | None = None
         self._last_at = 0.0
         self._broken = False
+        self._writing = threading.Lock()
 
     def __call__(self, stage: str, percent: float | None = None) -> None:
+        # The download calls this from all its threads. One write takes about 2 s when the database is far away,
+        # so while a thread writes the others drop their percent and keep downloading.
+        if percent is None:
+            with self._writing:
+                self._report(stage, None)
+        elif self._writing.acquire(blocking=False):
+            try:
+                self._report(stage, percent)
+            finally:
+                self._writing.release()
+
+    def _report(self, stage: str, percent: float | None) -> None:
         if self._broken:
             return
         value = None if percent is None else max(0, min(100, int(percent)))
@@ -127,7 +141,7 @@ class StageReporter:
             return
         if not running:
             raise JobCancelled()
-        self._last, self._last_at = (stage, value), now
+        self._last, self._last_at = (stage, value), time.monotonic()
 
 
 def fetch_analysis_status(analysis_id: int) -> str | None:
