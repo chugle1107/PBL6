@@ -13,11 +13,15 @@ async function openMatch(page: Page, video: object | null) {
     (window as unknown as { YT: object }).YT = {
       Player: class {
         constructor(_: HTMLElement, options: { events: { onReady: () => void } }) {
+          Object.assign(window, { playerEvents: options.events });
           setTimeout(options.events.onReady, 0);
         }
-        getCurrentTime() { return 725.4; }
+        getCurrentTime() { return (window as unknown as { now?: number }).now ?? 700; }
         getDuration() { return 1200; }
-        getPlayerState() { return 2; }
+        getPlayerState() { return (window as unknown as { playerState?: number }).playerState ?? 2; }
+        mute() {}
+        unMute() {}
+        pauseVideo() {}
         seekTo(at: number) { (window as unknown as { sought: number }).sought = at; }
         destroy() {}
       },
@@ -57,12 +61,14 @@ test('The part to analyse is picked from the player, the link or typed, and kept
   await start.pressSequentially('1:5');
   await end.click();
   await expect(start).toHaveValue('1:05');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { sought: number }).sought)).toBe(65);
 
   await end.pressSequentially('2500');
   await end.blur();
   await expect(page.getByText('Video chỉ dài 20:00')).toBeVisible();
   expect(saved).toEqual([]);
 
+  await page.evaluate(() => { (window as unknown as { now: number }).now = 725.4; });
   await page.getByRole('button', { name: 'Lấy thời điểm đang xem' }).last().click();
   await expect(end).toHaveValue('12:05');
   await page.getByRole('button', { name: 'Đúng rồi, dùng video này' }).click();
@@ -117,4 +123,36 @@ test('Dragging the handles fills the times, moves the video and cannot make a wr
   await page.getByRole('button', { name: 'Đúng rồi, dùng video này' }).click();
   await expect.poll(() => saved.length).toBe(1);
   expect(saved[0]).toMatchObject({ startSeconds: endSeconds - 31, endSeconds });
+});
+
+test('A link that starts past the end of the video says so before saving', async ({ page }) => {
+  await openMatch(page, null);
+  await page.getByRole('tab', { name: 'Link YouTube' }).click();
+  await page.locator('#youtube-url').fill(`https://youtu.be/${ID}?t=5000`);
+  await expect(page.getByRole('alert')).toContainText('Video chỉ dài 20:00');
+  // Correcting only the minutes keeps the seconds in place.
+  const start = page.locator('[name=segment-start]');
+  await start.fill('9:45');
+  await start.press('Home');
+  await start.press('Delete');
+  await start.pressSequentially('7');
+  await expect(start).toHaveValue('7:45');
+});
+
+test('Dragging on while the player is still starting ends at the last place', async ({ page }) => {
+  await openMatch(page, null);
+  await page.getByRole('tab', { name: 'Link YouTube' }).click();
+  await page.locator('#youtube-url').fill(`https://youtu.be/${ID}`);
+  const from = page.getByRole('slider', { name: 'Bắt đầu đoạn phân tích' });
+  const sought = () => page.evaluate(() => (window as unknown as { sought: number }).sought);
+  await from.waitFor();
+  await page.evaluate(() => Object.assign(window, { playerState: 5 }));
+  await from.fill('40');
+  await expect.poll(sought).toBe(40);
+  // A second seek now would leave the real player loading for good.
+  await from.fill('80');
+  await page.waitForTimeout(400);
+  expect(await sought()).toBe(40);
+  await page.evaluate(() => (window as unknown as { playerEvents: { onStateChange(e: object): void } }).playerEvents.onStateChange({ data: 1 }));
+  expect(await sought()).toBe(80);
 });

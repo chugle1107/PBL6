@@ -9,7 +9,8 @@ export interface YouTubePickerHandle {
 }
 
 const YT_PLAYING = 1;
-const YT_PAUSED = 2;
+/** Unstarted, ended and cued: a player in these states starts playing on a seek. */
+const YT_NOT_STARTED = [-1, 0, 5];
 /** Dragging a handle moves many times a second; the player follows once it rests this long. */
 const SEEK_DELAY_MS = 150;
 
@@ -23,20 +24,31 @@ export const YouTubePicker = forwardRef<YouTubePickerHandle, {
   const hostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const seekTimerRef = useRef<number>();
-  const stillRef = useRef(false);
+  /** Set while a player that had not started is starting only to show a picture: where it should end up. */
+  const stillAtRef = useRef<number | null>(null);
+  /** The last seek, and the time the player reported before it. */
+  const soughtRef = useRef<{ to: number; before: number } | null>(null);
   const [failed, setFailed] = useState(false);
 
   useImperativeHandle(ref, () => ({
-    currentTime: () => playerRef.current?.getCurrentTime?.() ?? null,
+    currentTime: () => {
+      const reported = playerRef.current?.getCurrentTime?.() ?? null;
+      // A paused player keeps reporting the time from before a seek.
+      return soughtRef.current && soughtRef.current.before === reported ? soughtRef.current.to : reported;
+    },
     seek: seconds => {
       window.clearTimeout(seekTimerRef.current);
       seekTimerRef.current = window.setTimeout(() => {
         const player = playerRef.current;
         if (!player?.seekTo) return;
-        const state = player.getPlayerState();
-        // A player that has not started yet starts on a seek: silence it and pause at the first picture.
-        if (state !== YT_PLAYING && state !== YT_PAUSED && !stillRef.current) {
-          stillRef.current = true;
+        soughtRef.current = { to: seconds, before: player.getCurrentTime() };
+        // A second seek before the first picture leaves the player loading for good: only note the new place.
+        if (stillAtRef.current != null) {
+          stillAtRef.current = seconds;
+          return;
+        }
+        if (YT_NOT_STARTED.includes(player.getPlayerState())) {
+          stillAtRef.current = seconds;
           player.mute();
         }
         player.seekTo(seconds, true);
@@ -77,9 +89,11 @@ export const YouTubePicker = forwardRef<YouTubePickerHandle, {
         events: {
           onReady: reportDuration,
           onStateChange: (e: { data: number }) => {
-            if (cancelled || e.data !== YT_PLAYING || !stillRef.current) return;
-            stillRef.current = false;
+            if (cancelled || e.data !== YT_PLAYING || stillAtRef.current == null) return;
+            const at = stillAtRef.current;
+            stillAtRef.current = null;
             playerRef.current?.pauseVideo();
+            playerRef.current?.seekTo(at, true);
             playerRef.current?.unMute();
           },
           onError: () => {
@@ -96,7 +110,8 @@ export const YouTubePicker = forwardRef<YouTubePickerHandle, {
       cancelled = true;
       window.clearTimeout(timer);
       window.clearTimeout(seekTimerRef.current);
-      stillRef.current = false;
+      stillAtRef.current = null;
+      soughtRef.current = null;
       onDuration(null);
       try {
         playerRef.current?.destroy();

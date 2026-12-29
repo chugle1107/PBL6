@@ -28,7 +28,7 @@ export const parseClock = (text: string): number | null => {
  */
 export const formatClockInput = (text: string): string => {
   const typed = text.normalize('NFKC').replace(/[.,;]/g, ':').replace(/[^\d:]/g, '');
-  if (/^\d{1,2}(:\d{0,2}){1,2}$/.test(typed)) return typed;
+  if (/^\d{0,2}(:\d{0,2}){1,2}$/.test(typed)) return typed;
   const digits = typed.replace(/\D/g, '').replace(/^0+(?=\d{3})/, '').slice(0, 6);
   if (digits.length <= 2) return digits;
   const seconds = digits.slice(-2);
@@ -40,8 +40,8 @@ export const formatClockInput = (text: string): string => {
 /** On leaving the field, "30" becomes "30:00" and "1:5" becomes "1:05", so the reading is visible. */
 export const finishClockInput = (text: string): string => {
   const [first, ...rest] = text.replace(/:+$/, '').split(':');
-  if (!first) return '';
-  return [first, ...(rest.length ? rest.map(part => part.padStart(2, '0')) : ['00'])].join(':');
+  if (!first && !rest.length) return '';
+  return [first || '0', ...(rest.length ? rest.map(part => part.padStart(2, '0')) : ['00'])].join(':');
 };
 
 /** 95 -> "1:35", 3725 -> "1:02:05". */
