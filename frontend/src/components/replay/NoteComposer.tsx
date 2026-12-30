@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Loader2, MessageSquarePlus } from 'lucide-react';
 import { errorMessage } from '../../api/errors';
-import { NOTE_MAX_LENGTH } from '../../api/notes';
 import { formatLongClock } from '../../utils/clock';
+import { NoteField } from './NoteField';
 
 interface NoteComposerProps {
   signedIn: boolean;
@@ -52,8 +52,8 @@ const NoteForm: React.FC<NoteComposerProps & { draftTime: number }> = ({ draftTi
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!body.trim() || saving) return;
     setSaving(true);
     setError(null);
@@ -66,25 +66,22 @@ const NoteForm: React.FC<NoteComposerProps & { draftTime: number }> = ({ draftTi
   };
 
   return (
-    <form onSubmit={submit} className="rounded-xl bg-sheet border border-pitch px-4 py-3">
+    <form onSubmit={submit} className="scroll-mb-4 rounded-xl bg-sheet border border-pitch px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="note-body" className="text-sm font-semibold text-ink">
           Ghi chú tại <span className="tabular-nums">{formatLongClock(draftTime)}</span>
         </label>
-        <input
-          id="note-body"
-          autoFocus
-          autoComplete="off"
-          value={body}
-          maxLength={NOTE_MAX_LENGTH}
-          onChange={e => setBody(e.target.value)}
-          onKeyDown={e => {
-            // Escape that ends a Vietnamese IME composition is not for the form.
-            if (e.key === 'Escape' && !e.nativeEvent.isComposing) onClose();
-          }}
-          placeholder="Ví dụ: lùi chân chậm"
-          className="flex-1 min-w-[12rem] h-9 rounded-lg border border-ink/20 px-3 text-sm text-ink outline-none focus:border-pitch"
-        />
+        <div className="flex-1 min-w-[12rem]">
+          <NoteField
+            id="note-body"
+            value={body}
+            onChange={setBody}
+            onSubmit={() => void submit()}
+            onEscape={onClose}
+            dirty={body.trim() !== ''}
+            placeholder="Ví dụ: lùi chân chậm"
+          />
+        </div>
         <button type="submit" disabled={!body.trim() || saving}
           className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-pitch text-white text-sm font-semibold hover:bg-pitch-deep disabled:opacity-50">
           {saving && <Loader2 className="w-4 h-4 animate-spin" />} Lưu

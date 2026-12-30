@@ -5,6 +5,7 @@ import com.badminton.dto.match.MatchNoteDtos.CreateNote;
 import com.badminton.dto.match.MatchNoteDtos.MyNotes;
 import com.badminton.dto.match.MatchNoteDtos.Note;
 import com.badminton.dto.match.MatchNoteDtos.SharedNotes;
+import com.badminton.dto.match.MatchNoteDtos.UpdateNote;
 import com.badminton.service.match.MatchNoteService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,18 @@ public class MatchNoteController {
             @Valid @RequestBody CreateNote request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED).body(matchNoteService.create(matchId, email, request));
+    }
+
+    @PreAuthorize("hasAuthority('NOTE_WRITE')")
+
+    @PutMapping("/matches/{matchId}/notes/{noteId}")
+    public ResponseEntity<Note> update(
+            @PathVariable Long matchId,
+            @PathVariable Long noteId,
+            @AuthenticationPrincipal String email,
+            @Valid @RequestBody UpdateNote request
+    ) {
+        return ResponseEntity.ok(matchNoteService.update(matchId, noteId, email, request));
     }
 
     @PreAuthorize("hasAuthority('NOTE_WRITE')")

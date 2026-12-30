@@ -23,6 +23,7 @@ import java.util.UUID;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -92,6 +93,28 @@ class MatchNoteControllerTest {
         mvc.perform(delete(notesUrl + "/share").header("Authorization", coach)).andExpect(status().isNoContent());
         mvc.perform(get(shared)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ERR_NOTES_LINK_NOT_FOUND"));
+    }
+
+    private static MockHttpServletRequestBuilder rewrite(String url, String token, String body) {
+        return put(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"body\":\"" + body + "\"}");
+    }
+
+    @Test
+    void theAuthorCorrectsTheTextOfANote() throws Exception {
+        String url = notesUrl + "/" + read(note(notesUrl, coach, "616.5", "lui chan")).get("id").asLong();
+
+        mvc.perform(rewrite(url, coach, " lùi chân chậm ")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.body").value("lùi chân chậm"));
+        mvc.perform(rewrite(url, coach, "  ")).andExpect(status().isBadRequest());
+        mvc.perform(rewrite(url, coach, "x".repeat(501))).andExpect(status().isBadRequest());
+        match.setStatus("PUBLISHED");
+        matches.save(match);
+        mvc.perform(rewrite(url, stranger, "y")).andExpect(status().isNotFound());
+
+        mvc.perform(get(notesUrl).header("Authorization", coach))
+                .andExpect(jsonPath("$.notes[0].body").value("lùi chân chậm"))
+                .andExpect(jsonPath("$.notes[0].timeSeconds").value(616.5));
     }
 
     @Test

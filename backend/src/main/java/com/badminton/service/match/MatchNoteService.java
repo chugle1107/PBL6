@@ -8,6 +8,7 @@ import com.badminton.dto.match.MatchNoteDtos.CreateNote;
 import com.badminton.dto.match.MatchNoteDtos.MyNotes;
 import com.badminton.dto.match.MatchNoteDtos.Note;
 import com.badminton.dto.match.MatchNoteDtos.SharedNotes;
+import com.badminton.dto.match.MatchNoteDtos.UpdateNote;
 import com.badminton.dto.video.VideoResponse;
 import com.badminton.entity.match.Match;
 import com.badminton.entity.match.MatchNote;
@@ -68,11 +69,19 @@ public class MatchNoteService {
                 .build()));
     }
 
+    /** Changes the text; the moment stays. */
+    @Transactional
+    public Note update(Long matchId, Long noteId, String email, UpdateNote request) {
+        requireViewable(matchId, email);
+        MatchNote note = ownNote(matchId, noteId, email);
+        note.setBody(request.body().trim());
+        return toDto(note);
+    }
+
     /** Authors can always delete their notes, also after losing access to the match. */
     @Transactional
     public void delete(Long matchId, Long noteId, String email) {
-        noteRepository.delete(noteRepository.findByIdAndMatchIdAndAuthorId(noteId, matchId, user(email).getId())
-                .orElseThrow(() -> ApiException.notFound("ERR_NOTE_NOT_FOUND", "Không tìm thấy ghi chú")));
+        noteRepository.delete(ownNote(matchId, noteId, email));
     }
 
     /** Turns the link on and returns its token; the same one when it is already on. */
@@ -134,6 +143,11 @@ public class MatchNoteService {
             matchAccess.requireOwnerOrAdmin(match, email);
         }
         return match;
+    }
+
+    private MatchNote ownNote(Long matchId, Long noteId, String email) {
+        return noteRepository.findByIdAndMatchIdAndAuthorId(noteId, matchId, user(email).getId())
+                .orElseThrow(() -> ApiException.notFound("ERR_NOTE_NOT_FOUND", "Không tìm thấy ghi chú"));
     }
 
     private List<Note> notes(Long matchId, Long authorId) {

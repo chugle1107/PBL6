@@ -28,6 +28,13 @@ public final class MatchNoteDtos {
     ) {
     }
 
+    public record UpdateNote(
+            @NotBlank(message = "Ghi chú không được để trống")
+            @Size(max = 500, message = "Ghi chú tối đa 500 ký tự")
+            String body
+    ) {
+    }
+
     public record Note(Long id, BigDecimal timeSeconds, String body, OffsetDateTime createdAt) {
     }
 

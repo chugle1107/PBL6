@@ -32,6 +32,9 @@ export const getMyNotes = async (matchId: string) => (await apiClient.get<MyNote
 export const createNote = async (matchId: string, timeSeconds: number, body: string) =>
   (await apiClient.post<MatchNote>(`/matches/${matchId}/notes`, { timeSeconds, body })).data;
 
+export const updateNote = async (matchId: string, noteId: number, body: string) =>
+  (await apiClient.put<MatchNote>(`/matches/${matchId}/notes/${noteId}`, { body })).data;
+
 export const deleteNote = async (matchId: string, noteId: number) => {
   await apiClient.delete(`/matches/${matchId}/notes/${noteId}`);
 };

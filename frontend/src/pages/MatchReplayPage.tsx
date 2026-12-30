@@ -1089,6 +1089,18 @@ export const MatchReplayPage: React.FC = () => {
             />
           </div>
 
+          {/* Right under the video, so the picture stays in sight while writing */}
+          {(!signedIn || can('NOTE_WRITE')) && (
+            <NoteComposer
+              signedIn={signedIn}
+              currentTime={currentTime}
+              draftTime={noteDraftTime}
+              onOpen={openNote}
+              onClose={closeNote}
+              onSave={saveNote}
+            />
+          )}
+
           {/* Các nhận định chính, bấm là xem đúng các pha chứng minh */}
           <MatchHighlights
             rallies={sides.playerRallies}
@@ -1100,17 +1112,6 @@ export const MatchReplayPage: React.FC = () => {
             onPlayPlaylist={handlePlayPlaylist}
             onOpenPointLoss={() => setActiveTab('POINTS')}
           />
-
-          {(!signedIn || can('NOTE_WRITE')) && (
-            <NoteComposer
-              signedIn={signedIn}
-              currentTime={currentTime}
-              draftTime={noteDraftTime}
-              onOpen={openNote}
-              onClose={closeNote}
-              onSave={saveNote}
-            />
-          )}
 
           {/* Diễn biến trận: mỗi pha cầu tô theo người thắng điểm, chấm trắng là cú đánh */}
           <section className="rounded-xl bg-sheet border border-ink/10 p-5 space-y-3" aria-labelledby="match-flow-title">

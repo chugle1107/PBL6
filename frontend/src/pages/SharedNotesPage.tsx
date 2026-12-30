@@ -88,7 +88,7 @@ export const SharedNotesPage: React.FC = () => {
               <MessageSquare className="w-5 h-5 text-pitch shrink-0 mt-1" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-pitch tabular-nums">{formatLongClock(note.timeSeconds)}</p>
-                <p className="text-lg font-semibold text-ink leading-snug break-words">{note.body}</p>
+                <p className="text-lg font-semibold text-ink leading-snug break-words whitespace-pre-line">{note.body}</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-4">
@@ -115,7 +115,7 @@ export const SharedNotesPage: React.FC = () => {
                     i === index ? 'border-pitch bg-pitch-soft/60' : 'border-ink/10 bg-sheet hover:border-ink/30'
                   }`}>
                   <span className="text-xs font-bold text-pitch tabular-nums">{formatLongClock(n.timeSeconds)}</span>
-                  <span className="block text-sm text-ink mt-0.5 break-words">{n.body}</span>
+                  <span className="block text-sm text-ink mt-0.5 break-words whitespace-pre-line">{n.body}</span>
                 </button>
               </li>
             ))}

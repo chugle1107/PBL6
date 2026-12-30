@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createNote, deleteNote, getMyNotes, shareNotes, unshareNotes, type MatchNote } from '../api/notes';
+import { createNote, deleteNote, getMyNotes, shareNotes, unshareNotes, updateNote, type MatchNote } from '../api/notes';
 
 const byTime = (a: MatchNote, b: MatchNote) => a.timeSeconds - b.timeSeconds || a.id - b.id;
 
@@ -27,6 +27,10 @@ export const useMatchNotes = (matchId: string | undefined, enabled: boolean) => 
     const note = await createNote(matchId!, timeSeconds, body);
     setNotes(current => [...current, note].sort(byTime));
   };
+  const edit = async (noteId: number, body: string) => {
+    const note = await updateNote(matchId!, noteId, body);
+    setNotes(current => current.map(n => (n.id === noteId ? note : n)));
+  };
   const remove = async (noteId: number) => {
     await deleteNote(matchId!, noteId);
     setNotes(current => current.filter(n => n.id !== noteId));
@@ -41,7 +45,7 @@ export const useMatchNotes = (matchId: string | undefined, enabled: boolean) => 
     setShareToken(null);
   };
 
-  return { notes, shareToken, loadFailed, reload, add, remove, share, unshare };
+  return { notes, shareToken, loadFailed, reload, add, edit, remove, share, unshare };
 };
 
 export type MatchNotes = ReturnType<typeof useMatchNotes>;
