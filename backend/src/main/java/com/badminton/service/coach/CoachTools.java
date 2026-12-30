@@ -112,7 +112,7 @@ public class CoachTools {
                 Map.of("player_name", prop("string", "Tên tay vợt (có thể chỉ một phần tên)")),
                 List.of("player_name"));
         declare(list, "compare_match_performances",
-                "So sánh hai trận: tỷ số, nhịp độ, số pha cầu dài.",
+                "So sánh hai trận: tỷ số, nhịp độ, số pha dài từ 15 cú trở lên.",
                 Map.of("match_id_1", prop("integer", "ID trận thứ nhất"), "match_id_2", prop("integer", "ID trận thứ hai")),
                 List.of("match_id_1", "match_id_2"));
         declare(list, "get_scouting_report",
@@ -386,7 +386,7 @@ public class CoachTools {
         diff.put("strokes_diff", num(m2.get("total_strokes")) - num(m1.get("total_strokes")));
         diff.put("avg_rally_duration_diff_sec", round(num(m2.get("avg_rally_duration_seconds")) - num(m1.get("avg_rally_duration_seconds")), 2));
         diff.put("avg_strokes_diff", round(num(m2.get("avg_strokes_per_rally")) - num(m1.get("avg_strokes_per_rally")), 2));
-        diff.put("long_rallies_diff", num(m2.get("long_rallies_count")) - num(m1.get("long_rallies_count")));
+        diff.put("long_rallies_diff", num(m2.get("rallies_with_15_or_more_strokes")) - num(m1.get("long_rallies_count")));
         return Map.of("match_1", m1, "match_2", m2, "comparison_summary", diff);
     }
 
@@ -557,7 +557,7 @@ public class CoachTools {
         m.put("total_strokes", s != null && s.getTotalStrokes() != null ? s.getTotalStrokes() : 0);
         m.put("avg_strokes_per_rally", s != null ? s.getAvgStrokesPerRally() : null);
         m.put("avg_rally_duration_seconds", s != null ? s.getAvgRallyDuration() : null);
-        m.put("long_rallies_count", longRallies);
+        m.put("rallies_with_15_or_more_strokes", longRallies);
         if (longest != null) {
             Map<String, Object> l = new LinkedHashMap<>();
             l.put("rally_number", longest.getRallyNumber());
