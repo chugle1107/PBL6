@@ -41,6 +41,8 @@ interface Message {
   video_citations?: Citation[];
   timestamp?: string;
   isStreaming?: boolean;
+  /** The coach could not answer; a retry button is shown. */
+  failed?: boolean;
 }
 
 /** A message as the server returns it for an earlier conversation. */
@@ -609,7 +611,8 @@ export const ChatWidget: React.FC = () => {
                           ...m,
                           content: accumulatedText,
                           video_citations: data.video_citations || [],
-                          isStreaming: false
+                          isStreaming: false,
+                          failed: !!data.error
                         }
                       : m
                   )
@@ -627,8 +630,9 @@ export const ChatWidget: React.FC = () => {
           m.id === aiMsgId
             ? {
                 ...m,
-                content: '⚠️ Không kết nối được tới Huấn luyện viên AI. Bạn vui lòng thử lại sau ít phút nhé.',
-                isStreaming: false
+                content: 'Không kết nối được tới Huấn luyện viên AI. Bạn vui lòng thử lại sau ít phút nhé.',
+                isStreaming: false,
+                failed: true
               }
             : m
         )
@@ -1318,7 +1322,21 @@ export const ChatWidget: React.FC = () => {
                         </button>
                       )}
 
-                      {msg.id !== WELCOME_MESSAGE.id && <div className="flex items-center justify-between mt-1 text-[11px]">
+                      {msg.failed && !loading && msg.id === messages[messages.length - 1].id && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const question = messages.find(m => m.id === lastQuestionId)?.content;
+                            setMessages(prev => prev.slice(0, -2)); // the failed pair was not saved either
+                            handleSendMessage(question);
+                          }}
+                          className="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+                        >
+                          Thử lại
+                        </button>
+                      )}
+
+                      {msg.id !== WELCOME_MESSAGE.id && !msg.failed && <div className="flex items-center justify-between mt-1 text-[11px]">
                         {msg.role === 'assistant' && msg.content && !msg.isStreaming && (
                           <button
                             onClick={() => handleSpeakMessage(msg.id, msg.content)}

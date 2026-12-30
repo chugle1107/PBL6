@@ -134,6 +134,25 @@ class CoachServiceTest {
     }
 
     @Test
+    void goesRoundTheModelsAgainWhenAllAreOverloaded() throws Exception {
+        doThrow(new GeminiClient.GeminiException("503")).when(gemini).streamGenerate(eq("backup"), any(), any());
+        int[] calls = {0};
+        doAnswer(inv -> {
+            if (calls[0]++ == 0) {
+                throw new GeminiClient.GeminiException("503");
+            }
+            Consumer<JsonNode> onChunk = inv.getArgument(2);
+            onChunk.accept(mapper.readTree(textChunk("trả lời")));
+            return null;
+        }).when(gemini).streamGenerate(eq("primary"), any(), any());
+
+        List<String> streamed = new ArrayList<>();
+        coach.answer("Hỏi", null, null, List.of(), GUEST, streamed::add, () -> { });
+
+        assertThat(streamed).containsExactly("trả lời");
+    }
+
+    @Test
     void aClosedBrowserDoesNotStartTheBackup() throws Exception {
         geminiAnswers("primary", List.of(List.of(textChunk("nửa câu"))));
 

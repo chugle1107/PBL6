@@ -112,7 +112,7 @@ public class CoachTools {
                 Map.of("player_name", prop("string", "Tên tay vợt (có thể chỉ một phần tên)")),
                 List.of("player_name"));
         declare(list, "compare_match_performances",
-                "So sánh hai trận: tỷ số, nhịp độ, số pha cầu dài, số điểm mỗi tay vợt giành được.",
+                "So sánh hai trận: tỷ số, nhịp độ, số pha cầu dài.",
                 Map.of("match_id_1", prop("integer", "ID trận thứ nhất"), "match_id_2", prop("integer", "ID trận thứ hai")),
                 List.of("match_id_1", "match_id_2"));
         declare(list, "get_scouting_report",
@@ -537,14 +537,9 @@ public class CoachTools {
     private Map<String, Object> summary(Match match, CoachCaller caller) {
         List<RallyResponse> rallies = inMatch(rallies(match, caller));
         MatchStatisticsResponse s = statistics(match, caller);
-        Map<String, Integer> points = new LinkedHashMap<>();
         RallyResponse longest = null;
         int longRallies = 0;
         for (RallyResponse r : rallies) {
-            String winner = playerName(match, r.getWinnerPlayer());
-            if (winner != null) {
-                points.merge(winner, 1, Integer::sum);
-            }
             if (r.getTotalStrokes() != null && r.getTotalStrokes() >= 15) {
                 longRallies++;
             }
@@ -558,7 +553,6 @@ public class CoachTools {
         m.put("player_a", match.getPlayerAName());
         m.put("player_b", match.getPlayerBName());
         putResult(m, match);
-        m.put("points_won_in_video", points);
         m.put("total_rallies", rallies.size());
         m.put("total_strokes", s != null && s.getTotalStrokes() != null ? s.getTotalStrokes() : 0);
         m.put("avg_strokes_per_rally", s != null ? s.getAvgStrokesPerRally() : null);

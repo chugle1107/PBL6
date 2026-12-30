@@ -28,6 +28,10 @@ public class CoachService {
     /** Function-call rounds per answer before giving up (a normal answer needs one or two). */
     private static final int MAX_TOOL_ROUNDS = 6;
 
+    /** Every model is tried this many times: Gemini's "high demand" (503) spikes often hit all of them, for seconds. */
+    private static final int MAX_PASSES = 2;
+    private static final long PASS_PAUSE_MS = 3000;
+
     /** "[Pha cầu #X - mm:ss]", or "[Trận #M - Pha cầu #X - mm:ss]" for a rally of a named match. */
     private static final Pattern CITATION =
             Pattern.compile("\\[(?:Trận\\s*#(\\d+)\\s*-\\s*)?Pha cầu #(\\d+)\\s*-\\s*(\\d+):(\\d+)\\]");
@@ -48,7 +52,7 @@ public class CoachService {
             4. SO SÁNH 2 TRẬN (compare_match_performances): lập bảng Markdown đặt song song 2 trận
                | Chỉ số | Tên giải trận A | Tên giải trận B |
                Đúng 3 cột, tên cột và ô thật ngắn vì khung chat hẹp (tên giải kèm năm, không ghi số trận). Trước bảng, một câu nói rõ hai trận là của ai, giải nào, ngày nào;
-               rồi phân tích: (a) thể lực và nhịp độ (pha cầu dài, thời lượng trung bình pha), (b) kết quả và hiệu quả ghi điểm (tỷ số từng ván, số điểm mỗi tay vợt giành được trong video). Kết luận tay vợt tiến bộ hay sa sút ở mặt nào và lời khuyên cụ thể.
+               rồi phân tích: (a) thể lực và nhịp độ (pha cầu dài, thời lượng trung bình pha), (b) kết quả và hiệu quả ghi điểm (tỷ số từng ván). Kết luận tay vợt tiến bộ hay sa sút ở mặt nào và lời khuyên cụ thể.
             5. GỢI Ý TRẬN ĐẤU (recommend_matches):
                - Người dùng đã nêu sở thích (hoặc vừa làm khảo sát sở thích): gọi recommend_matches.
                - Mỗi trận gợi ý: tên trận, hai tay vợt, vì sao phù hợp, và thẻ xem trận BẮT BUỘC [Xem trận đấu #X] (viết như chữ thường).
@@ -104,10 +108,15 @@ public class CoachService {
         }
         RuntimeException last = null;
         boolean restart = false;
-        for (String model : gemini.chatModels()) {
+        List<String> models = gemini.chatModels();
+        for (int attempt = 0; attempt < models.size() * MAX_PASSES; attempt++) {
+            String model = models.get(attempt % models.size());
             if (restart) {
                 onRestart.run();
                 restart = false;
+            }
+            if (attempt > 0 && attempt % models.size() == 0) {
+                pause();
             }
             boolean[] sentText = {false};
             try {
@@ -119,15 +128,21 @@ public class CoachService {
             } catch (RuntimeException e) {
                 last = e;
                 log.warn("Coach model {} failed: {}", model, e.getMessage());
-                if (sentText[0]) {
-                    if (!(e instanceof GeminiClient.GeminiException)) {
-                        break; // not the model's fault (e.g. the browser closed the stream)
-                    }
-                    restart = true;
+                if (!(e instanceof GeminiClient.GeminiException) || Thread.currentThread().isInterrupted()) {
+                    break; // not the model's fault (e.g. the browser closed the stream)
                 }
+                restart = sentText[0];
             }
         }
         throw new CoachUnavailableException(last != null ? last.getMessage() : "no model configured", last);
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(PASS_PAUSE_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void run(String model, String question, Long matchId, String pageContext, List<ChatMessage> history, CoachCaller caller,
