@@ -45,6 +45,17 @@ class CoachInsightTextTest {
     }
 
     @Test
+    void aChangeOfEndsKeepsTheNames() {
+        List<AiEvent> events = List.of(EVENTS.get(0), EVENTS.get(1),
+                AiEvent.builder().playerSide("LOWER").hitterName("An Se Young").build(),
+                AiEvent.builder().playerSide("UPPER").hitterName("An").build(),
+                AiEvent.builder().playerSide("LOWER").hitterName("An Se Young").build(),
+                AiEvent.builder().playerSide("UPPER").hitterName("An").build());
+
+        assertThat(CoachInsightText.current(INSIGHTS, match("PLAYER_A"), events, null)).isEqualTo(INSIGHTS);
+    }
+
+    @Test
     void theScoreIsTheOneOfTheMatchCard() {
         MatchResult won = new MatchResult(List.of(new MatchResult.GameScore(18, 21, true),
                 new MatchResult.GameScore(21, 15, true), new MatchResult.GameScore(12, 21, true)), "PLAYER_B", 90);
