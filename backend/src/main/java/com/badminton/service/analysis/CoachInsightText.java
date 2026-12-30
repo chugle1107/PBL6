@@ -60,13 +60,13 @@ final class CoachInsightText {
         return Map.of(writtenUpper, upper, writtenLower, lower);
     }
 
+    /** Who the worker put on a half at the start: later in the match the players have changed ends. */
     private static String writtenName(List<AiEvent> events, String side) {
         return events.stream()
                 .filter(e -> side.equalsIgnoreCase(e.getPlayerSide()))
                 .map(AiEvent::getHitterName)
                 .filter(Objects::nonNull)
-                .collect(Collectors.groupingBy(name -> name, Collectors.counting()))
-                .entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+                .findFirst().orElse(null);
     }
 
     /** Both names in one pass, so that swapping two names does not turn the first one back. */

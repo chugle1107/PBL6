@@ -31,6 +31,7 @@ import pika
 from psycopg2.extras import Json, execute_values
 
 from app.config import settings
+from app.court_ends import to_court_halves
 from app.infrastructure.database import (
     JobCancelled,
     StageReporter,
@@ -430,7 +431,8 @@ def save_ai_results_to_database(analysis_id: int, match_id: int, result: Dict[st
     try:
         predictions = result.get("predictions", [])
         scoreboard = result.get("scoreboard", {})
-        rallies_data = scoreboard.get("rallies", [])
+        # Everything stored per player below keeps the pipeline's sides; events and rallies need court halves.
+        half_predictions, rallies_data = to_court_halves(predictions, scoreboard)
         timing = result.get("timing_seconds", {})
 
         # Make redelivery/retry idempotent for the same analysis record.
@@ -442,7 +444,7 @@ def save_ai_results_to_database(analysis_id: int, match_id: int, result: Dict[st
         cur.execute("DELETE FROM ai_events WHERE analysis_id = %s", (analysis_id,))
 
         # 1. Lưu từng sự kiện cú đánh vào ai_events
-        created_event_ids = _insert_events(cur, analysis_id, predictions)
+        created_event_ids = _insert_events(cur, analysis_id, half_predictions)
 
         # 2. Lưu từng hiệp đấu vào rallies
         rally_rows: List[tuple] = []
