@@ -11,7 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -35,6 +37,9 @@ public class CoachService {
     /** "[Pha cầu #X - mm:ss]", or "[Trận #M - Pha cầu #X - mm:ss]" for a rally of a named match. */
     private static final Pattern CITATION =
             Pattern.compile("\\[(?:Trận\\s*#(\\d+)\\s*-\\s*)?Pha cầu #(\\d+)\\s*-\\s*(\\d+):(\\d+)\\]");
+
+    /** A score such as "21-17" or "14 - 16", not part of a date or a longer number. */
+    private static final Pattern SCORE = Pattern.compile("(?<![\\d.,/:-])(\\d{1,2})(\\s*-\\s*)(\\d{1,2})(?![\\d/:-])");
 
     static final String SYSTEM_PROMPT = """
             Bạn là BadmintonAI Coach - Huấn luyện viên ảo và Chuyên gia trinh sát chiến thuật cầu lông chuyên nghiệp trên nền tảng Badminton Platform.
@@ -120,10 +125,18 @@ public class CoachService {
             }
             boolean[] sentText = {false};
             try {
-                run(model, question, matchId, pageContext, history, caller, text -> {
+                StringBuilder full = new StringBuilder();
+                ArrayNode toolResults = run(model, question, matchId, pageContext, history, caller, text -> {
                     sentText[0] = true;
+                    full.append(text);
                     onText.accept(text);
                 });
+                String repaired = repairScores(full.toString(), toolResults);
+                if (!repaired.contentEquals(full)) {
+                    log.info("Coach model {} dropped a digit of a score; answer repaired", model);
+                    onRestart.run();
+                    onText.accept(repaired);
+                }
                 return;
             } catch (RuntimeException e) {
                 last = e;
@@ -145,7 +158,44 @@ public class CoachService {
         }
     }
 
-    private void run(String model, String question, Long matchId, String pageContext, List<ChatMessage> history, CoachCaller caller,
+    /**
+     * The light model now and then drops a digit when it copies a score ("2-17" for "21-17"). A score that no tool
+     * returned, and that is one digit short of exactly one game score that a tool did return, becomes that one.
+     */
+    static String repairScores(String answer, JsonNode toolResults) {
+        Set<String> known = scores(toolResults.toString());
+        Set<String> games = scores(String.join(" ", toolResults.findValuesAsText("score_by_game")));
+        return SCORE.matcher(answer).replaceAll(m -> {
+            String a = m.group(1), b = m.group(3);
+            if (known.contains(a + "-" + b)) {
+                return Matcher.quoteReplacement(m.group());
+            }
+            List<String> meant = games.stream().filter(g -> {
+                String[] s = g.split("-");
+                return s[1].equals(b) && b.length() == 2 && isOneDigitShort(a, s[0])
+                        || s[0].equals(a) && a.length() == 2 && isOneDigitShort(b, s[1]);
+            }).toList();
+            return Matcher.quoteReplacement(meant.size() == 1 ? meant.get(0).replace("-", m.group(2)) : m.group());
+        });
+    }
+
+    private static boolean isOneDigitShort(String written, String real) {
+        return written.length() == 1 && real.length() == 2 && real.contains(written);
+    }
+
+    /** The scores in the text, each in both player orders. */
+    private static Set<String> scores(String text) {
+        Set<String> out = new HashSet<>();
+        Matcher m = SCORE.matcher(text);
+        while (m.find()) {
+            out.add(m.group(1) + "-" + m.group(3));
+            out.add(m.group(3) + "-" + m.group(1));
+        }
+        return out;
+    }
+
+    /** One answer by one model; returns the results of the tools it called. */
+    private ArrayNode run(String model, String question, Long matchId, String pageContext, List<ChatMessage> history, CoachCaller caller,
                      Consumer<String> onText) {
         ArrayNode contents = objectMapper.createArrayNode();
         for (ChatMessage m : history) {
@@ -159,6 +209,7 @@ public class CoachService {
         body.putArray("tools").addObject().set("functionDeclarations", tools.declarations());
         body.putObject("generationConfig").put("temperature", 0.3);
 
+        ArrayNode toolResults = objectMapper.createArrayNode();
         boolean answered = false;
         for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
             // The model's parts are sent back unchanged (thought signatures included), as Gemini requires.
@@ -200,6 +251,7 @@ public class CoachService {
                 ObjectNode fr = responses.addObject().putObject("functionResponse");
                 fr.put("name", name);
                 fr.set("response", objectMapper.valueToTree(result));
+                toolResults.add(fr.get("response"));
             }
             ObjectNode toolTurn = contents.addObject();
             toolTurn.put("role", "user");
@@ -208,6 +260,7 @@ public class CoachService {
         if (!answered) {
             throw new GeminiClient.GeminiException(model + " returned no answer");
         }
+        return toolResults;
     }
 
     private static String systemPrompt(Long matchId, String pageContext) {

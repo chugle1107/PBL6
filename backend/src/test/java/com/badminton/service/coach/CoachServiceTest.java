@@ -171,6 +171,21 @@ class CoachServiceTest {
     }
 
     @Test
+    void repairsAScoreThatLostADigit() throws Exception {
+        JsonNode tools = mapper.readTree("""
+                [{"match_1":{"date":"2026-08-23","score_by_game":"An - Aka: ván 1: 21-17, ván 2: 21-15"},
+                  "match_2":{"score_by_game":"An - Aka: ván 1: 23-21, ván 2: 21-12"},
+                  "rallies":[{"score_after":"An 1 - 12 Aka"}]}]""");
+
+        assertThat(CoachService.repairScores("Thắng 2-17, 21-15", tools)).isEqualTo("Thắng 21-17, 21-15");
+        assertThat(CoachService.repairScores("Aka thua 17 - 2", tools)).isEqualTo("Aka thua 17 - 21");
+        // Right scores, games won, dates, rally times and a score that a rally really had stay as they are.
+        String right = "Thắng 2-0 (21-17, 21-15) ngày 23-08-2026, dẫn 1-12 [Pha cầu #2 - 17:21]";
+        assertThat(CoachService.repairScores(right, tools)).isEqualTo(right);
+        assertThat(CoachService.repairScores("Dẫn 5-17", tools)).isEqualTo("Dẫn 5-17");
+    }
+
+    @Test
     void extractsRallyLinks() {
         List<VideoCitation> citations = CoachService.extractCitations(
                 "Xem [Pha cầu #3 - 01:56] và [Pha cầu #12 - 10:05], không phải [Pha cầu #x].", null);
