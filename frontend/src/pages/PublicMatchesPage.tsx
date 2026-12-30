@@ -10,8 +10,12 @@ import type { Match } from '../types/match';
 
 const PAGE_SIZE = 12;
 
-/** The match opened first: the one with the most analysed rallies. */
+/** An Se Young - Akane Yamaguchi, the pair with the most matches: the one the demo opens with. */
+const PINNED_MATCH_ID = 298;
+
+/** The match opened first: the pinned one, or the one with the most analysed rallies when it is not public. */
 const pickFeatured = (matches: Match[]) =>
+  matches.find((m) => m.id === PINNED_MATCH_ID) ??
   matches.reduce<Match | null>((best, m) => ((m.totalRallies ?? 0) > (best?.totalRallies ?? 0) ? m : best), null);
 
 /** Every player in the library, most matches first, for the filter. */
@@ -43,7 +47,7 @@ const FeaturedMatch: React.FC<{ match: Match }> = ({ match }) => {
       </Link>
       <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col gap-5">
         <div className="space-y-1">
-          <h2 id="featured-title" className="text-sm font-semibold text-pitch">Trận nhiều pha cầu nhất</h2>
+          <h2 id="featured-title" className="text-sm font-semibold text-pitch">Trận nổi bật</h2>
           {event && <p className="text-sm text-ink/65">{event}</p>}
         </div>
         <ScoreRows match={match} size="feature" />
