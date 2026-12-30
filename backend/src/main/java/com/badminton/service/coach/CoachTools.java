@@ -27,12 +27,16 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * The functions Gemini may call while answering. Each one checks access the same way as the web app: a published
@@ -69,6 +73,15 @@ public class CoachTools {
                 Map.of("query", prop("string", "Câu hỏi hoặc từ khóa cần tra cứu"),
                         "category", prop("string", "Tùy chọn: rules, tactics, techniques hoặc fitness_injury")),
                 List.of("query"));
+        declare(list, "find_matches",
+                "Tìm các trận đã phân tích mà người dùng được xem, theo tên tay vợt và/hoặc tên giải, trận mới nhất trước. "
+                        + "Trả về match_id, tên trận, hai tay vợt, ngày, tỷ số, người thắng. Dùng để biết match_id trước khi gọi các công cụ khác, "
+                        + "hoặc khi người dùng hỏi thư viện có trận nào. Bỏ trống mọi điều kiện để lấy các trận mới nhất.",
+                Map.of("player_name", prop("string", "Tùy chọn: tên tay vợt (có thể chỉ một phần tên)"),
+                        "opponent_name", prop("string", "Tùy chọn: tên tay vợt còn lại của trận"),
+                        "tournament", prop("string", "Tùy chọn: tên giải, năm hoặc từ trong tên trận"),
+                        "limit", prop("integer", "Số trận tối đa, mặc định 5")),
+                List.of());
         declare(list, "get_match_statistics",
                 "Thống kê tổng thể một trận: hai tay vợt, tỷ số từng ván, người thắng, tổng số cú đánh, số cú của mỗi tay vợt, thời lượng trung bình pha cầu.",
                 Map.of("match_id", prop("integer", "ID trận đấu")), List.of("match_id"));
@@ -120,6 +133,7 @@ public class CoachTools {
         try {
             return switch (name) {
                 case "search_badminton_knowledge" -> searchKnowledge(text(args, "query"), text(args, "category"));
+                case "find_matches" -> findMatches(args, caller);
                 case "get_match_statistics" -> matchStatistics(args.path("match_id").asLong(), caller);
                 case "get_match_rallies" -> Map.of("rallies",
                         matchRallies(args.path("match_id").asLong(), args.path("limit").asInt(60), caller));
@@ -154,6 +168,60 @@ public class CoachTools {
                     "similarity", round(c.similarity(), 3)));
         }
         return Map.of("results", chunks);
+    }
+
+    private Object findMatches(JsonNode args, CoachCaller caller) {
+        String player = text(args, "player_name");
+        String opponent = text(args, "opponent_name");
+        String tournament = text(args, "tournament");
+        List<CoachQueryRepository.MatchCard> visible =
+                coachQueryRepository.visibleAnalysedMatches(caller.userId(), caller.admin(), 200);
+        List<CoachQueryRepository.MatchCard> found = visible.stream()
+                .filter(m -> isBetween(m, player, opponent))
+                .filter(m -> hasWords(m.title() + " " + m.description() + " " + m.matchDate(), tournament))
+                .sorted(Comparator.comparing(CoachQueryRepository.MatchCard::matchDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(CoachQueryRepository.MatchCard::id).reversed())
+                .toList();
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("total_matched", found.size());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (CoachQueryRepository.MatchCard m : found.subList(0, Math.min(Math.max(1, Math.min(args.path("limit").asInt(5), 20)), found.size()))) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("match_id", m.id());
+            item.put("title", m.title());
+            item.put("player_a", m.playerAName());
+            item.put("player_b", m.playerBName());
+            item.put("date", m.matchDate() == null ? null : m.matchDate().toString());
+            putResult(item, matchAccess.findActive(m.id()));
+            out.add(item);
+        }
+        res.put("matches", out);
+        if (found.isEmpty()) {
+            // The names there are, so a misspelt or partial name can be matched to the right player.
+            res.put("players_available", visible.stream()
+                    .flatMap(m -> Stream.of(m.playerAName(), m.playerBName())).filter(Objects::nonNull).distinct().sorted().toList());
+        }
+        return res;
+    }
+
+    /** Whether the match has the player and, on the other side of the net, the opponent; null names match anyone. */
+    private static boolean isBetween(CoachQueryRepository.MatchCard m, String player, String opponent) {
+        return hasWords(m.playerAName(), player) && hasWords(m.playerBName(), opponent)
+                || hasWords(m.playerBName(), player) && hasWords(m.playerAName(), opponent);
+    }
+
+    /** Whether every wanted word starts a word of the text, in any order, ignoring case, accents and punctuation. */
+    private static boolean hasWords(String text, String wanted) {
+        if (wanted == null) {
+            return true;
+        }
+        List<String> words = words(text);
+        return words(wanted).stream().allMatch(w -> words.stream().anyMatch(t -> t.startsWith(w)));
+    }
+
+    private static List<String> words(String s) {
+        String plain = Normalizer.normalize(lower(s).replace('đ', 'd'), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return Arrays.stream(plain.split("[^\\p{L}\\p{N}]+")).filter(w -> !w.isEmpty()).toList();
     }
 
     private Object matchStatistics(long matchId, CoachCaller caller) {

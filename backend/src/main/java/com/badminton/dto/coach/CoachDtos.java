@@ -66,7 +66,7 @@ public final class CoachDtos {
             @JsonProperty("player_a") String playerA,
             @JsonProperty("player_b") String playerB,
             String score,
-            @JsonProperty("total_strokes") int totalStrokes) {
+            @JsonProperty("match_date") String matchDate) {
     }
 
     public record MatchOptions(List<MatchOption> matches) {

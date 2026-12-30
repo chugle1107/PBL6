@@ -259,19 +259,19 @@ test.describe('Người dùng đã đăng nhập', () => {
       await page.goto('/players');
       await expect(page.getByRole('button', { name: 'Trợ lý AI Coach' })).toHaveCount(0);
       await page.getByRole('button', { name: 'Mở trợ lý ảo AI' }).click();
-      const input = page.getByPlaceholder(/Hỏi về luật BWF/);
+      const input = page.getByPlaceholder(/Hỏi về trận đấu/);
       await input.fill('Một ván đấu đơn kết thúc ở bao nhiêu điểm?');
       await input.press('Enter');
       await expect(page.getByText(/21/).last()).toBeVisible({ timeout: 90_000 });
       // The stream must also end cleanly: a broken end (e.g. the ASYNC dispatch denied) replaces the answer.
-      await expect(page.getByTitle('Bắt đầu cuộc trò chuyện mới (+)')).toBeEnabled();
+      await expect(page.getByTitle('Cuộc trò chuyện mới')).toBeEnabled();
       await page.waitForTimeout(5_000);
       await expect(page.getByText(/Không kết nối được tới Huấn luyện viên AI/)).toHaveCount(0);
 
       await page.getByTitle('Xem lịch sử hội thoại').click();
       await expect(page.getByRole('heading', { name: 'Lịch sử hội thoại' })).toBeVisible();
       await page.getByTitle('Quay lại khung chat').click();
-      await page.getByTitle('Bắt đầu cuộc trò chuyện mới (+)').click();
+      await page.getByTitle('Cuộc trò chuyện mới').click();
       await expect(page.getByText(/Xin chào! Tôi là/).last()).toBeVisible();
       done();
     });
@@ -293,9 +293,9 @@ test.describe('Người dùng đã đăng nhập', () => {
       await page.goto('/players');
       await page.getByRole('button', { name: 'Mở trợ lý ảo AI' }).click();
       // The widget reopens the account's last conversation; start a fresh one so the reply is the mocked one.
-      await page.getByTitle('Bắt đầu cuộc trò chuyện mới (+)').click();
+      await page.getByTitle('Cuộc trò chuyện mới').click();
       await expect(page.getByText(/Xin chào! Tôi là/).last()).toBeVisible();
-      const input = page.getByPlaceholder(/Hỏi về luật BWF/);
+      const input = page.getByPlaceholder(/Hỏi về trận đấu/);
       await input.fill('Luật giao cầu?');
       await input.press('Enter');
 

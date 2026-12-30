@@ -204,7 +204,7 @@ public class CoachChatService {
             String score = r == null || r.games().isEmpty() ? "-" : r.games().stream()
                     .map(g -> g.scoreA() + "-" + g.scoreB()).collect(Collectors.joining(", "));
             return new MatchOption(c.id(), c.title(), c.playerAName(), c.playerBName(), score,
-                    c.totalStrokes() == null ? 0 : c.totalStrokes());
+                    c.matchDate() == null ? null : c.matchDate().toString());
         }).toList());
     }
 

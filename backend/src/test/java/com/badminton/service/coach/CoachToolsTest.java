@@ -22,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -94,6 +95,40 @@ class CoachToolsTest {
         assertThat(errors).containsEntry("total_matched", 1);
         assertThat((String) ((List<Map<String, Object>>) errors.get("rallies")).get(0).get("ending"))
                 .startsWith("Momota mất điểm sau cú đập cầu");
+    }
+
+    private static CoachQueryRepository.MatchCard card(long id, String title, String a, String b, String date) {
+        return new CoachQueryRepository.MatchCard(id, title, a, b, null, 100, 10, null, null, null, LocalDate.parse(date));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Object> foundIds(String field, String value, String field2, String value2) {
+        Map<String, Object> result = (Map<String, Object>) tools.call("find_matches",
+                mapper.createObjectNode().put(field, value).put(field2, value2), CoachCaller.GUEST);
+        return ((List<Map<String, Object>>) result.get("matches")).stream().map(m -> m.get("match_id")).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void findMatchesByNameTournamentAndDate() {
+        when(coachQueryRepository.visibleAnalysedMatches(null, false, 200)).thenReturn(List.of(
+                card(9, "Asian Games 2026", "Nguyễn Thùy Linh", "Pusarla V. Sindhu", "2026-01-01"),
+                card(3, "World Tour Finals 2025", "An Se Young", "Akane Yamaguchi", "2025-12-20"),
+                card(2, "World Championships 2026", "Akane Yamaguchi", "An Se Young", "2026-08-23")));
+        when(matchAccess.findActive(any())).thenReturn(privateMatch);
+
+        // Newest match first, by its date and not its id.
+        assertThat(foundIds("player_name", "an se young", "tournament", "")).containsExactly(2L, 3L);
+        assertThat(foundIds("player_name", "Young An", "opponent_name", "yamaguchi")).containsExactly(2L, 3L);
+        assertThat(foundIds("player_name", "nguyen thuy linh", "opponent_name", "P.V. Sindhu")).containsExactly(9L);
+        assertThat(foundIds("player_name", "Akane", "tournament", "finals 2025")).containsExactly(3L);
+        // Both names must not be found in the same player.
+        assertThat(foundIds("player_name", "Akane", "opponent_name", "Yamaguchi")).isEmpty();
+
+        Map<String, Object> none = (Map<String, Object>) tools.call("find_matches",
+                mapper.createObjectNode().put("player_name", "Lin Dan"), CoachCaller.GUEST);
+        assertThat(none).containsEntry("total_matched", 0);
+        assertThat((List<String>) none.get("players_available")).contains("An Se Young", "Akane Yamaguchi");
     }
 
     @SuppressWarnings("unchecked")

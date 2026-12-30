@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,7 +25,7 @@ public class CoachQueryRepository {
     /** One analysed match with its current statistics (null fields when that analysis has none). */
     public record MatchCard(Long id, String title, String playerAName, String playerBName, String description,
                             Integer totalStrokes, Integer totalRallies, BigDecimal avgStrokesPerRally,
-                            BigDecimal avgRallyDuration, Integer forehandCount) {
+                            BigDecimal avgRallyDuration, Integer forehandCount, LocalDate matchDate) {
     }
 
     /**
@@ -51,7 +52,7 @@ public class CoachQueryRepository {
      */
     public List<MatchCard> visibleAnalysedMatches(Long userId, boolean admin, int limit) {
         String sql = """
-                SELECT m.id, m.title, m.player_a_name, m.player_b_name, m.description,
+                SELECT m.id, m.title, m.player_a_name, m.player_b_name, m.description, m.match_date,
                        s.total_strokes, s.total_rallies, s.avg_strokes_per_rally, s.avg_rally_duration, s.forehand_count
                 FROM matches m
                 JOIN LATERAL (
@@ -78,7 +79,8 @@ public class CoachQueryRepository {
                 rs.getLong("id"), rs.getString("title"), rs.getString("player_a_name"), rs.getString("player_b_name"),
                 rs.getString("description"), (Integer) rs.getObject("total_strokes"),
                 (Integer) rs.getObject("total_rallies"), rs.getBigDecimal("avg_strokes_per_rally"),
-                rs.getBigDecimal("avg_rally_duration"), (Integer) rs.getObject("forehand_count")), args.toArray());
+                rs.getBigDecimal("avg_rally_duration"), (Integer) rs.getObject("forehand_count"),
+                rs.getObject("match_date", LocalDate.class)), args.toArray());
     }
 
     private static String toVectorLiteral(List<Double> values) {

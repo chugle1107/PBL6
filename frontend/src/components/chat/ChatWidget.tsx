@@ -80,9 +80,17 @@ interface MatchOption {
   title: string;
   player_a: string;
   player_b: string;
+  /** Games seen in the video, "21-15, 18-21"; "-" when unknown. */
   score: string;
-  total_strokes: number;
+  match_date: string | null;
 }
+
+const matchName = (m: MatchOption) => `${m.player_a} – ${m.player_b}`;
+const matchDay = (m: MatchOption) => m.match_date?.split('-').reverse().join('/');
+const matchOptionLabel = (m: MatchOption) =>
+  [matchName(m), matchDay(m), m.score !== '-' && m.score].filter(Boolean).join(' · ');
+const sharePlayer = (x: MatchOption, y: MatchOption) =>
+  [x.player_a, x.player_b].some(p => p === y.player_a || p === y.player_b);
 
 // The coach is part of the Spring Boot API, so it goes through the same base URL (Vite proxies /api).
 const COACH_API_URL = `${import.meta.env.VITE_API_URL || '/api'}/coach`;
@@ -100,29 +108,28 @@ function randomId(): string {
 const WELCOME_MESSAGE: Message = {
   id: 'welcome',
   role: 'assistant',
-  content: 'Xin chào! Tôi là **BadmintonAI Coach** — Huấn luyện viên ảo & Chuyên gia trinh sát chiến thuật của bạn.\n\nTôi có thể giải đáp **Luật BWF**, tư vấn **chiến thuật & kỹ thuật**, **so sánh phong độ giữa 2 trận đấu**, hoặc **gợi ý trận đấu phù hợp theo sở thích & phong cách của bạn**.',
-  timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  content: 'Xin chào! Tôi là trợ lý cầu lông của bạn. Bạn có thể hỏi về:\n- **Trận đấu và vận động viên** trong thư viện: tỷ số, điểm yếu, các pha đáng xem\n- **So sánh** hai trận của cùng một người\n- **Luật, kỹ thuật và chiến thuật** cầu lông\n\nCứ gọi tên vận động viên hoặc giải đấu, tôi sẽ tự tìm trận.'
 };
 
 // Các tùy chọn cho Khảo sát sở thích gợi ý trận đấu
 const STYLE_OPTIONS = [
-  { id: 'attack', label: '⚔️ Tấn công áp đảo, đập cầu uy lực', desc: 'Thích xem những pha smash cháy sân như Viktor Axelsen, Lee Zii Jia' },
-  { id: 'defense', label: '🛡️ Phòng thủ phản công, kiểm soát bền bỉ', desc: 'Kiểm soát nhịp độ, điều cầu 4 góc mẫu mực như Kento Momota' },
-  { id: 'speed', label: '⚡ Tốc độ cao, bắt lưới & phản tạt nhanh', desc: 'Di chuyển thần tốc, gài lưới chớp nhoáng như Anthony Ginting' },
-  { id: 'tactical', label: '🧠 Tinh quái, điều cầu biến hóa', desc: 'Đánh lừa hướng cầu, kỹ thuật tinh tế như Chou Tien Chen, Shi Yuqi' },
+  { id: 'attack', label: 'Tấn công áp đảo, đập cầu uy lực', desc: 'Những pha đập cầu mạnh như Viktor Axelsen, Lee Zii Jia' },
+  { id: 'defense', label: 'Phòng thủ phản công, kiểm soát bền bỉ', desc: 'Kiểm soát nhịp độ, điều cầu 4 góc mẫu mực như Kento Momota' },
+  { id: 'speed', label: 'Tốc độ cao, bắt lưới & phản tạt nhanh', desc: 'Di chuyển thần tốc, gài lưới chớp nhoáng như Anthony Ginting' },
+  { id: 'tactical', label: 'Tinh quái, điều cầu biến hóa', desc: 'Đánh lừa hướng cầu, kỹ thuật tinh tế như Chou Tien Chen, Shi Yuqi' },
 ];
 
 const SHOT_OPTIONS = [
-  { id: 'smash', label: '💥 Jump smash cắm sàn / Đập chéo sân' },
-  { id: 'drop', label: '🪶 Drop shot siết lưới / Cắt cầu rơi sát mép' },
-  { id: 'net', label: '🏸 Gài lưới đổi hướng & Chụp lưới phản xạ' },
-  { id: 'footwork', label: '🏃 Bộ chân di chuyển 4 góc & Thủ cầu búng góc' },
+  { id: 'smash', label: 'Bật nhảy đập cầu, đập chéo sân' },
+  { id: 'drop', label: 'Bỏ nhỏ, cắt cầu rơi sát lưới' },
+  { id: 'net', label: 'Gài lưới đổi hướng, chụp lưới' },
+  { id: 'footwork', label: 'Bộ chân bốn góc, thủ cầu' },
 ];
 
 const PACE_OPTIONS = [
-  { id: 'finals', label: '🏆 Đỉnh cao chung kết giải lớn (World Tour / All England)' },
-  { id: 'marathon', label: '⏳ Siêu marathon giằng co nghẹt thở (> 20 cú đánh/pha)' },
-  { id: 'fast', label: '⚡ Tiết tấu nhanh gọn, kết thúc dứt khoát' },
+  { id: 'finals', label: 'Chung kết giải lớn (World Tour, All England)' },
+  { id: 'marathon', label: 'Giằng co dài, nhiều pha trên 20 cú' },
+  { id: 'fast', label: 'Nhanh gọn, kết thúc dứt khoát' },
 ];
 
 /** The page the user is on, for the coach: the tab title without the site name, only on pages about a person. */
@@ -177,10 +184,14 @@ export const ChatWidget: React.FC = () => {
   // Set once the user starts or continues a conversation: a restore still loading must not replace it.
   const userActedRef = useRef(false);
   const chatWindowRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   // Nhận diện matchId từ URL (ví dụ: /matches/2 hoặc /public-matches/2/replay)
   const matchMatch = location.pathname.match(/\/(?:matches|public-matches)\/(\d+)/);
   const currentMatchId = matchMatch ? parseInt(matchMatch[1], 10) : undefined;
+  // The player whose profile is open, for the suggested questions and the matches picked to compare.
+  const playerPath = location.pathname.match(/^\/players\/([^/]+)/)?.[1];
+  const currentPlayer = playerPath ? decodeURIComponent(playerPath) : undefined;
 
   // Cô lập phiên chat theo từng Người dùng / Khách để ngăn ngừa rò rỉ tin nhắn giữa các tài khoản
   const userJson = localStorage.getItem('user_info');
@@ -210,7 +221,6 @@ export const ChatWidget: React.FC = () => {
 
   // Tải danh sách các trận đấu có số liệu thống kê để phục vụ So sánh phong độ (có truyền JWT xác thực)
   const fetchAvailableMatches = useCallback(async () => {
-    if (availableMatches.length > 0) return;
     setLoadingMatches(true);
     try {
       const token = await validAccessToken();
@@ -220,23 +230,28 @@ export const ChatWidget: React.FC = () => {
       const res = await fetch(`${COACH_API_URL}/matches`, { headers });
       const data = await res.json();
       if (data && data.matches) {
-        setAvailableMatches(data.matches);
-        if (data.matches.length >= 2) {
-          const defaultA = currentMatchId && data.matches.some((m: MatchOption) => m.id === currentMatchId)
-            ? currentMatchId
-            : data.matches[0].id;
-          const otherMatches = data.matches.filter((m: MatchOption) => m.id !== defaultA);
-          const defaultB = otherMatches.length > 0 ? otherMatches[0].id : data.matches[1].id;
-          setSelectedMatchA(defaultA);
-          setSelectedMatchB(defaultB);
-        }
+        const list = (data.matches as MatchOption[])
+          .sort((x, y) => (y.match_date ?? '').localeCompare(x.match_date ?? '') || y.id - x.id);
+        setAvailableMatches(list);
+        // Start from two matches worth comparing: the match or player on screen, else the newest pair with a player in common.
+        const candidates = currentMatchId
+          ? list.filter(m => m.id === currentMatchId)
+          : currentPlayer
+          ? list.filter(m => m.player_a === currentPlayer || m.player_b === currentPlayer)
+          : list;
+        const partner = (a: MatchOption) => list.find(b =>
+          b.id !== a.id && (currentPlayer ? b.player_a === currentPlayer || b.player_b === currentPlayer : sharePlayer(a, b)));
+        const first = candidates.find(partner) ?? candidates[0] ?? list[0];
+        const second = first && (partner(first) ?? list.find(m => m.id !== first.id));
+        setSelectedMatchA(first?.id ?? '');
+        setSelectedMatchB(second?.id ?? '');
       }
     } catch (err) {
       console.warn('Lỗi lấy danh sách trận đấu:', err);
     } finally {
       setLoadingMatches(false);
     }
-  }, [availableMatches.length, currentMatchId]);
+  }, [currentMatchId, currentPlayer]);
 
   // Bật/tắt ghi âm micro giọng nói (Speech-to-Text)
   const toggleListening = () => {
@@ -428,6 +443,10 @@ export const ChatWidget: React.FC = () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) inputRef.current?.focus({ preventScroll: true });
   }, [isOpen]);
 
   const lastQuestionId = [...messages].reverse().find(m => m.role === 'user')?.id;
@@ -691,35 +710,40 @@ export const ChatWidget: React.FC = () => {
     }
     const matchAInfo = availableMatches.find(m => m.id === selectedMatchA);
     const matchBInfo = availableMatches.find(m => m.id === selectedMatchB);
-    const labelA = matchAInfo ? `${matchAInfo.player_a} vs ${matchAInfo.player_b}` : `#${selectedMatchA}`;
-    const labelB = matchBInfo ? `${matchBInfo.player_a} vs ${matchBInfo.player_b}` : `#${selectedMatchB}`;
+    if (!matchAInfo || !matchBInfo) return;
+    const label = (m: MatchOption) => [`#${m.id} ${matchName(m)}`, matchDay(m)].filter(Boolean).join(', ');
 
-    const prompt = `Hãy phân tích và so sánh chi tiết phong độ thi đấu giữa Trận #${selectedMatchA} (${labelA}) và Trận #${selectedMatchB} (${labelB}). Lập bảng so sánh chỉ số trực quan và đưa ra nhận xét chiến thuật của HLV.`;
+    const prompt = `So sánh phong độ hai trận:\n- Trận ${label(matchAInfo)}\n- Trận ${label(matchBInfo)}`;
     handleSendMessage(prompt);
   };
 
   // Kích hoạt khảo sát sở thích & Gợi ý trận đấu từ Questionnaire Modal
   const handleExecuteRecommendation = () => {
-    const prompt = `Hãy gợi ý cho tôi các trận đấu cầu lông phù hợp nhất với sở thích của tôi:
-- Phong cách chơi ưa thích: ${selectedStyle}
-- Kỹ thuật / Cú đánh muốn học hỏi: ${selectedShot}
-- Nhịp độ và tính chất trận đấu: ${selectedPace}
-Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tôi và kèm thẻ xem trận đấu!`;
+    const prompt = `Gợi ý trận hợp với sở thích của tôi:
+- Phong cách: ${selectedStyle}
+- Cú đánh muốn học: ${selectedShot}
+- Nhịp độ: ${selectedPace}`;
     handleSendMessage(prompt);
   };
 
   const quickPrompts = currentMatchId
     ? [
-        `Phân tích trận đấu số ${currentMatchId} cho tôi?`,
-        '🎯 Gợi ý trận đấu phù hợp theo sở thích',
-        'So sánh trận này với trận trước đó của cùng vận động viên',
-        'Các pha cầu giằng co dài nhất trận này?'
+        'Phân tích trận này',
+        'Các pha giằng co dài nhất trận này',
+        'Vì sao người thua mất điểm nhiều?',
+        'So sánh với trận khác của cùng vận động viên'
+      ]
+    : currentPlayer
+    ? [
+        `Điểm yếu của ${currentPlayer} là gì?`,
+        `So sánh hai trận gần nhất của ${currentPlayer}`,
+        `Nên đánh thế nào để thắng ${currentPlayer}?`
       ]
     : [
-        '🎯 Gợi ý trận đấu phù hợp theo sở thích',
-        'So sánh phong độ hai trận gần nhất trong thư viện',
-        'Luật giao cầu BWF mới nhất cao tối đa bao nhiêu?',
-        'Chiến thuật khắc chế đối thủ hay đập cầu?'
+        'Thư viện có những trận nào mới nhất?',
+        'So sánh hai trận gần nhất của An Se Young',
+        'Giao cầu được cao tối đa bao nhiêu?',
+        'Cách khắc chế đối thủ hay đập cầu'
       ];
 
   // Định dạng nội dung tin nhắn, hỗ trợ Headings, Lists, Bold, Clickable Citations, Match Links và Markdown Tables
@@ -753,7 +777,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
             <thead className="bg-slate-100 text-slate-900 font-semibold border-b border-slate-200">
               <tr>
                 {headers.map((h, i) => (
-                  <th key={i} className="px-2.5 py-1.5 whitespace-nowrap">{renderBoldAndCitations(h, tableMatchId)}</th>
+                  <th key={i} className="px-2.5 py-1.5 align-bottom">{renderBoldAndCitations(h, tableMatchId)}</th>
                 ))}
               </tr>
             </thead>
@@ -761,7 +785,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
               {dataRows.map((row, rIdx) => (
                 <tr key={rIdx} className={rIdx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}>
                   {row.map((cell, cIdx) => (
-                    <td key={cIdx} className="px-2.5 py-1.5 font-medium leading-snug">
+                    <td key={cIdx} className="px-2.5 py-1.5 leading-snug align-top">
                       {renderBoldAndCitations(cell, tableMatchId)}
                     </td>
                   ))}
@@ -873,17 +897,16 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
       if (matchLink) {
         const matchId = matchLink[1];
         return (
-          <a
+          <button
             key={i}
-            href={`/public-matches/${matchId}/replay`}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={`Bấm để xem video trận đấu #${matchId}`}
-            className="inline-flex items-center gap-1.5 mx-1 my-0.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-transform hover:scale-105"
+            type="button"
+            onClick={() => navigate(`/public-matches/${matchId}/replay`)}
+            title={`Mở video trận #${matchId}`}
+            className="inline-flex items-center gap-1.5 mx-1 my-0.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
           >
             <Play className="w-3 h-3 fill-current" />
-            Xem trận #{matchId} ngay
-          </a>
+            Xem trận
+          </button>
         );
       }
 
@@ -909,7 +932,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
 
       {/* CỬA SỔ CHAT POPUP (GIAO DIỆN SÁNG - LIGHT THEME) */}
       {isOpen && (
-        <div className="flex flex-col w-[380px] sm:w-[420px] h-[610px] max-h-[calc(100vh-5.5rem)] bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="flex flex-col w-[380px] max-w-[calc(100vw-2rem)] sm:w-[480px] h-[680px] max-h-[calc(100vh-5.5rem)] bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden">
           {/* HEADER TRẮNG SÁNG */}
           <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200/90">
             <div className="flex items-center gap-2">
@@ -947,7 +970,8 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
             </div>
 
             <div className="flex items-center gap-1">
-              {/* NÚT MỚI: GỢI Ý TRẬN ĐẤU THEO SỞ THÍCH */}
+              {/* Inside a panel the title needs the room and the back arrow leads out. */}
+              {!(showHistory || showCompareModal || showRecommendModal) && (<>
               <button
                 onClick={() => {
                   setShowRecommendModal(!showRecommendModal);
@@ -955,13 +979,9 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                   setShowHistory(false);
                 }}
                 title="Khảo sát sở thích & Gợi ý trận đấu"
-                className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-medium ${
-                  showRecommendModal
-                    ? 'bg-amber-500 text-white shadow-xs'
-                    : 'text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200'
-                }`}
+                className="p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200"
               >
-                <Sparkles className="w-4 h-4 text-amber-500 hover:text-amber-600" />
+                <Sparkles className="w-4 h-4 text-emerald-600" />
                 <span className="hidden sm:inline">Gợi ý trận</span>
               </button>
 
@@ -974,15 +994,12 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                   setShowHistory(false);
                 }}
                 title="So sánh phong độ giữa 2 trận đấu"
-                className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-medium ${
-                  showCompareModal
-                    ? 'bg-emerald-600 text-white'
-                    : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200'
-                }`}
+                className="p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200"
               >
-                <Scale className="w-4 h-4" />
+                <Scale className="w-4 h-4 text-emerald-600" />
                 <span className="hidden sm:inline">So sánh</span>
               </button>
+              </>)}
 
               {/* LỊCH SỬ CHAT */}
               <button
@@ -1003,7 +1020,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
               {/* TẠO MỚI */}
               <button
                 onClick={handleNewChat}
-                title="Bắt đầu cuộc trò chuyện mới (+)"
+                title="Cuộc trò chuyện mới"
                 className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 transition-colors"
               >
                 <Plus className="w-4 h-4" />
@@ -1024,19 +1041,13 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
           {showRecommendModal ? (
             <div className="flex-1 p-4 overflow-y-auto bg-slate-50 flex flex-col justify-between space-y-4">
               <div className="space-y-4">
-                <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-3 text-xs text-amber-900 leading-relaxed">
-                  <p className="font-semibold mb-1 flex items-center gap-1.5 text-amber-800">
-                    <Sparkles className="w-4 h-4 text-amber-600" />
-                    Hệ thống gợi ý trận đấu thông minh (Match Recommender):
-                  </p>
-                  Hãy chọn các tiêu chí bạn quan tâm nhất. AI Coach sẽ đối chiếu dữ liệu thống kê của các trận đấu để gợi ý những màn so tài đỉnh cao phù hợp nhất với bạn!
-                </div>
+                <p className="text-sm text-slate-600">Chọn ba điều bạn thích, trợ lý sẽ tìm trận hợp nhất trong thư viện.</p>
 
                 {/* CÂU HỎI 1: PHONG CÁCH CHƠI */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-2 flex items-center gap-1.5">
                     <Target className="w-3.5 h-3.5 text-emerald-600" />
-                    1. Bạn yêu thích phong cách thi đấu nào nhất?
+                    1. Phong cách thi đấu
                   </label>
                   <div className="grid grid-cols-1 gap-1.5">
                     {STYLE_OPTIONS.map(opt => (
@@ -1067,8 +1078,8 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                 {/* CÂU HỎI 2: CÚ ĐÁNH / KỸ THUẬT MUỐN HỌC */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-2 flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-amber-500" />
-                    2. Cú đánh hoặc kỹ thuật bạn muốn học hỏi?
+                    <Zap className="w-3.5 h-3.5 text-emerald-600" />
+                    2. Cú đánh muốn học
                   </label>
                   <div className="grid grid-cols-1 gap-1.5">
                     {SHOT_OPTIONS.map(opt => (
@@ -1078,13 +1089,13 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                         onClick={() => setSelectedShot(opt.label)}
                         className={`w-full text-left p-2 rounded-xl border text-xs transition-all flex items-center gap-2 ${
                           selectedShot === opt.label
-                            ? 'bg-amber-50 border-amber-500 text-amber-950 font-medium shadow-2xs ring-1 ring-amber-400'
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-medium shadow-2xs ring-1 ring-emerald-400'
                             : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
                         }`}
                       >
                         <CheckCircle2
                           className={`w-4 h-4 shrink-0 ${
-                            selectedShot === opt.label ? 'text-amber-600 fill-amber-100' : 'text-slate-300'
+                            selectedShot === opt.label ? 'text-emerald-600 fill-emerald-100' : 'text-slate-300'
                           }`}
                         />
                         <span>{opt.label}</span>
@@ -1096,8 +1107,8 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                 {/* CÂU HỎI 3: NHỊP ĐỘ & TÍNH CHẤT TRẬN ĐẤU */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-2 flex items-center gap-1.5">
-                    <Shield className="w-3.5 h-3.5 text-blue-500" />
-                    3. Nhịp độ và tính chất trận đấu mong muốn?
+                    <Shield className="w-3.5 h-3.5 text-emerald-600" />
+                    3. Nhịp độ trận đấu
                   </label>
                   <div className="grid grid-cols-1 gap-1.5">
                     {PACE_OPTIONS.map(opt => (
@@ -1107,13 +1118,13 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                         onClick={() => setSelectedPace(opt.label)}
                         className={`w-full text-left p-2 rounded-xl border text-xs transition-all flex items-center gap-2 ${
                           selectedPace === opt.label
-                            ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium shadow-2xs ring-1 ring-blue-400'
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-medium shadow-2xs ring-1 ring-emerald-400'
                             : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
                         }`}
                       >
                         <CheckCircle2
                           className={`w-4 h-4 shrink-0 ${
-                            selectedPace === opt.label ? 'text-blue-600 fill-blue-100' : 'text-slate-300'
+                            selectedPace === opt.label ? 'text-emerald-600 fill-emerald-100' : 'text-slate-300'
                           }`}
                         />
                         <span>{opt.label}</span>
@@ -1136,10 +1147,10 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                   type="button"
                   onClick={handleExecuteRecommendation}
                   disabled={loading}
-                  className="flex-[2] py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-600 hover:from-amber-600 hover:to-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition-all shadow-sm flex items-center justify-center gap-1.5"
+                  className="flex-[2] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition-all shadow-sm flex items-center justify-center gap-1.5"
                 >
                   <Sparkles className="w-4 h-4 fill-current" />
-                  Xác nhận & Gợi ý ngay
+                  Tìm trận phù hợp
                 </button>
               </div>
             </div>
@@ -1147,13 +1158,9 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
             /* CHẾ ĐỘ 2: PANEL SO SÁNH PHONG ĐỘ 2 TRẬN ĐẤU */
             <div className="flex-1 p-4 overflow-y-auto bg-slate-50 flex flex-col justify-between">
               <div className="space-y-4">
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 leading-relaxed">
-                  <p className="font-semibold mb-1 flex items-center gap-1.5">
-                    <Scale className="w-4 h-4 text-emerald-700" />
-                    Tính năng so sánh phong độ chéo (Cross-match Analytics):
-                  </p>
-                  AI Coach sẽ lấy số liệu kỹ thuật thực tế của cả 2 trận (tỷ lệ thuận/trái tay, thời lượng rally, các loại điểm số) để đối chiếu sự tiến bộ, điểm rơi thể lực và chiến thuật.
-                </div>
+                <p className="text-sm text-slate-600">
+                  Trợ lý sẽ đối chiếu tỷ số, nhịp độ và cách ghi điểm. Nên chọn hai trận của cùng một vận động viên.
+                </p>
 
                 {loadingMatches ? (
                   <div className="py-12 flex flex-col items-center justify-center text-slate-500 gap-2">
@@ -1164,7 +1171,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                   <div className="space-y-3">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Trận đấu A (Mốc đối chiếu):
+                        Trận thứ nhất
                       </label>
                       <select
                         value={selectedMatchA}
@@ -1172,22 +1179,16 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 shadow-2xs"
                       >
                         {availableMatches.map(m => (
-                          <option key={`a-${m.id}`} value={m.id}>
-                            #{m.id} - {m.player_a} vs {m.player_b} ({m.total_strokes} cú đánh)
+                          <option key={`a-${m.id}`} value={m.id} disabled={m.id === selectedMatchB}>
+                            {matchOptionLabel(m)}
                           </option>
                         ))}
                       </select>
                     </div>
 
-                    <div className="flex justify-center my-1 text-slate-400">
-                      <span className="text-xs font-bold uppercase tracking-wider bg-slate-200/70 px-2 py-0.5 rounded-full">
-                        Đối đầu với
-                      </span>
-                    </div>
-
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Trận đấu B (Trận so sánh):
+                        Trận thứ hai
                       </label>
                       <select
                         value={selectedMatchB}
@@ -1195,8 +1196,8 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 shadow-2xs"
                       >
                         {availableMatches.map(m => (
-                          <option key={`b-${m.id}`} value={m.id}>
-                            #{m.id} - {m.player_a} vs {m.player_b} ({m.total_strokes} cú đánh)
+                          <option key={`b-${m.id}`} value={m.id} disabled={m.id === selectedMatchA}>
+                            {matchOptionLabel(m)}
                           </option>
                         ))}
                       </select>
@@ -1259,8 +1260,8 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                       {s.title}
                     </div>
                     <div className="text-[11px] text-slate-400 flex items-center justify-between">
-                      <span>{s.match_id ? `Trận đấu #${s.match_id}` : 'Hỏi đáp chung'}</span>
-                      <span>{s.created_at ? new Date(s.created_at).toLocaleDateString() : ''}</span>
+                      <span>{s.match_id ? `Trận #${s.match_id}` : 'Hỏi đáp chung'}</span>
+                      <span>{s.created_at ? new Date(s.created_at).toLocaleDateString('vi-VN') : ''}</span>
                     </div>
                   </button>
                 ))
@@ -1317,15 +1318,15 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                         </button>
                       )}
 
-                      <div className="flex items-center justify-between mt-1.5 pt-1 border-t border-slate-100/60 text-[10px]">
-                        {msg.role === 'assistant' && msg.content && (
+                      {msg.id !== WELCOME_MESSAGE.id && <div className="flex items-center justify-between mt-1 text-[11px]">
+                        {msg.role === 'assistant' && msg.content && !msg.isStreaming && (
                           <button
                             onClick={() => handleSpeakMessage(msg.id, msg.content)}
-                            title={speakingMessageId === msg.id ? 'Dừng đọc giọng nói' : 'Đọc câu trả lời bằng giọng nói (Voice)'}
+                            title={speakingMessageId === msg.id ? 'Dừng đọc giọng nói' : 'Đọc to câu trả lời'}
                             className={`flex items-center gap-1 transition-colors px-1 py-0.5 rounded ${
                               speakingMessageId === msg.id
                                 ? 'text-rose-600 font-bold bg-rose-50 animate-pulse'
-                                : 'text-slate-400 hover:text-emerald-700 hover:bg-slate-100'
+                                : 'text-slate-500 hover:text-emerald-700 hover:bg-slate-100'
                             }`}
                           >
                             {speakingMessageId === msg.id ? (
@@ -1336,19 +1337,19 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                             ) : (
                               <>
                                 <Volume2 className="w-3 h-3" />
-                                <span>Nghe Coach đọc</span>
+                                <span>Đọc to</span>
                               </>
                             )}
                           </button>
                         )}
                         <span
                           className={`ml-auto ${
-                            msg.role === 'user' ? 'text-emerald-100/80' : 'text-slate-400'
+                            msg.role === 'user' ? 'text-emerald-50' : 'text-slate-500'
                           }`}
                         >
                           {msg.timestamp}
                         </span>
-                      </div>
+                      </div>}
                     </div>
                   </div>
                 ))}
@@ -1356,34 +1357,24 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                 {loading && messages[messages.length - 1]?.content === '' && (
                   <div className="flex gap-2.5 justify-start items-center">
                     <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
-                      <Bot className="w-4 h-4 animate-spin" />
+                      <Bot className="w-4 h-4" />
                     </div>
                     <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2 rounded-bl-none text-slate-500 text-xs flex items-center gap-2 shadow-2xs">
                       <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                      <span>Coach đang suy nghĩ và phân tích dữ liệu...</span>
+                      <span>Đang tìm và phân tích dữ liệu…</span>
                     </div>
                   </div>
                 )}
               </div>
 
               {/* GỢI Ý CÂU HỎI NHANH */}
-              {messages.length <= 2 && (
-                <div className="px-3 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto no-scrollbar">
+              {!lastQuestionId && (
+                <div className="px-3 py-2 bg-white border-t border-slate-100 flex flex-wrap gap-1.5">
                   {quickPrompts.map((p, i) => (
                     <button
                       key={i}
-                      onClick={() => {
-                        if (p.includes('Gợi ý trận đấu')) {
-                          setShowRecommendModal(true);
-                        } else {
-                          handleSendMessage(p);
-                        }
-                      }}
-                      className={`shrink-0 px-2.5 py-1 rounded-full text-xs transition-colors border ${
-                        p.includes('Gợi ý trận đấu')
-                          ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200 font-medium'
-                          : 'bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border-slate-200/80 hover:border-emerald-200'
-                      }`}
+                      onClick={() => handleSendMessage(p)}
+                      className="px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors border bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border-slate-200 hover:border-emerald-200"
                     >
                       {p}
                     </button>
@@ -1396,7 +1387,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                 <div className="px-3 py-1.5 bg-rose-50 border-t border-rose-200 flex items-center justify-between text-xs text-rose-700 animate-pulse">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping inline-block" />
-                    <span className="font-medium">Đang lắng nghe giọng nói của bạn... Hãy nói câu hỏi!</span>
+                    <span className="font-medium">Đang nghe, bạn hãy nói câu hỏi.</span>
                   </div>
                   <button
                     onClick={toggleListening}
@@ -1417,6 +1408,7 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                   className="flex items-center gap-2"
                 >
                   <input
+                    ref={inputRef}
                     type="text"
                     value={input}
                     onChange={e => setInput(e.target.value)}
@@ -1424,11 +1416,10 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                       isListening
                         ? 'Đang nhận diện giọng nói...'
                         : currentMatchId
-                        ? `Hỏi Coach về trận #${currentMatchId}...`
-                        : 'Hỏi về luật BWF, trận đấu...'
+                        ? 'Hỏi về trận này…'
+                        : 'Hỏi về trận đấu, vận động viên, luật…'
                     }
                     className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-colors"
-                    disabled={loading}
                   />
 
                   {/* NÚT 1: MICROPHONE VOICE MIC (SPEECH-TO-TEXT) */}
@@ -1437,10 +1428,10 @@ Hãy phân tích chi tiết vì sao các trận đấu này phù hợp với tô
                     onClick={toggleListening}
                     title={
                       !speechSupported
-                        ? 'Trình duyệt không hỗ trợ Web Speech API'
+                        ? 'Trình duyệt này không hỗ trợ nói thay gõ'
                         : isListening
-                        ? 'Bấm để dừng ghi âm giọng nói'
-                        : 'Bấm để nói bằng giọng nói (Voice Mic)'
+                        ? 'Dừng nghe'
+                        : 'Nói thay gõ'
                     }
                     className={`p-2 rounded-xl transition-all shrink-0 shadow-2xs ${
                       isListening

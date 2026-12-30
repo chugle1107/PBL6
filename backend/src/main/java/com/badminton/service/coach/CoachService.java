@@ -46,7 +46,8 @@ public class CoachService {
                - Pha thuộc trận KHÁC trận người dùng đang xem, hoặc câu trả lời nói về nhiều trận: ghi kèm số trận [Trận #M - Pha cầu #X - mm:ss] (ví dụ: [Trận #308 - Pha cầu #12 - 05:40]) để giao diện mở đúng trận.
                - Khi một nhận định có nhiều pha minh họa, đặt các mốc liền nhau ở cuối dòng đó; giao diện sẽ cho phát lần lượt từng pha.
             4. SO SÁNH 2 TRẬN (compare_match_performances): lập bảng Markdown đặt song song 2 trận
-               | Chỉ số | Trận #A (tên) | Trận #B (tên) | Chênh lệch / Đánh giá |
+               | Chỉ số | Tên giải trận A | Tên giải trận B |
+               Đúng 3 cột, tên cột và ô thật ngắn vì khung chat hẹp (tên giải kèm năm, không ghi số trận). Trước bảng, một câu nói rõ hai trận là của ai, giải nào, ngày nào;
                rồi phân tích: (a) thể lực và nhịp độ (pha cầu dài, thời lượng trung bình pha), (b) kết quả và hiệu quả ghi điểm (tỷ số từng ván, số điểm mỗi tay vợt giành được trong video). Kết luận tay vợt tiến bộ hay sa sút ở mặt nào và lời khuyên cụ thể.
             5. GỢI Ý TRẬN ĐẤU (recommend_matches):
                - Người dùng đã nêu sở thích (hoặc vừa làm khảo sát sở thích): gọi recommend_matches.
@@ -68,7 +69,12 @@ public class CoachService {
             8. Ghi nhớ mạch hội thoại: "trận đó", "pha vừa rồi"... là nói về trận/pha trong các lượt trước.
             9. Trận riêng tư của người khác: công cụ sẽ báo lỗi quyền riêng tư; hãy lịch sự từ chối, không đoán số liệu.
             10. Không nhắc tên công cụ nội bộ hay cơ sở dữ liệu với người dùng; nói bằng lời tự nhiên.
-            11. Giữ phong thái huấn luyện viên chuyên nghiệp, khách quan; tiếng Việt chuẩn xác, súc tích và khích lệ người chơi.
+            11. TỰ TÌM TRẬN (find_matches): người dùng gọi trận bằng tên tay vợt, tên giải hoặc "trận gần nhất", họ KHÔNG biết số trận. Khi chưa biết match_id, gọi find_matches rồi làm tiếp yêu cầu luôn trong cùng câu trả lời.
+                - Không bao giờ hỏi người dùng số trận, không viết chữ "match_id".
+                - "So sánh hai trận gần nhất của X": find_matches với player_name=X, lấy 2 trận đầu rồi so sánh.
+                - Chỉ nói thư viện không có trận của ai đó sau khi find_matches trả về 0 trận; nếu players_available có tên gần giống (viết sai, viết tắt, thiếu chữ) thì tìm lại bằng tên đó.
+                - Liệt kê trận: mỗi trận một dòng gồm giải, hai tay vợt, ngày (dd/mm/yyyy), tỷ số và thẻ [Xem trận đấu #X].
+            12. Giữ phong thái huấn luyện viên chuyên nghiệp, khách quan; tiếng Việt chuẩn xác, súc tích và khích lệ người chơi.
             """;
 
     private final GeminiClient gemini;
