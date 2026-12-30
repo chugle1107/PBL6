@@ -19,31 +19,39 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
  * The Gemini REST API (generativelanguage.googleapis.com), called directly so the backend needs no extra SDK.
- * The key comes from GEMINI_API_KEY in .env and travels in a header, never in the URL.
+ * The keys come from GEMINI_API_KEY in .env (comma separated) and travel in a header, never in the URL. Calls take
+ * the keys in turn; a key that is refused or out of quota is skipped for the next one.
  */
 @Slf4j
 @Component
 public class GeminiClient {
 
-    private static final String BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
+    /** 400 is here because Gemini answers it, not 401, for an invalid or expired key. */
+    private static final Set<Integer> TRY_NEXT_KEY = Set.of(400, 401, 403, 429);
 
     private final ObjectMapper objectMapper;
-    private final String apiKey;
+    private final String baseUrl;
+    private final List<String> apiKeys;
+    private final AtomicInteger nextKey = new AtomicInteger();
     private final List<String> chatModels;
     private final String embeddingModel;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     public GeminiClient(ObjectMapper objectMapper,
-                        @Value("${coach.gemini.api-key:}") String apiKey,
+                        @Value("${coach.gemini.base-url:https://generativelanguage.googleapis.com/v1beta/models/}") String baseUrl,
+                        @Value("${coach.gemini.api-key:}") List<String> apiKeys,
                         @Value("${coach.gemini.chat-models:gemini-3.5-flash-lite,gemini-3.8-flash}") List<String> chatModels,
                         @Value("${coach.gemini.embedding-model:gemini-embedding-001}") String embeddingModel) {
         this.objectMapper = objectMapper;
-        this.apiKey = apiKey;
+        this.baseUrl = baseUrl;
+        this.apiKeys = apiKeys.stream().filter(StringUtils::hasText).toList();
         this.chatModels = chatModels;
         this.embeddingModel = embeddingModel;
     }
@@ -60,7 +68,7 @@ public class GeminiClient {
     }
 
     public boolean isConfigured() {
-        return StringUtils.hasText(apiKey);
+        return !apiKeys.isEmpty();
     }
 
     /** Models to try in order: the first one that answers is used. */
@@ -88,26 +96,7 @@ public class GeminiClient {
      * the answer: that throws too, so half an answer is never taken for a whole one.
      */
     public void streamGenerate(String model, JsonNode body, Consumer<JsonNode> onChunk) {
-        requireKey();
-        HttpRequest request = HttpRequest.newBuilder(URI.create(BASE_URL + model + ":streamGenerateContent?alt=sse"))
-                .timeout(Duration.ofSeconds(120))
-                .header("Content-Type", "application/json")
-                .header("x-goog-api-key", apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(write(body), StandardCharsets.UTF_8))
-                .build();
-        HttpResponse<Stream<String>> response;
-        try {
-            response = http.send(request, HttpResponse.BodyHandlers.ofLines());
-        } catch (IOException e) {
-            throw new GeminiException(model + " unreachable: " + e.getMessage(), e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new GeminiException(model + " call interrupted", e);
-        }
-        try (Stream<String> lines = response.body()) {
-            if (response.statusCode() != 200) {
-                throw new GeminiException(model + " HTTP " + response.statusCode() + ": " + truncate(String.join("\n", lines.toList())));
-            }
+        try (Stream<String> lines = send(model + ":streamGenerateContent?alt=sse", body, Duration.ofSeconds(120))) {
             boolean finished = false;
             Iterator<String> it = lines.iterator();
             while (it.hasNext()) {
@@ -131,24 +120,49 @@ public class GeminiClient {
     }
 
     private JsonNode post(String path, JsonNode body, Duration timeout) {
+        try (Stream<String> lines = send(path, body, timeout)) {
+            return read(String.join("\n", lines.toList()));
+        } catch (UncheckedIOException e) {
+            throw new GeminiException(path + " connection lost: " + e.getMessage(), e);
+        }
+    }
+
+    /** The lines of a successful answer; the caller closes them. */
+    private Stream<String> send(String path, JsonNode body, Duration timeout) {
         requireKey();
-        HttpRequest request = HttpRequest.newBuilder(URI.create(BASE_URL + path))
-                .timeout(timeout)
-                .header("Content-Type", "application/json")
-                .header("x-goog-api-key", apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(write(body), StandardCharsets.UTF_8))
-                .build();
-        try {
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (response.statusCode() != 200) {
-                throw new GeminiException(path + " HTTP " + response.statusCode() + ": " + truncate(response.body()));
+        String json = write(body);
+        int first = Math.floorMod(nextKey.getAndIncrement(), apiKeys.size());
+        for (int i = 0; ; i++) {
+            int key = (first + i) % apiKeys.size();
+            HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                    .timeout(timeout)
+                    .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", apiKeys.get(key))
+                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<Stream<String>> response;
+            try {
+                response = http.send(request, HttpResponse.BodyHandlers.ofLines());
+            } catch (IOException e) {
+                throw new GeminiException(path + " unreachable: " + e.getMessage(), e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new GeminiException(path + " call interrupted", e);
             }
-            return read(response.body());
-        } catch (IOException e) {
-            throw new GeminiException(path + " unreachable: " + e.getMessage(), e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new GeminiException(path + " call interrupted", e);
+            int status = response.statusCode();
+            if (status == 200) {
+                return response.body();
+            }
+            String error;
+            try (Stream<String> lines = response.body()) {
+                error = truncate(String.join("\n", lines.toList()));
+            } catch (UncheckedIOException e) {
+                error = "unreadable error body";
+            }
+            if (!TRY_NEXT_KEY.contains(status) || i == apiKeys.size() - 1) {
+                throw new GeminiException(path + " HTTP " + status + ": " + error);
+            }
+            log.warn("Gemini key #{} got HTTP {}, trying the next key", key + 1, status);
         }
     }
 

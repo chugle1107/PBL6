@@ -46,6 +46,7 @@ def main():
     env = load_env(env_path)
     
     api_key = env.get('GEMINI_API_KEY') or os.getenv('GEMINI_API_KEY')
+    api_key = api_key and api_key.split(',')[0].strip()  # the backend accepts several, one is enough here
     if not api_key:
         print("[LỖI] Chưa tìm thấy GEMINI_API_KEY trong file .env!")
         return
