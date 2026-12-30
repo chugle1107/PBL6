@@ -75,7 +75,7 @@ export const StrokeList: React.FC<StrokeListProps> = ({
                   : 'hover:bg-gray-50'
               }`}
             >
-              <span className="flex w-12 shrink-0 justify-center text-base font-bold tabular-nums text-[#596067]">
+              <span className="flex w-12 shrink-0 justify-center text-xs tabular-nums text-[#596067]">
                 {isActive ? (
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-[#126332] text-white">
                     <Play className="ml-0.5 h-4 w-4 fill-current" />
@@ -86,25 +86,25 @@ export const StrokeList: React.FC<StrokeListProps> = ({
               </span>
               <span className="min-w-0 flex-1 space-y-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className={`text-base font-bold ${isActive ? 'text-[#126332]' : 'text-[#23272b]'}`}>
+                  <span className={`text-sm font-semibold ${isActive ? 'text-[#126332]' : 'text-[#23272b]'}`}>
                     {strokeLabel(evt.stroke)}
                   </span>
                   {side && (
-                    <span className="border-l border-gray-400 pl-2 text-sm font-medium leading-none text-[#606164]">
+                    <span className="border-l border-gray-400 pl-2 text-xs font-medium leading-none text-[#606164]">
                       {side}
                     </span>
                   )}
                   {isLowConf && (
                     <span
                       title="AI không chắc chắn về cú này"
-                      className="ml-auto flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-amber-700"
+                      className="ml-auto flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-amber-700"
                     >
                       <AlertTriangle className="h-4 w-4" />
                       Xem lại
                     </span>
                   )}
                 </span>
-                <span className="flex items-center gap-2 text-sm text-[#606164]">
+                <span className="flex items-center gap-2 text-xs text-[#606164]">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${upper ? 'bg-[#16468a]' : 'bg-[#ad5c0a]'}`} />
                   <span className="truncate">{upper ? upperName : lowerName}</span>
                   <span>·</span>
